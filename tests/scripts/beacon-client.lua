@@ -43,13 +43,6 @@ local inv = false
 local ready = false
 for attempt = 1, 6 do
   inv = minecheck.openScreen("inventory", nil, 20)
-  local seen = {}
-  for i = 0, minecheck.slotCount("inventory") - 1 do
-    local s = minecheck.getSlot(i, "inventory")
-    if s ~= nil and not s.empty then
-      seen[#seen + 1] = i .. ":" .. s.count .. "x " .. tostring(s.id)
-    end
-  end
   minecheck.log(
     "beacon handshake attempt "
       .. attempt
@@ -59,14 +52,6 @@ for attempt = 1, 6 do
       .. tostring(minecheck.isScreenOpen("inventory"))
       .. " slots="
       .. tostring(minecheck.slotCount("inventory"))
-      .. " held=["
-      .. table.concat(seen, ", ")
-      .. "] player="
-      .. tostring(minecheck.getPlayer() and minecheck.getPlayer().name)
-      .. " at="
-      .. tostring(minecheck.getPlayer() and minecheck.getPlayer().x)
-      .. ","
-      .. tostring(minecheck.getPlayer() and minecheck.getPlayer().z)
   )
   if inv and minecheck.slotCount("inventory") > 0 then
     -- Any slot of the open inventory, not a fixed hotbar index: where a `give` lands depends on
