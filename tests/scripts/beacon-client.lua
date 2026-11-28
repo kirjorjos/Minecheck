@@ -41,8 +41,18 @@ end
 
 local inv = false
 local ready = false
-for _ = 1, 6 do
+for attempt = 1, 6 do
   inv = minecheck.openScreen("inventory", nil, 20)
+  minecheck.log(
+    "beacon handshake attempt "
+      .. attempt
+      .. ": opened="
+      .. tostring(inv)
+      .. " stillOpen="
+      .. tostring(minecheck.isScreenOpen("inventory"))
+      .. " slots="
+      .. tostring(minecheck.slotCount("inventory"))
+  )
   if inv and minecheck.slotCount("inventory") > 0 then
     -- Any slot of the open inventory, not a fixed hotbar index: where a `give` lands depends on
     -- what the player already carries and on the screen (a creative client's hotbar sits at a
