@@ -21,6 +21,11 @@ minecheck.runCommand("op " .. player)
 -- move items between containers. A standalone run inherits survival from the world; a merged
 -- session must not depend on whatever mode the world was left in.
 minecheck.runCommand("gamemode survival " .. player)
+-- Let the mode change land before the gives. A merged session reaches this phase with a creative
+-- client, whose container is the creative item list until the server's change arrives; a give
+-- written in that window lands in that list instead of the inventory, and the client then waits
+-- 90 s for an emerald that was sent. The change takes well under a second on a loaded runner.
+minecheck.wait(2)
 -- A known starting inventory: the gives below are asserted as slots, and a merged session reaches
 -- this phase with whatever the world it plays in left in the player's hotbar. A standalone run
 -- starts from an empty one, so this only makes the two agree.
