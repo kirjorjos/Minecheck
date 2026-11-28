@@ -120,6 +120,50 @@ public final class ScriptEngine {
     this.packets = new PacketChannel(services.network(), PacketInbox.instance(), this::failScript);
   }
 
+  /** The phases whose bodies are running, innermost first; see {@code minecheck.phase}. */
+  private final java.util.ArrayDeque<PhaseState> phases = new java.util.ArrayDeque<>();
+
+  /** One open phase: what it is called, its budget, and when that budget expires. */
+  private record PhaseState(String name, double seconds, long deadline) {}
+
+  /**
+   * Opens a phase: a named body whose total budget is checked once per tick, so a phase that is
+   * slow because it makes twenty correct waits is still bounded as a test.
+   */
+  public void beginPhase(String name, double seconds) {
+    phases.push(new PhaseState(name, seconds, clock.getAsLong() + (long) (seconds * 1000)));
+  }
+
+  /** Closes the innermost phase, whether its body returned or the run ended inside it. */
+  public void endPhase() {
+    phases.poll();
+  }
+
+  /** The innermost phase a check would be attributed to; {@code null} outside one. */
+  public String currentPhase() {
+    PhaseState phase = phases.peek();
+    return phase == null ? null : phase.name();
+  }
+
+  /**
+   * Fails the run when the current phase has spent its budget. Called once per tick, before the
+   * script is resumed: every waiting action parks the coroutine at a yield, so between two waits of
+   * a slow phase this is where the overrun is noticed.
+   *
+   * <p>A script that never yields cannot be interrupted this way — Lua cannot be preempted from
+   * Java — which the reference documents rather than pretending otherwise.
+   */
+  private void checkPhaseDeadline() {
+    PhaseState phase = phases.peek();
+    if (phase == null || clock.getAsLong() <= phase.deadline()) {
+      return;
+    }
+    double seconds = phase.seconds();
+    String budget =
+        seconds == Math.floor(seconds) ? String.valueOf((long) seconds) : String.valueOf(seconds);
+    fail(phase.name() + ": exceeded " + budget + "s");
+  }
+
   /**
    * Records one {@code minecheck.expect} result (called from the Lua action).
    *
@@ -129,7 +173,18 @@ public final class ScriptEngine {
    * to record the identical name {@code "expect"}, so the CI report could not tell them apart.
    */
   public void recordExpect(String name, boolean ok) {
-    expects.add(new ExpectRecord(name != null ? name : "expect #" + (expects.size() + 1), ok));
+    expects.add(
+        new ExpectRecord(
+            name != null ? name : "expect #" + (expects.size() + 1), ok, currentPhase()));
+  }
+
+  /**
+   * The position the next recorded expectation will take. A check that numbers itself ({@code
+   * minecheck.check}, whose default label is {@code check #<n>} rather than {@code expect #<n>})
+   * asks for it so one run keeps one sequence of numbers.
+   */
+  public int nextExpectNumber() {
+    return expects.size() + 1;
   }
 
   /**
@@ -186,6 +241,10 @@ public final class ScriptEngine {
     if (finished) {
       return;
     }
+    checkPhaseDeadline();
+    if (finished) {
+      return;
+    }
     try {
       if (coroutine == null) {
         prepare();
@@ -214,16 +273,24 @@ public final class ScriptEngine {
       } else if ("dead".equals(coroutine.getStatus())) {
         finish(false);
       }
-    } catch (Exception e) {
-      fail("Script crashed: " + e.getMessage());
+    } catch (Throwable t) {
+      // An Error (a missing method on this line's runtime, say) is as fatal to the step as an
+      // Exception: swallowing it here left the run parked until its verdict timeout.
+      LOG.log(java.util.logging.Level.SEVERE, "Minecheck: script step failed", t);
+      fail("Script crashed: " + t);
     }
   }
 
   private void prepare() throws IOException {
+    LOG.info(String.format("Minecheck: preparing %s", scriptFile.getFileName()));
     globals = JsePlatform.standardGlobals();
+    LOG.info("Minecheck: Lua is up, registering the API");
     new LuaMinecheck(globals, services, config, clock, this, packets, plugins).register();
+    LOG.info(String.format("Minecheck: reading %s", scriptFile.getFileName()));
     String source = Files.readString(scriptFile);
+    LOG.info(String.format("Minecheck: compiling %s", scriptFile.getFileName()));
     LuaValue chunk = globals.load(source, "@" + scriptFile.getFileName());
+    LOG.info(String.format("Minecheck: starting %s", scriptFile.getFileName()));
     coroutine = (LuaThread) globals.get("coroutine").get("create").call(chunk);
     LOG.info(String.format("Minecheck script started: %s", scriptFile.getFileName()));
   }
@@ -239,6 +306,9 @@ public final class ScriptEngine {
     // so both go back even when the script never said so.
     TickClock.get().resume();
     TickClock.get().setUncapped(false);
+    // The script's own opt-in dies with the run it asked for: the clock is global, and a later run
+    // in this process did not ask for anything.
+    TickClock.get().setScriptOwnership(false);
     LOG.info(
         String.format(
             "Minecheck script %s: %s", failed ? "failed" : "finished", scriptFile.getFileName()));
