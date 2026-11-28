@@ -36,6 +36,7 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.client.gui.screen.ingame.SignEditScreen;
+import net.minecraft.client.gui.screen.ingame.SurvivalInventoryScreen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.client.network.ClientPlayNetworkHandler;
@@ -582,6 +583,15 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
                       }
                       mc().setScreen(null);
                     }
+                    return;
+                  }
+                  // The inventory key opens its screen here, as Forge's does. This line's own key
+                  // handling picks the creative item list for a creative client, and that screen's
+                  // container holds the tab's items rather than the player's, so a scripted slot
+                  // read of it reports the wrong stacks. This is the screen that path opens for a
+                  // survival client.
+                  if (code == inventoryKeyCode() && mc().field_3805 != null) {
+                    mc().setScreen(new SurvivalInventoryScreen(mc().field_3805));
                     return;
                   }
                   pressKeyCode(code, true);
