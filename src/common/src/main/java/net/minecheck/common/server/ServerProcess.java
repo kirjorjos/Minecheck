@@ -1,13 +1,12 @@
 package net.minecheck.common.server;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -288,15 +287,7 @@ public final class ServerProcess {
       throws IOException {
     Files.createDirectories(runDir);
     if (templateDir != null && Files.isDirectory(templateDir)) {
-      try (var stream = Files.list(templateDir)) {
-        for (Iterator<Path> it = stream.iterator(); it.hasNext(); ) {
-          Path file = it.next();
-          if (Files.isRegularFile(file)) {
-            Files.copy(
-                file, runDir.resolve(file.getFileName()), StandardCopyOption.REPLACE_EXISTING);
-          }
-        }
-      }
+      copyFlat(templateDir, runDir);
     }
     // eula.txt in case the template predates it or the build staged none.
     Files.writeString(runDir.resolve("eula.txt"), "eula=true\n", StandardCharsets.UTF_8);
@@ -308,15 +299,7 @@ public final class ServerProcess {
     if (!Files.isRegularFile(source)) {
       throw new IOException("no script named " + script + " in " + scriptsDir);
     }
-    try (var stream = Files.list(scriptsDir)) {
-      for (Iterator<Path> it = stream.iterator(); it.hasNext(); ) {
-        Path file = it.next();
-        if (Files.isRegularFile(file)) {
-          Files.copy(
-              file, stagedScripts.resolve(file.getFileName()), StandardCopyOption.REPLACE_EXISTING);
-        }
-      }
-    }
+    copyFlat(scriptsDir, stagedScripts);
     Map<String, Object> config = new LinkedHashMap<>();
     config.put("script", script);
     config.put("failMode", "exit");
@@ -333,33 +316,60 @@ public final class ServerProcess {
     }
   }
 
-  private static void copyTree(Path source, Path target) throws IOException {
-    try (var stream = Files.walk(source)) {
-      for (Iterator<Path> it = stream.iterator(); it.hasNext(); ) {
-        Path p = it.next();
-        if (p.getFileName() != null && p.getFileName().toString().equals("session.lock")) {
-          continue;
-        }
-        Path dest = target.resolve(source.relativize(p).toString());
-        if (Files.isDirectory(p)) {
-          Files.createDirectories(dest);
-        } else {
-          Files.createDirectories(dest.getParent());
-          Files.copy(p, dest, StandardCopyOption.REPLACE_EXISTING);
-        }
+  /** Copies the files directly inside {@code from} into {@code to}, one level deep. */
+  private static void copyFlat(Path from, Path to) throws IOException {
+    File[] children = from.toFile().listFiles();
+    if (children == null) {
+      return;
+    }
+    for (File child : children) {
+      if (child.isFile()) {
+        Files.copy(
+            child.toPath(), to.resolve(child.getName()), StandardCopyOption.REPLACE_EXISTING);
       }
     }
   }
 
+  /**
+   * Copies {@code source} over {@code target}, one directory at a time.
+   *
+   * <p>Plain recursion rather than {@code Files.walk}, for the reason {@code
+   * MinecheckBootstrap.copyTree} gives: this module ships as Java 7 bytecode (see {@code
+   * minecheck.downgradeTo}), the downgrader's Java 8 stubs for the stream-returning methods have no
+   * body, and a class that uses them fails verification on this line before the script ever runs.
+   */
+  private static void copyTree(Path source, Path target) throws IOException {
+    Files.createDirectories(target);
+    File[] children = source.toFile().listFiles();
+    if (children == null) {
+      return;
+    }
+    for (File child : children) {
+      if (child.getName().equals("session.lock")) {
+        continue;
+      }
+      Path dest = target.resolve(source.relativize(child.toPath()).toString());
+      if (child.isDirectory()) {
+        copyTree(child.toPath(), dest);
+      } else {
+        Files.createDirectories(dest.getParent());
+        Files.copy(child.toPath(), dest, StandardCopyOption.REPLACE_EXISTING);
+      }
+    }
+  }
+
+  /** Deletes {@code dir} and everything under it; a no-op when it is not a directory. */
   private static void deleteTree(Path dir) throws IOException {
     if (!Files.isDirectory(dir)) {
       return;
     }
-    try (var stream = Files.walk(dir)) {
-      for (Path p : stream.sorted(Comparator.reverseOrder()).toList()) {
-        Files.deleteIfExists(p);
+    File[] children = dir.toFile().listFiles();
+    if (children != null) {
+      for (File child : children) {
+        deleteTree(child.toPath());
       }
     }
+    Files.deleteIfExists(dir);
   }
 
   // ---------------------------------------------------------------- descriptor

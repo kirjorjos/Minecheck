@@ -1,12 +1,11 @@
 package net.minecheck.common.world;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.Iterator;
 import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -36,15 +35,15 @@ public final class SavesWorldStorage implements WorldStorage {
     if (!Files.isDirectory(saves)) {
       return names;
     }
-    try (var stream = Files.list(saves)) {
-      for (Iterator<Path> it = stream.iterator(); it.hasNext(); ) {
-        Path candidate = it.next();
-        if (Files.isRegularFile(candidate.resolve("level.dat"))) {
-          names.add(candidate.getFileName().toString());
-        }
+    File[] children = saves.toFile().listFiles();
+    if (children == null) {
+      LOG.warning("Minecheck: could not list " + saves);
+      return names;
+    }
+    for (File child : children) {
+      if (Files.isRegularFile(child.toPath().resolve("level.dat"))) {
+        names.add(child.getName());
       }
-    } catch (IOException e) {
-      LOG.log(Level.WARNING, "Minecheck: could not list " + saves, e);
     }
     return names;
   }
@@ -64,21 +63,8 @@ public final class SavesWorldStorage implements WorldStorage {
     }
     try {
       delete(to);
-      try (var stream = Files.walk(source)) {
-        for (Iterator<Path> it = stream.iterator(); it.hasNext(); ) {
-          Path p = it.next();
-          if (p.getFileName() != null && p.getFileName().toString().equals("session.lock")) {
-            continue;
-          }
-          Path dest = target.resolve(source.relativize(p).toString());
-          if (Files.isDirectory(p)) {
-            Files.createDirectories(dest);
-          } else {
-            Files.createDirectories(dest.getParent());
-            Files.copy(p, dest, StandardCopyOption.REPLACE_EXISTING);
-          }
-        }
-      }
+      Files.createDirectories(target);
+      copyTree(source.toFile(), target.toFile());
       return true;
     } catch (IOException e) {
       LOG.log(Level.WARNING, "Minecheck: could not copy the world " + from + " to " + to, e);
@@ -92,16 +78,52 @@ public final class SavesWorldStorage implements WorldStorage {
     if (dir == null || !Files.isDirectory(dir)) {
       return false;
     }
-    try (var stream = Files.walk(dir)) {
-      List<Path> paths = stream.sorted(Comparator.reverseOrder()).toList();
-      for (Path p : paths) {
-        Files.deleteIfExists(p);
-      }
+    try {
+      deleteTree(dir.toFile());
       return true;
     } catch (IOException e) {
       LOG.log(Level.WARNING, "Minecheck: could not delete the world " + name, e);
       return false;
     }
+  }
+
+  /**
+   * Copies {@code source} over {@code target}, one directory at a time.
+   *
+   * <p>Plain recursion rather than {@code Files.walk}, for the reason {@code
+   * MinecheckBootstrap.copyTree} gives: this module ships as Java 7 bytecode (see {@code
+   * minecheck.downgradeTo}), and the downgrader's stubs for the stream-returning file methods leave
+   * a class that calls them unverifiable on that line.
+   */
+  private static void copyTree(File source, File target) throws IOException {
+    Files.createDirectories(target.toPath());
+    File[] children = source.listFiles();
+    if (children == null) {
+      return;
+    }
+    for (File child : children) {
+      if (child.getName().equals("session.lock")) {
+        continue;
+      }
+      File dest = new File(target, child.getName());
+      if (child.isDirectory()) {
+        copyTree(child, dest);
+      } else {
+        Files.createDirectories(dest.getParentFile().toPath());
+        Files.copy(child.toPath(), dest.toPath(), StandardCopyOption.REPLACE_EXISTING);
+      }
+    }
+  }
+
+  /** Deletes {@code dir} and everything under it, children first. */
+  private static void deleteTree(File dir) throws IOException {
+    File[] children = dir.listFiles();
+    if (children != null) {
+      for (File child : children) {
+        deleteTree(child);
+      }
+    }
+    Files.deleteIfExists(dir.toPath());
   }
 
   @Override
