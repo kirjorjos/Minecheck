@@ -47,6 +47,7 @@ public final class LegacyFabricEntrypoint implements ModInitializer {
 
   private final AtomicBoolean serverTickRunning = new AtomicBoolean();
   private final AtomicBoolean clientTickRunning = new AtomicBoolean();
+  private final AtomicBoolean clientTickSkippedReported = new AtomicBoolean();
   private final AtomicBoolean rulesApplied = new AtomicBoolean();
 
   /** Set once the one-time client setup has run. */
@@ -210,6 +211,12 @@ public final class LegacyFabricEntrypoint implements ModInitializer {
     entrypoint.client.hideWindowIfConfigured();
     ScriptEngine e = entrypoint.engine;
     if (e == null || e.isFinished()) {
+      if (entrypoint.clientTickSkippedReported.compareAndSet(false, true)) {
+        LOG.info(
+            "Minecheck: the client tick is not driving a script (engine "
+                + (e == null ? "absent" : "finished")
+                + ")");
+      }
       return;
     }
     entrypoint.client.pinClientClock();

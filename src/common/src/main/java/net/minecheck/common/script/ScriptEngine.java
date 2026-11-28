@@ -273,16 +273,24 @@ public final class ScriptEngine {
       } else if ("dead".equals(coroutine.getStatus())) {
         finish(false);
       }
-    } catch (Exception e) {
-      fail("Script crashed: " + e.getMessage());
+    } catch (Throwable t) {
+      // An Error (a missing method on this line's runtime, say) is as fatal to the step as an
+      // Exception: swallowing it here left the run parked until its verdict timeout.
+      LOG.log(java.util.logging.Level.SEVERE, "Minecheck: script step failed", t);
+      fail("Script crashed: " + t);
     }
   }
 
   private void prepare() throws IOException {
+    LOG.info(String.format("Minecheck: preparing %s", scriptFile.getFileName()));
     globals = JsePlatform.standardGlobals();
+    LOG.info("Minecheck: Lua is up, registering the API");
     new LuaMinecheck(globals, services, config, clock, this, packets, plugins).register();
+    LOG.info(String.format("Minecheck: reading %s", scriptFile.getFileName()));
     String source = Files.readString(scriptFile);
+    LOG.info(String.format("Minecheck: compiling %s", scriptFile.getFileName()));
     LuaValue chunk = globals.load(source, "@" + scriptFile.getFileName());
+    LOG.info(String.format("Minecheck: starting %s", scriptFile.getFileName()));
     coroutine = (LuaThread) globals.get("coroutine").get("create").call(chunk);
     LOG.info(String.format("Minecheck script started: %s", scriptFile.getFileName()));
   }
