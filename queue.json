@@ -1,5 +1,20 @@
 {
-  "entries": [],
+  "entries": [
+    {
+      "compare": "",
+      "enqueued_at": "2026-11-28T18:59:19Z",
+      "fork": false,
+      "head_repo": "",
+      "id": "e-88",
+      "kind": "chore",
+      "overtaken": 0,
+      "pr": "",
+      "seq": 88,
+      "sha": "7ae54dc14a144f612b382707012a07b2cc602289",
+      "target": "1.18.2/development",
+      "tier": -1
+    }
+  ],
   "holder": null,
   "last_runs": {
     "104": {
@@ -116,5 +131,5 @@
     }
   },
   "mc": "1.18.2",
-  "seq": 87
+  "seq": 88
 }
