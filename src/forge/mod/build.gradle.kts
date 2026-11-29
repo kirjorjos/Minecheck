@@ -4,6 +4,7 @@ import net.minecheck.gradle.LaunchDescriptor
 
 plugins {
   id("xyz.wagyourtail.unimined")
+  id("net.minecheck")
   id("com.gradleup.shadow") version "8.3.0"
 }
 
@@ -194,11 +195,11 @@ val minecraftConfig =
 // The jar a standard instance is handed: unclassified in CI, `-dev-<n>` in a local build. The tag
 // comes from the root project, which takes the next free number across every loader, so one build
 // pairs its three jars under one tag and the next build never overwrites them.
-val localDevTag = rootProject.extra["localDevTag"] as Int
+val localDevTag = rootProject.providers.provider { rootProject.extra["localDevTag"] as Int }
 
 val productionJar =
   minecraftConfig.remap(tasks.shadowJar.get(), "productionJar") {
-    asJar { archiveClassifier.set(if (localDevTag == 0) "" else "dev-$localDevTag") }
+    asJar { archiveClassifier.set(if (localDevTag.get() == 0) "" else "dev-$localDevTag") }
   }
 
 tasks.named("assemble") { dependsOn(productionJar) }
@@ -530,6 +531,7 @@ tasks.processResources {
   inputs.property("modVersion", project.version)
   filesMatching("META-INF/mods.toml") {
     expand(
+      "licence" to providers.gradleProperty("licence").get(),
       "version" to project.version.toString(),
       "minecraft_version" to mcVersion,
       "minecraft_next" to mcNext,

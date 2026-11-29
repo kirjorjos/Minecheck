@@ -945,17 +945,10 @@ tasks.named("spotlessApply") { dependsOn(styluaApply) }
 tasks.named("spotlessCheck") { dependsOn(styluaCheck) }
 
 // The licence identifier is declared once, in gradle.properties, and substituted into the three
-// loader metadata files here. Literal copies in each file are what drift: Forge ended up saying
-// `GPLv3` while the other two said nothing at all.
-subprojects {
-  tasks.withType<ProcessResources>().configureEach {
-    val licence = providers.gradleProperty("licence")
-    inputs.property("licence", licence)
-    filesMatching(
-      listOf("fabric.mod.json", "quilt.mod.json", "**/mods.toml", "**/neoforge.mods.toml")
-    ) {
-      filter { line: String -> line.replace("\${licence}", licence.get()) }
-    }
+// loader metadata files. Each loader module expands it in its own processResources: a cross-project
+// `tasks.withType<ProcessResources>()` here no longer reaches them, because the loader projects run
+// on an isolated script classloader and their tasks are a different type as far as this build is
+// concerned.
   }
 }
 
