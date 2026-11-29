@@ -925,9 +925,25 @@ class ScriptEngineTest {
     return engineWithViewers(client, java.util.List.of(viewer), script);
   }
 
+  /** Like {@link #engineWithViewer} but with a clock the case drives itself. */
+  private ScriptEngine engineWithViewer(
+      FakeClient client, RecipeViewer viewer, String script, AtomicLong clock) throws Exception {
+    return engineWithViewers(client, java.util.List.of(viewer), script, clock);
+  }
+
   /** Like {@link #engineWithViewer} but with every listed viewer installed. */
   private ScriptEngine engineWithViewers(
       FakeClient client, java.util.List<RecipeViewer> viewers, String script) throws Exception {
+    return engineWithViewers(client, viewers, script, new AtomicLong(System.currentTimeMillis()));
+  }
+
+  /**
+   * Like {@link #engineWithViewers} but with a clock the case drives, so the settles a script waits
+   * on elapse as it ticks rather than on the wall clock.
+   */
+  private ScriptEngine engineWithViewers(
+      FakeClient client, java.util.List<RecipeViewer> viewers, String script, AtomicLong clock)
+      throws Exception {
     Path scriptFile = tempDir.resolve("script.lua");
     Files.writeString(scriptFile, script);
     PlatformServices services =
@@ -972,7 +988,7 @@ class ScriptEngineTest {
             return viewers.stream().anyMatch(v -> v.id().equals(modId));
           }
         };
-    return new ScriptEngine(services, ConfigData.defaults(), scriptFile);
+    return new ScriptEngine(services, ConfigData.defaults(), scriptFile, clock::get);
   }
 
   /**
@@ -989,6 +1005,18 @@ class ScriptEngineTest {
   private void runUntilFinished(ScriptEngine engine, int maxTicks) {
     for (int i = 0; i < maxTicks && !engine.isFinished(); i++) {
       engine.tick();
+    }
+  }
+
+  /**
+   * Drives the engine the way a client's tick loop does: a tick, and 50 ms of clock for it. A
+   * script that waits out a settle ({@code moveItem} waits 250 ms after each click) needs the clock
+   * to move; {@link #runUntilFinished} only advances the script, so a settle there never ends.
+   */
+  private void runTicks(ScriptEngine engine, int maxTicks, AtomicLong clock) {
+    for (int i = 0; i < maxTicks && !engine.isFinished(); i++) {
+      engine.tick();
+      clock.addAndGet(50);
     }
   }
 
@@ -2290,6 +2318,7 @@ class ScriptEngineTest {
     client.slots.put(
         28, new net.minecheck.platform.api.SlotInfo(false, "minecraft:emerald", 64, null));
     client.slots.put(1, FakeClient.EMPTY_SLOT);
+    AtomicLong clock = new AtomicLong();
     ScriptEngine engine =
         engine(
             client,
@@ -2298,8 +2327,10 @@ class ScriptEngineTest {
                 + "local d = minecheck.getSlot(1, 'beacon')\n"
                 + "assert(not d.empty and d.id == 'minecraft:emerald' and d.count == 10, 'destination holds 10: ' .. tostring(d.count))\n"
                 + "local s = minecheck.getSlot(28, 'beacon')\n"
-                + "assert(not s.empty and s.count == 54, 'source keeps the rest: ' .. tostring(s.count))\n");
-    runUntilFinished(engine, 40);
+                + "assert(not s.empty and s.count == 54, 'source keeps the rest: ' .. tostring(s.count))\n",
+            clock);
+    // Ten right-clicks, each settled for 250 ms before the next: ~3 s of ticks.
+    runTicks(engine, 200, clock);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
     assertEquals(12, client.slotClicks.size());
@@ -2370,7 +2401,12 @@ class ScriptEngineTest {
     }
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
-    assertEquals(java.util.List.of("28:0:pickup", "1:1:pickup", "28:0:pickup"), client.slotClicks);
+    // A refused click and a dropped one look the same to the script, so the move asks three times
+    // before it gives up and puts the stack back — that is what keeps a lost click from leaving a
+    // half-move behind.
+    assertEquals(
+        java.util.List.of("28:0:pickup", "1:1:pickup", "1:1:pickup", "1:1:pickup", "28:0:pickup"),
+        client.slotClicks);
     assertTrue(client.heldStack == null, "the cursor is left empty");
   }
 
@@ -2442,6 +2478,7 @@ class ScriptEngineTest {
     viewer.slots.put(
         "minecraft:stick",
         java.util.List.of(new GhostSlot(0, java.util.List.of("minecraft:oak_planks"))));
+    AtomicLong clock = new AtomicLong();
     ScriptEngine engine =
         engineWithViewer(
             client,
@@ -2450,8 +2487,9 @@ class ScriptEngineTest {
                 + "local s = minecheck.getSlot(10, 'inventory')\n"
                 + "assert(not s.empty and s.id == 'minecraft:oak_planks' and s.count == 1, 'one oak plank moved')\n"
                 + "assert(minecheck.getSlot(36, 'inventory').count == 3, 'the rest stayed in the source')\n"
-                + "assert(minecheck.getSlot(37, 'inventory').count == 2, 'the decoy stack was untouched')\n");
-    runUntilFinished(engine, 20);
+                + "assert(minecheck.getSlot(37, 'inventory').count == 2, 'the decoy stack was untouched')\n",
+            clock);
+    runTicks(engine, 100, clock);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
     assertEquals(java.util.List.of("36:0:pickup", "10:1:pickup", "36:0:pickup"), client.slotClicks);
