@@ -1,5 +1,6 @@
 import com.diffplug.gradle.spotless.SpotlessExtension
 import java.net.URI
+import java.net.URLClassLoader
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 import net.minecheck.gradle.MinecheckLifecyclePlugin
@@ -840,14 +841,88 @@ subprojects {
         archiveClassifier.set("shaded")
       }
 
+    // Downgrading is a rewrite, and a rewrite can miss: the 1.4.7 port left three stream calls in
+    // `ServerProcess` that compiled, that every unit test passed with, and that the JVM then
+    // refused to verify the moment a game loaded the class - minutes into a client run. Loading
+    // the classes here reports the offending one in the ordinary build instead, so a downgrader
+    // gap fails a pull request rather than a player.
+    val verifyDowngradedClasses by
+      tasks.registering {
+        group = "verification"
+        description =
+          "Loads every class of the Java ${target.majorVersion} bundle so a VerifyError fails" +
+            " the build"
+        val bundle = shadedBundle.flatMap { it.archiveFile }
+        inputs.file(bundle)
+        val major = target.majorVersion
+        doLast {
+          val jar = bundle.get().asFile
+          val loader =
+            URLClassLoader(arrayOf(jar.toURI().toURL()), ClassLoader.getPlatformClassLoader())
+          var verified = 0
+          var skipped = 0
+          val broken = mutableListOf<String>()
+          try {
+            ZipFile(jar).use { zip ->
+              zip
+                .entries()
+                .asSequence()
+                .filter { !it.isDirectory && it.name.endsWith(".class") }
+                // Generated stubs stand in for JDK classes the JVM already has, and `META-INF`
+                // carries signatures and versions rather than code of ours.
+                .filterNot {
+                  it.name.startsWith("jvmdg/") ||
+                    it.name.startsWith("META-INF/") ||
+                    it.name.endsWith("module-info.class")
+                }
+                .map { it.name }
+                .sorted()
+                .forEach { path ->
+                  val name = path.removeSuffix(".class").replace('/', '.')
+                  try {
+                    // Without initialising: this asks the verifier about the method bodies, not
+                    // about whether a game is running underneath them.
+                    Class.forName(name, false, loader)
+                    verified++
+                  } catch (e: NoClassDefFoundError) {
+                    // A game or library class the bundle does not carry, so the class cannot be
+                    // loaded on its own here. `ClassNotFoundException` for a shadowed name.
+                    skipped++
+                  } catch (e: ClassNotFoundException) {
+                    skipped++
+                  } catch (e: LinkageError) {
+                    broken += "$path: ${e.javaClass.simpleName}: ${e.message}"
+                  } catch (e: ClassFormatError) {
+                    broken += "$path: ${e.javaClass.simpleName}: ${e.message}"
+                  }
+                }
+            }
+          } finally {
+            loader.close()
+          }
+          logger.lifecycle(
+            "Java $major bundle: verified $verified classes, skipped $skipped whose" +
+              " dependencies are not in the bundle"
+          )
+          if (broken.isNotEmpty()) {
+            throw GradleException(
+              "$name has ${broken.size} class(es) that do not verify as Java $major:" +
+                broken.joinToString("\n  ", prefix = "\n  ")
+            )
+          }
+        }
+      }
+
     tasks.register<Sync>("downgradedRuntime") {
       group = "minecheck"
       description =
         "Unpacks $name compiled at Java 17 as Java ${target.majorVersion} bytecode for the runs"
-      dependsOn(shadedBundle)
+      dependsOn(shadedBundle, verifyDowngradedClasses)
       from(shadedBundle.map { zipTree(it.archiveFile) })
       into(layout.buildDirectory.dir("minecheck/java" + target.majorVersion))
     }
+
+    tasks.named("check") { dependsOn(verifyDowngradedClasses) }
   }
 }
 
