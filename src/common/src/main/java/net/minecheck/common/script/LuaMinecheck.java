@@ -1221,6 +1221,9 @@ public final class LuaMinecheck {
       String name = args.checkjstring(1);
       TestSpec spec = engine.plan().test(name);
       if (spec == null) {
+        if (engine.isPlannedTest(name)) {
+          return LuaValue.TRUE; // selected out by -Pminecheck.tests; the coordinator keeps its shape
+        }
         throw new LuaError("test: \"" + name + "\" is not selected or not in the plan");
       }
       if (spec.entry() != null && !checkpoints.containsKey(spec.entry())) {

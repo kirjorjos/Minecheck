@@ -1444,11 +1444,13 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
    * script agree on who is joining without either repeating the literal.
    */
   private List<String> withPlayerName(List<String> systemProps) {
-    if (!getPlayerName().isPresent()) {
+    if (!getPlayerName().isPresent() && !getTests().isPresent()) {
       return systemProps;
     }
     List<String> all = new ArrayList<>(systemProps);
-    all.add("-Dminecheck.playerName=" + getPlayerName().get());
+    if (getPlayerName().isPresent()) {
+      all.add("-Dminecheck.playerName=" + getPlayerName().get());
+    }
     if (getTests().isPresent()) {
       all.add("-Dminecheck.tests=" + getTests().get());
     }

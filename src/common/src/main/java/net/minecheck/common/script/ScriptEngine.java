@@ -137,6 +137,7 @@ public final class ScriptEngine {
   private String testName;
   private int testIndex;
   private int testTotal;
+  private java.util.Set<String> plannedTests = java.util.Set.of();
   private boolean testFailed;
   private String testFailureMessage;
   private boolean failureSeen;
@@ -172,6 +173,8 @@ public final class ScriptEngine {
     }
     java.util.List<String> selected = selectedTests();
     if (selected.isEmpty()) {
+      this.plannedTests =
+          incoming.tests().stream().map(TestSpec::name).collect(java.util.stream.Collectors.toSet());
       this.plan = incoming;
       return;
     }
@@ -189,6 +192,11 @@ public final class ScriptEngine {
             "plan: \"" + name + "\" is not a planned test; known tests: " + testNames(incoming));
       }
     }
+    java.util.Set<String> planned = new java.util.LinkedHashSet<>();
+    for (TestSpec spec : incoming.tests()) {
+      planned.add(spec.name());
+    }
+    this.plannedTests = java.util.Set.copyOf(planned);
     java.util.List<TestSpec> tests = new java.util.ArrayList<>();
     for (TestSpec spec : incoming.tests()) {
       if (wanted.contains(spec.name())) {
@@ -196,6 +204,15 @@ public final class ScriptEngine {
       }
     }
     this.plan = new TestPlan(incoming.setups(), tests);
+  }
+
+  /**
+   * True when {@code name} was in the plan but filtered out by {@code -Pminecheck.tests}. A
+   * coordinator keeps its calls in plan order, so an unselected test is a no-op rather than an
+   * error; an unknown name is still refused.
+   */
+  public boolean isPlannedTest(String name) {
+    return plannedTests.contains(name);
   }
 
   private static String testNames(TestPlan plan) {
