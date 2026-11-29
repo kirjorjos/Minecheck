@@ -14,6 +14,9 @@ repositories { mavenCentral() }
 dependencies {
   api("com.google.code.gson:gson:2.11.0")
   testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
+  // Gradle 9 no longer loads the JUnit Platform launcher implicitly, so the executor cannot start
+  // without it even though the engine itself is present.
+  testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
 gradlePlugin {

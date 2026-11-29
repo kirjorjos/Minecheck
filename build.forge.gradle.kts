@@ -116,11 +116,30 @@ val forgeUniversal: FileCollection =
  * The classpath a Forge 54 dev run has to start with: the Minecraft-only jar in place of the merged
  * one, and the universal jar after it for FML's mod locator to find.
  */
+/**
+ * Linux/aarch64 hosts get no Minecraft natives from Mojang's metadata (it only publishes the x64
+ * LWJGL jars), so those launches append the same LWJGL version's arm64 natives. They are never on
+ * the shadow or remap inputs, so the published jar is unchanged.
+ */
+val launchArm64Natives: List<File> =
+  if (
+    System.getProperty("os.name").lowercase().contains("linux") &&
+      System.getProperty("os.arch").lowercase() in setOf("aarch64", "arm64")
+  ) {
+    rootProject
+      .file("build/lwjgl-arm64")
+      .listFiles()
+      ?.filter { it.isFile && it.name.endsWith(".jar") }
+      ?.sortedBy { it.name }
+      .orEmpty()
+  } else emptyList()
+
 fun devRunClasspath(task: JavaExec): List<File> {
   val merged = mergedForgeDevJar(task.classpath).absoluteFile
   val minecraftOnly = forgeDevMinecraftJar.get().archiveFile.get().asFile
   return task.classpath.files.map { if (it.absoluteFile == merged) minecraftOnly else it } +
-    forgeUniversal.files
+    forgeUniversal.files +
+    launchArm64Natives
 }
 
 /**
@@ -512,6 +531,9 @@ tasks.register("devHelperClientLaunch") {
     tasks.named("devHelperDownloadAssets"),
     forgeDevMinecraftJar,
   )
+  // Unimined's pre-run step extracts the platform natives into the run directory; a
+  // descriptor launch bypasses `runClient` itself, so it must depend on this.
+  dependsOn(tasks.named("preRunClient"))
   val out = layout.buildDirectory.file("minecheck/client-launch.txt")
   outputs.file(out)
   doLast {
@@ -523,6 +545,9 @@ tasks.register("devHelperClientLaunch") {
 
 tasks.register("devHelperServerLaunch") {
   dependsOn(tasks.named("classes"), configurations.runtimeClasspath, forgeDevMinecraftJar)
+  // Unimined's pre-run step extracts the platform natives into the run directory; a
+  // descriptor launch bypasses `runServer` itself, so it must depend on this.
+  dependsOn(tasks.named("preRunServer"))
   val out = layout.buildDirectory.file("minecheck/server-launch.txt")
   outputs.file(out)
   doLast {

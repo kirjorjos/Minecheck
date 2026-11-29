@@ -33,12 +33,13 @@ unimined.minecraft {
 // The Yarn platform classes the quilt entrypoint builds on come from the fabric module's compiled
 // output. They are addressed by path, not through its source sets: this script is configured while
 // settings are read, before the sibling projects exist.
+//
+// Classes only, never the fabric module's resources: its fabric.mod.json declares the same mod id as
+// this node's quilt.mod.json, and Quilt Loader refuses a development classpath with two mods for one
+// id (Fabric tolerates it, which is why only this loader ever needed the narrower input).
 val fabricClasses =
   project(":fabric-mod")
-    .files(
-      project(":fabric-mod").layout.buildDirectory.dir("classes/java/main"),
-      project(":fabric-mod").layout.buildDirectory.dir("resources/main"),
-    )
+    .files(project(":fabric-mod").layout.buildDirectory.dir("classes/java/main"))
 repositories {
   maven("https://api.modrinth.com/maven") { content { includeGroup("maven.modrinth") } }
   maven("https://maven.fabricmc.net/") { content { includeGroup("net.fabricmc.fabric-api") } }
@@ -183,8 +184,28 @@ private fun javaExecFields(task: JavaExec): Map<String, String> {
   val props = (task as? xyz.wagyourtail.unimined.api.runs.RunConfig)?.properties ?: emptyMap()
   fun join(c: List<String>): String =
     LaunchDescriptor.joinList(c.map { resolvePlaceholders(it, props) })
+  // Linux/aarch64 hosts get no Minecraft natives from Mojang's metadata (it only publishes the
+  // x64 LWJGL jars), so a descriptor launch on this host appends the same LWJGL version's arm64
+  // natives after the x64 entries. They are only on the launch classpath, never on the shadow or
+  // remap inputs, so the published jar is unchanged.
+  val linuxArm64 =
+    System.getProperty("os.name").lowercase().contains("linux") &&
+      System.getProperty("os.arch").lowercase() in setOf("aarch64", "arm64")
+  val arm64Natives =
+    if (linuxArm64)
+      rootProject
+        .file("build/lwjgl-arm64")
+        .listFiles()
+        ?.filter { it.isFile && it.name.endsWith(".jar") }
+        ?.sortedBy { it.name }
+        ?.joinToString(File.pathSeparator) { it.absolutePath }
+        .orEmpty()
+    else ""
+  val launchClasspath =
+    if (arm64Natives.isEmpty()) task.classpath.asPath
+    else task.classpath.asPath + File.pathSeparator + arm64Natives
   return linkedMapOf(
-    "classpath" to task.classpath.asPath,
+    "classpath" to launchClasspath,
     "javaExecutable" to task.javaLauncher.get().executablePath.asFile.absolutePath,
     "mainClass" to task.mainClass.get(),
     "args" to join(task.args.orEmpty()),
@@ -212,6 +233,9 @@ fun writeDescriptor(task: JavaExec, out: File) {
 
 tasks.register("devHelperClientLaunch") {
   dependsOn(tasks.named("classes"), configurations.runtimeClasspath)
+  // Unimined's pre-run step extracts the platform natives into the run directory; a
+  // descriptor launch bypasses `runClient` itself, so it must depend on this.
+  dependsOn(tasks.named("preRunClient"))
   val out = layout.buildDirectory.file("minecheck/client-launch.txt")
   outputs.file(out)
   doLast { writeDescriptor(tasks.named("runClient").get() as JavaExec, out.get().asFile) }
@@ -219,6 +243,9 @@ tasks.register("devHelperClientLaunch") {
 
 tasks.register("devHelperServerLaunch") {
   dependsOn(tasks.named("classes"), configurations.runtimeClasspath)
+  // Unimined's pre-run step extracts the platform natives into the run directory; a
+  // descriptor launch bypasses `runServer` itself, so it must depend on this.
+  dependsOn(tasks.named("preRunServer"))
   val out = layout.buildDirectory.file("minecheck/server-launch.txt")
   outputs.file(out)
   doLast { writeDescriptor(tasks.named("runServer").get() as JavaExec, out.get().asFile) }

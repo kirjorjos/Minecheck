@@ -834,7 +834,13 @@ tasks.named("test") {
   dependsOn(checkLoaders, "testFabricAll", "testForgeAll", "testQuiltAll", "spotlessCheck")
 }
 
-subprojects {
+// The named modules, not `subprojects`: Stonecutter's 65 nodes are subprojects too, and configuring
+// each one here would evaluate every node script (and have unimined resolve every node's Minecraft
+// jars) on any build, whether that build touches a node or not.
+listOf("common", "platform-api", "fabric-mod", "quilt-mod", "forge-mod", "neoforge-mod")
+  .map { project(":$it") }
+  .forEach { module ->
+    module.apply {
   apply(plugin = "java")
   apply(plugin = "com.diffplug.spotless")
 
@@ -849,7 +855,8 @@ subprojects {
   configureSpotless(project)
 
   tasks.named("test") { dependsOn("spotlessCheck") }
-}
+    }
+  }
 
 val pluginBuild = gradle.includedBuild("plugin")
 
@@ -1193,8 +1200,10 @@ val loaderArtifactNames =
     "neoforge-mod" to "neoforge",
   )
 
-subprojects {
-  val loader = loaderArtifactNames[name] ?: return@subprojects
+listOf("fabric-mod", "quilt-mod", "forge-mod", "neoforge-mod").forEach { moduleName ->
+  val module = project(":$moduleName")
+  module.apply {
+  val loader = loaderArtifactNames.getValue(name)
 
   apply(plugin = "maven-publish")
 
@@ -1249,6 +1258,7 @@ subprojects {
         }
       }
     }
+  }
   }
 }
 
@@ -1328,3 +1338,4 @@ val luaApiSurface by
   }
 
 tasks.named("check") { dependsOn(luaApiSurface) }
+

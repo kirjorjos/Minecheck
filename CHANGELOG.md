@@ -18,3 +18,12 @@ Suggested shape, delete what you do not use:
 
 ## Fixed
 -->
+
+## Fixed
+- The 1.4.7 through 1.16.4 nodes build Java 7/8 bytecode again. The move to one tree lost the
+  downgrade producer, so 4.0.0 shipped Java 17 class files that those game runtimes cannot load.
+- The lifecycle suites are wired into the build again, in `stonecutter.gradle.kts` — the root build
+  script Stonecutter actually installs. 4.0.0 registered them in `build.gradle.kts`, which that build
+  never evaluates, so the release shipped without a suite being run. Every node now has
+  `test-<node>`, and `scripts/test_all_nodes.sh` runs the whole sweep.
+

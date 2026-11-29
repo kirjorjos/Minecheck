@@ -12,11 +12,15 @@ import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Enumeration;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
 import org.gradle.api.file.FileCollection;
@@ -523,6 +527,7 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
   private void runClientOnce(Path configDir, String phase) throws IOException {
     Path resultFile = getResultFile().get().getAsFile().toPath();
     Files.deleteIfExists(resultFile);
+    stageNatives(Path.of(getRunDir().get()), getClientLaunchFile());
 
     Path logFile = runLog(getRunDir().get(), "client-" + phase);
     getLogger().lifecycle("Minecheck: [{}] launching client {}", phase, getLoaderTask().get());
@@ -761,6 +766,7 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
 
     Files.deleteIfExists(serverResult);
     disableForgeConfigWatcher();
+    stageNatives(serverRunDir, getServerLaunchFile());
     getLogger()
         .lifecycle(
             "Minecheck: [server] generating the shared world once (script={}) -> {}",
@@ -844,6 +850,7 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
                 : "the client-generated world from " + serverSetupDir);
     Files.deleteIfExists(serverResult);
     disableForgeConfigWatcher();
+    stageNatives(serverRunDir, getServerLaunchFile());
     Process server =
         start(
             launcherBuilder(
@@ -862,6 +869,7 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
 
     Path clientResult = getResultFile().get().getAsFile().toPath();
     Files.deleteIfExists(clientResult);
+    stageNatives(Path.of(getRunDir().get()), getClientLaunchFile());
 
     getLogger()
         .lifecycle("Minecheck: [server] launching client in parallel {}", getLoaderTask().get());
@@ -1243,8 +1251,52 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
    * watcher only reloads a config edited on disk mid-run, which no test does. Fabric and Quilt
    * never read {@code fml.toml}, so the other loaders are left alone.
    */
+  /**
+   * Extracts the platform natives a direct launch needs into {@code <run>/natives}.
+   *
+   * <p>The suites launch the JVM straight from the launch descriptor instead of through {@code
+   * runClient}, and a descriptor-only launch never runs the step that unpacks the native libraries.
+   * The classpath still names the {@code -natives-<os>} jars, and the descriptor's {@code
+   * -Djava.library.path} points at this directory, so unpacking them here is what makes {@code
+   * System.loadLibrary("lwjgl")} find the library. Only entries with this host's extension are
+   * taken, which picks the host's classifier out of the classpath without naming an OS.
+   */
+  private void stageNatives(Path runDir, RegularFileProperty launchFile) throws IOException {
+    Path descriptor = descriptorPath(launchFile);
+    if (descriptor == null || !Files.isRegularFile(descriptor)) {
+      return;
+    }
+    String classpath = parseDescriptor(descriptor).get("classpath");
+    if (classpath == null) {
+      return;
+    }
+    String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+    String extension = os.contains("win") ? ".dll" : os.contains("mac") ? ".dylib" : ".so";
+    Path natives = runDir.resolve("natives");
+    Files.createDirectories(natives);
+    for (String entry : classpath.split(File.pathSeparator)) {
+      File jar = new File(entry);
+      if (!jar.isFile() || !jar.getName().contains("-natives-")) {
+        continue;
+      }
+      try (ZipFile zip = new ZipFile(jar)) {
+        Enumeration<? extends ZipEntry> entries = zip.entries();
+        while (entries.hasMoreElements()) {
+          ZipEntry zipEntry = entries.nextElement();
+          if (zipEntry.isDirectory() || !zipEntry.getName().endsWith(extension)) {
+            continue;
+          }
+          Path target = natives.resolve(Path.of(zipEntry.getName()).getFileName().toString());
+          try (InputStream in = zip.getInputStream(zipEntry)) {
+            Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
+          }
+        }
+      }
+    }
+  }
+
   private void disableForgeConfigWatcher() throws IOException {
-    if (!getServerLoaderTask().get().startsWith(":forge-mod")) {
+    if (!isForge121OrNewer(getServerLoaderTask().get())) {
       return;
     }
     Path file = Path.of(getServerRunDir().get()).resolve("config/fml.toml");
@@ -1265,6 +1317,37 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
       lines.add(key + " = true");
     }
     Files.write(file, lines, StandardCharsets.UTF_8);
+  }
+
+  /**
+   * Whether the server task belongs to Forge 1.21 or newer.
+   *
+   * <p>The lifecycle suite now runs one task per Stonecutter node ({@code
+   * :1.21.4-forge:runServer}), not only the four {@code :<loader>-mod} projects, so the project
+   * name is what identifies the loader: {@code forge-mod}, or a {@code <mc>-forge} node whose
+   * {@code <mc>} is 1.21+.
+   */
+  private static boolean isForge121OrNewer(String serverLoaderTask) {
+    int end = serverLoaderTask.lastIndexOf(':');
+    if (end <= 0) {
+      return false;
+    }
+    String path = serverLoaderTask.substring(0, end);
+    String name = path.substring(path.lastIndexOf(':') + 1);
+    if (name.equals("forge-mod")) {
+      return true;
+    }
+    if (!name.endsWith("-forge")) {
+      return false;
+    }
+    String[] parts = name.substring(0, name.length() - "-forge".length()).split("\\.");
+    try {
+      int major = Integer.parseInt(parts[0]);
+      int minor = parts.length > 1 ? Integer.parseInt(parts[1]) : 0;
+      return major > 1 || (major == 1 && minor >= 21);
+    } catch (NumberFormatException e) {
+      return false;
+    }
   }
 
   /**

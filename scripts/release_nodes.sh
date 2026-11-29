@@ -1,9 +1,13 @@
 #!/bin/bash
 # Builds every node and collects the two release jars into dist/. Long-running: run in background.
+#
+# One Gradle invocation for all 65 nodes, not one per node: Stonecutter evaluates every node's script
+# while the build configures, so a loop over nodes pays that cost 65 times.
 set -u
 cd "$(dirname "$0")/.." || exit 1
-export JAVA_HOME=/tmp/jdk21/jdk-21.0.13.1+2
+export JAVA_HOME=${JAVA_HOME:-/tmp/jdk21/jdk-21.0.13.1+2}
 STATUS=/tmp/release-status.txt
+VERSION=$(sed -n 's/^minecheck.version=//p' gradle.properties)
 DIST=dist
 : > "$STATUS"
 rm -rf "$DIST"
@@ -17,17 +21,26 @@ for e in d['versions']:
         print(e.split(':')[0])
 ")
 
+# Older jar names sit in these directories; a collection that matches only the current version still
+# must not see another node's leftovers.
+rm -rf versions/*/build/libs
+
+tasks=$(for node in $nodes; do printf ':%s:assemble ' "$node"; done)
+
+# --continue: one broken node must not hide the other 64.
+./gradlew $tasks --continue --console=plain --configure-on-demand \
+  -Dos.arch=x86_64 \
+  -Porg.gradle.java.installations.paths=/tmp/jdk17/jdk-17.0.21.1+2,/tmp/jdk21/jdk-21.0.13.1+2 \
+  > /tmp/release-all.log 2>&1
+
 for node in $nodes; do
   loader="${node##*-}"
   mc="${node%-*}"
-  if ./gradlew ":$node:assemble" --console=plain --configure-on-demand \
-      -Dos.arch=x86_64 \
-      -Porg.gradle.java.installations.paths=/tmp/jdk17/jdk-17.0.21.1+2,/tmp/jdk21/jdk-21.0.13.1+2 \
-      > "/tmp/release-$node.log" 2>&1; then
-    libs="versions/$node/build/libs"
-    cp "$libs/MineCheck-$loader-$mc-4.0.0.jar" "$DIST/" &&
-      cp "$libs/MineCheck-$loader-$mc-4.0.0-deobf.jar" "$DIST/" &&
-      echo "PASS $node" >> "$STATUS" || echo "NOCJAR $node" >> "$STATUS"
+  libs="versions/$node/build/libs"
+  jar="$libs/MineCheck-$loader-$mc-$VERSION.jar"
+  deobf="$libs/MineCheck-$loader-$mc-$VERSION-deobf.jar"
+  if [[ -f "$jar" && -f "$deobf" ]]; then
+    cp "$jar" "$DIST/" && cp "$deobf" "$DIST/" && echo "PASS $node" >> "$STATUS"
   else
     echo "FAIL $node" >> "$STATUS"
   fi

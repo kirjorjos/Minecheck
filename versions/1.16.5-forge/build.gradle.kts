@@ -416,6 +416,9 @@ tasks.register("devHelperClientLaunch") {
     configurations.runtimeClasspath,
     tasks.named("devHelperDownloadAssets"),
   )
+  // Unimined's pre-run step extracts the platform natives into the run directory; a
+  // descriptor launch bypasses `runClient` itself, so it must depend on this.
+  dependsOn(tasks.named("preRunClient"))
   val out = layout.buildDirectory.file("minecheck/client-launch.txt")
   outputs.file(out)
   doLast {
@@ -427,6 +430,9 @@ tasks.register("devHelperClientLaunch") {
 
 tasks.register("devHelperServerLaunch") {
   dependsOn(tasks.named("classes"), configurations.runtimeClasspath)
+  // Unimined's pre-run step extracts the platform natives into the run directory; a
+  // descriptor launch bypasses `runServer` itself, so it must depend on this.
+  dependsOn(tasks.named("preRunServer"))
   val out = layout.buildDirectory.file("minecheck/server-launch.txt")
   outputs.file(out)
   doLast {

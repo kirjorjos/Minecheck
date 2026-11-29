@@ -251,6 +251,9 @@ fun writeDescriptor(task: JavaExec, out: File) {
 
 tasks.register("devHelperClientLaunch") {
   dependsOn(tasks.named("classes"), configurations.runtimeClasspath)
+  // Unimined's pre-run step extracts the platform natives into the run directory; a
+  // descriptor launch bypasses `runClient` itself, so it must depend on this.
+  dependsOn(tasks.named("preRunClient"))
   val out = layout.buildDirectory.file("minecheck/client-launch.txt")
   outputs.file(out)
   doLast { writeDescriptor(tasks.named("runClient").get() as JavaExec, out.get().asFile) }
@@ -258,6 +261,9 @@ tasks.register("devHelperClientLaunch") {
 
 tasks.register("devHelperServerLaunch") {
   dependsOn(tasks.named("classes"), configurations.runtimeClasspath)
+  // Unimined's pre-run step extracts the platform natives into the run directory; a
+  // descriptor launch bypasses `runServer` itself, so it must depend on this.
+  dependsOn(tasks.named("preRunServer"))
   val out = layout.buildDirectory.file("minecheck/server-launch.txt")
   outputs.file(out)
   doLast { writeDescriptor(tasks.named("runServer").get() as JavaExec, out.get().asFile) }

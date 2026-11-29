@@ -12,12 +12,14 @@ import java.util.zip.ZipOutputStream
 import net.minecheck.gradle.LaunchDescriptor
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.withGroovyBuilder
+import java.net.URLClassLoader
 
 plugins {
   java
   id("net.minecheck")
   id("xyz.wagyourtail.unimined")
   id("com.gradleup.shadow") version "8.3.0"
+  id("xyz.wagyourtail.jvmdowngrader") version "2.0.1"
 }
 
 group = rootProject.group
@@ -266,7 +268,10 @@ if (dhServerSetupDir != null) {
     }
 }
 
-val downgradeTo = providers.gradleProperty("minecheck.downgradeTo").map { it.trim().toInt() }.orNull
+// This line's game runtime is Java 8; the 3.x branch declared that in its own
+// gradle.properties, which the single tree does not have per node.
+val downgradeTo: Int? = 8
+extra["minecheck.downgradeTo"] = downgradeTo
 
 val downgradedModuleProjects = listOf(project)
 
@@ -374,12 +379,16 @@ fun pinnedJdkArch(): String =
     else -> throw GradleException("Minecheck: no pinned JDK $pinnedJdkVersion for $arch")
   }
 
-val pinnedJdkArchive: PinnedJdkArchive =
+// Lazy: a host without this build (linux/aarch64 has no 8.0.292) must still be able to
+// configure the tree and run the nodes that do not need it; the failure belongs to the
+// run that actually wants this JDK, not to every build.
+val pinnedJdkArchive: PinnedJdkArchive by lazy {
   pinnedJdkArchives[pinnedJdkOs() to pinnedJdkArch()]
     ?: throw GradleException(
       "Minecheck: no pinned JDK $pinnedJdkVersion archive for ${pinnedJdkOs()}/${pinnedJdkArch()}; " +
         "add one to pinnedJdkArchives."
     )
+}
 
 val pinnedJdkDir = layout.buildDirectory.dir("jdk/$pinnedJdkVersion")
 
@@ -584,14 +593,16 @@ tasks.register("devHelperDownloadAssets") {
 tasks.register("devHelperClientLaunch") {
   dependsOn(
     installPinnedJdk,
-    ":common:downgradedRuntime",
-    ":platform-api:downgradedRuntime",
-    ":forge-mod:downgradedRuntime",
+    "downgradedRuntime",
+    "downgradedRuntime",
     tasks.named("classes"),
     configurations.runtimeClasspath,
     tasks.named("devHelperDownloadAssets"),
     extractLwjgl2Natives,
   )
+  // Unimined's pre-run step extracts the platform natives into the run directory; a
+  // descriptor launch bypasses `runClient` itself, so it must depend on this.
+  dependsOn(tasks.named("preRunClient"))
   val out = layout.buildDirectory.file("minecheck/client-launch.txt")
   outputs.file(out)
   doLast {
@@ -604,12 +615,14 @@ tasks.register("devHelperClientLaunch") {
 tasks.register("devHelperServerLaunch") {
   dependsOn(
     installPinnedJdk,
-    ":common:downgradedRuntime",
-    ":platform-api:downgradedRuntime",
-    ":forge-mod:downgradedRuntime",
+    "downgradedRuntime",
+    "downgradedRuntime",
     tasks.named("classes"),
     configurations.runtimeClasspath,
   )
+  // Unimined's pre-run step extracts the platform natives into the run directory; a
+  // descriptor launch bypasses `runServer` itself, so it must depend on this.
+  dependsOn(tasks.named("preRunServer"))
   val out = layout.buildDirectory.file("minecheck/server-launch.txt")
   outputs.file(out)
   doLast {
@@ -645,9 +658,8 @@ if (downgradeTo != null) {
 
   tasks.shadowJar {
     dependsOn(
-      ":common:downgradedRuntime",
-      ":platform-api:downgradedRuntime",
-      ":forge-mod:downgradedRuntime",
+      "downgradedRuntime",
+      "downgradedRuntime",
     )
     configurations = listOf(downgradedRuntimeInput)
   }
@@ -659,9 +671,8 @@ if (downgradeTo != null) {
       group = "minecheck"
       description = "Packages the downgraded class directories so FML can scan them as jars"
       dependsOn(
-        ":common:downgradedRuntime",
-        ":platform-api:downgradedRuntime",
-        ":forge-mod:downgradedRuntime",
+        "downgradedRuntime",
+        "downgradedRuntime",
       )
       outputs.dir(downgradedJarDir)
       // Always repackage. The task declares no inputs (its content comes from other projects'
@@ -696,9 +707,8 @@ if (downgradeTo != null) {
         if (this is JavaExec) {
           dependsOn(
             packageDowngradedRuntime,
-            ":common:downgradedRuntime",
-            ":platform-api:downgradedRuntime",
-            ":forge-mod:downgradedRuntime",
+            "downgradedRuntime",
+            "downgradedRuntime",
           )
           classpath = files(classpath.files.mapNotNull { mapToDowngraded(it) })
           val modClasses = environment["MOD_CLASSES"]
@@ -831,4 +841,135 @@ gradle.projectsEvaluated {
     }
   server.dependsOn(prepare)
   tasks.named("devHelperServerLaunch") { dependsOn(prepare) }
+}
+// --- Java 8 bytecode for the runs and the shipped jar -------------------------------------
+// The 3.x root registered these producer tasks beside each named module; in the single tree the node
+// compiles that module's sources itself, so it registers them here. Its run and shadow wiring above
+// reads build/minecheck/java8, which `downgradedRuntime` writes.
+val downgradeTarget = org.gradle.api.JavaVersion.toVersion(downgradeTo!!.toString())
+val downgradeMain =
+  extensions
+    .getByType(org.gradle.api.plugins.JavaPluginExtension::class.java)
+    .sourceSets
+    .getByName("main")
+val downgradeBundleDir = layout.buildDirectory.dir("minecheck/downgrade")
+
+// The stubs the downgraded code links against, taken from the published jar for the target version:
+// left to itself the plugin generates one for the JVM running Gradle, which cannot be shaded down.
+val jvmdgApi = configurations.create("jvmdgApi") {
+  isCanBeConsumed = false
+  isCanBeResolved = true
+}
+// Upstream publishes 8 and above, so the Java 7 target uses the class-51 jar vendored in libs/.
+val vendoredJvmdgApi =
+  rootProject.layout.projectDirectory.file(
+    "libs/jvmdowngrader-java-api-2.0.1-downgraded-${downgradeTarget.majorVersion}.jar"
+  )
+dependencies.add(
+  jvmdgApi.name,
+  if (vendoredJvmdgApi.asFile.isFile) files(vendoredJvmdgApi)
+  else
+    "xyz.wagyourtail.jvmdowngrader:jvmdowngrader-java-api:2.0.1:downgraded-" +
+      downgradeTarget.majorVersion,
+)
+
+val classesBundle = tasks.register("classesBundle", org.gradle.api.tasks.bundling.Jar::class.java) {
+  // Classes *and* resources: FML reads a dev mod's mods.toml, mixin config and manifest from the
+  // MOD_CLASSES directories, so a classes-only bundle leaves the mod invisible.
+  from(downgradeMain.output.classesDirs)
+  from(layout.buildDirectory.dir("resources/main"))
+  dependsOn(tasks.named("processResources"))
+  destinationDirectory.set(downgradeBundleDir)
+  archiveClassifier.set("bundle")
+}
+
+val downgradedBundle =
+  tasks.register("downgradedBundle", xyz.wagyourtail.jvmdg.gradle.task.DowngradeJar::class.java) {
+    inputFile.set(classesBundle.flatMap { it.archiveFile })
+    downgradeTo.set(downgradeTarget)
+    apiJar.set(jvmdgApi.files.toList())
+    classpath = downgradeMain.compileClasspath
+    destinationDirectory.set(downgradeBundleDir)
+    archiveClassifier.set("downgraded")
+  }
+
+val shadedBundle =
+  tasks.register("shadedBundle", xyz.wagyourtail.jvmdg.gradle.task.ShadeJar::class.java) {
+    inputFile.set(downgradedBundle.flatMap { it.archiveFile })
+    shadePath.set("jvmdg/stubs/")
+    apiJar.set(jvmdgApi.files.toList())
+    destinationDirectory.set(downgradeBundleDir)
+    archiveClassifier.set("shaded")
+  }
+
+// Downgrading is a rewrite, and a rewrite can miss: a class can compile, pass its unit tests and
+// still fail the verifier the moment a game loads it. Loading every class here reports that in the
+// ordinary build instead.
+val verifyDowngradedClasses = tasks.register("verifyDowngradedClasses") {
+  group = "verification"
+  description =
+    "Loads every class of the Java ${downgradeTarget.majorVersion} bundle so a VerifyError fails the build"
+  val bundle = shadedBundle.flatMap { it.archiveFile }
+  inputs.file(bundle)
+  val major = downgradeTarget.majorVersion
+  doLast {
+    val jar = bundle.get().asFile
+    val loader =
+      URLClassLoader(arrayOf(jar.toURI().toURL()), ClassLoader.getPlatformClassLoader())
+    var verified = 0
+    var skipped = 0
+    val broken = mutableListOf<String>()
+    try {
+      ZipFile(jar).use { zip ->
+        zip
+          .entries()
+          .asSequence()
+          .filter { !it.isDirectory && it.name.endsWith(".class") }
+          .filterNot {
+            it.name.startsWith("jvmdg/") ||
+              it.name.startsWith("META-INF/") ||
+              it.name.endsWith("module-info.class")
+          }
+          .map { it.name }
+          .sorted()
+          .forEach { path ->
+            val name = path.removeSuffix(".class").replace('/', '.')
+            try {
+              // Without initialising: this asks the verifier about the method bodies, not about
+              // whether a game is running underneath them.
+              Class.forName(name, false, loader)
+              verified++
+            } catch (e: NoClassDefFoundError) {
+              skipped++
+            } catch (e: ClassNotFoundException) {
+              skipped++
+            } catch (e: LinkageError) {
+              broken += "$path: ${e.javaClass.simpleName}: ${e.message}"
+            } catch (e: ClassFormatError) {
+              broken += "$path: ${e.javaClass.simpleName}: ${e.message}"
+            }
+          }
+      }
+    } finally {
+      loader.close()
+    }
+    logger.lifecycle(
+      "Java $major bundle: verified $verified classes, skipped $skipped whose dependencies are not in the bundle"
+    )
+    if (broken.isNotEmpty()) {
+      throw GradleException(
+        "$name has ${broken.size} class(es) that do not verify as Java $major:" +
+          broken.joinToString("\n  ", prefix = "\n  ")
+      )
+    }
+  }
+}
+
+tasks.register("downgradedRuntime", org.gradle.api.tasks.Sync::class.java) {
+  group = "minecheck"
+  description =
+    "Unpacks $name compiled at Java 17 as Java ${downgradeTarget.majorVersion} bytecode for the runs"
+  dependsOn(shadedBundle, verifyDowngradedClasses)
+  from(shadedBundle.map { zipTree(it.archiveFile) })
+  into(layout.buildDirectory.dir("minecheck/java" + downgradeTarget.majorVersion))
 }
