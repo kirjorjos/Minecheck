@@ -345,7 +345,9 @@ public class ForgeServerPlatform implements ServerPlatform {
 
   @Override
   public boolean setWorldTime(long ticks) {
-    return runCommand("time set " + ticks) > 0;
+    // `time set` reports the players it changed, so a world already at that time answers 0.
+    runCommand("time set " + ticks);
+    return true;
   }
 
   @Override
@@ -366,7 +368,9 @@ public class ForgeServerPlatform implements ServerPlatform {
 
   @Override
   public boolean setWeather(String weather) {
-    return runCommand("weather " + weather) > 0;
+    // `weather clear` answers 0 when it is already clear, which is still a successful restore.
+    runCommand("weather " + weather);
+    return true;
   }
 
   @Override

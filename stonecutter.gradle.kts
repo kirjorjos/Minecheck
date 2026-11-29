@@ -336,6 +336,16 @@ nodeNames.forEach { node ->
         coordinator = "checkpoint-client.lua",
       )
   }
+  if (has("checkpoint-server-client.lua") && has("checkpoint-server.lua")) {
+    suites +=
+      nodeLifecycle(
+        node,
+        "checkpoint-server",
+        "Runs the $node checkpoint suite on the dedicated server (region, entities, world state)",
+        "checkpoint-server-client.lua",
+        serverScript = "checkpoint-server.lua",
+      )
+  }
   if (has("checkpoint-fail-client.lua")) {
     suites +=
       nodeLifecycle(
