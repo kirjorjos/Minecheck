@@ -13,6 +13,7 @@ All script actions live on the global `minecheck` table. Functions that need to 
 > [World entry / exit](#world-entry--exit) ·
 > [Server actions](#server-actions) ·
 > [Assertions & result reporting](#assertions-and-result-reporting) ·
+> [Tests & checkpoints](#tests-and-checkpoints) ·
 > [Utilities](#utilities) ·
 > [Input (client)](#input-client) ·
 > [World / entity queries (client)](#world--entity-queries-client) ·
@@ -1096,27 +1097,37 @@ A lifecycle run has one timeout shape, and it does not fit a suite of many in-wo
 and `disconnect` gets that budget for itself, and a phase that is slow because it makes twenty
 correct waits has no total budget at all. Phases add one.
 
-### `minecheck.phase(name, body[, seconds]) → boolean`
+### `minecheck.phase{ name, body, expectedSeconds, timeout } → boolean`
 
-Runs `body` under `name` with a total budget of `seconds` (default `config.defaultTimeout`). The
+Runs `body` under `name` with a total budget of `timeout` (default `config.defaultTimeout`). The
 budget is tick-driven, like every other timeout: it is checked once per tick, and a body that
 spends it fails the run with `<name>: exceeded <n>s` — naming the test that ran out rather than the
 wait that happened to be in progress. Every `expect` or `check` recorded inside the phase carries
 the phase's name in `run-result.json` as well, so a forty-test suite's flat list still says which
 test a failure belonged to.
 
+The table form is the only form. The old positional `phase(name, body, seconds)` call raises an
+error naming the table shape, so a stale call fails loudly instead of silently losing its bar
+segment.
+
 ```lua
-minecheck.phase("tunnels", function()
-    minecheck.check(minecheck.createWorld({ name = "suite" }), "the world")
-    minecheck.check(minecheck.joinLocalWorld("suite"), "the join")
-end, 120)
+minecheck.phase{
+    name = "tunnels",
+    expectedSeconds = 20,
+    timeout = 120,
+    body = function()
+        minecheck.check(minecheck.createWorld({ name = "suite" }), "the world")
+        minecheck.check(minecheck.joinLocalWorld("suite"), "the join")
+    end,
+}
 ```
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
+| Field | Type | Description |
+|-------|------|-------------|
 | `name` | string | Phase name, used in the verdict and on the checks it records. |
 | `body` | function | The test body. |
-| `seconds` | number | Total budget (default: `config.defaultTimeout`). Must be positive. |
+| `expectedSeconds` | number | How long the progress bar should take to cross this segment. Omitted/0 means the bar has no declared duration for it. |
+| `timeout` | number | Total budget (default: `config.defaultTimeout`). Must be positive. |
 
 **Returns:** `true` when the body returns. An overrun never returns: the run ends with the phase's
 name in the failure message.
@@ -1138,6 +1149,107 @@ end)
 
 Budgets nest: an inner budget is checked as well as the outer one, and the innermost name is the one
 an overrun reports.
+
+## Tests and checkpoints
+
+A coordinator declares its setup and tests once, then runs them by name. A test owns the progress
+bar and its entry checkpoint, and a failure inside it is contained: the entry checkpoint is restored
+and the next test runs. Only a failed setup or a failed restore aborts the session.
+
+### `minecheck.manifest{ phases = { ... } }`
+
+Declares the phases a script will run, in order, with their expected durations. The progress bar
+uses the total and each `expectedSeconds`; a script without a manifest still runs with an
+indeterminate bar.
+
+```lua
+minecheck.manifest{
+    phases = {
+        { name = "join",        expectedSeconds = 8 },
+        { name = "open screen", expectedSeconds = 4 },
+    },
+}
+```
+
+### `minecheck.plan{ setup = { ... }, tests = { ... } }`
+
+Declares the ordered setup scripts and tests. A test may name its `entry` checkpoint, a `when`
+predicate, and `abortOnFailure = true` for focused debugging.
+
+```lua
+minecheck.plan{
+    setup = {
+        { name = "arena", script = "arena-setup.lua" },
+    },
+    tests = {
+        { name = "spawn", script = "spawn-client.lua", entry = "arena" },
+        { name = "tap", script = "tap-client.lua", entry = "arena",
+          when = function() return minecheck.isModLoaded("neoforge") end },
+    },
+}
+```
+
+### `minecheck.setup(name) → boolean`
+
+Runs a setup script from the plan. Setup always runs, including under `-Pminecheck.tests`, and is
+not counted in `Test N of M`; it gets its own `Setup: <name>` bar.
+
+### `minecheck.test(name) → boolean`
+
+Runs a test script as one unit. Returns `true` when it finished, `false` when it failed. After the
+body, passing or failing, the test's `entry` checkpoint is applied. A failed test does not stop the
+session; a failed restore does.
+
+With `-Pminecheck.tests=a,b`, setup still runs and exactly the listed tests run, in plan order.
+Unknown, duplicate or unselected names are launch errors.
+
+### `minecheck.checkpoint{ ... } → checkpoint`
+
+Captures an ideal state immediately and returns the object. Only declared pieces are captured and
+restored; an unknown key is an error.
+
+```lua
+local arena = minecheck.checkpoint{
+    name = "arena",
+    region = { origin = { x = 0, y = 60, z = 0 }, size = { x = 16, y = 8, z = 16 } },
+    entities = true,
+    player = true,
+    world = true,
+}
+```
+
+| Key | Type | Description |
+|-----|------|-------------|
+| `name` | string | Unique within the session. Redeclaring replaces the old capture with a warning. |
+| `region` | table | `{ pos1 = ..., pos2 = ... }` or `{ origin = ..., size = ... }`. At most 48 blocks per axis. |
+| `entities` | boolean | Capture entities inside the region (the pig in the arena) as part of the structure. |
+| `player` | boolean | Capture the local player's NBT (position, rotation, inventory, health, effects, persistent data). |
+| `world` | boolean | Capture time, weather and gamerules. |
+
+Object methods:
+
+| Method | Meaning |
+|--------|---------|
+| `:matches()` | True when every declared piece still equals the capture. Never mutates. |
+| `:apply()` | Restores the declared pieces, then returns true when they match. A matching checkpoint is a no-op. |
+| `:digest()` | Stable SHA-256 of the captured payload, for logs and `observe`. |
+| `:name()` | The declared name. |
+
+```lua
+if not arena:matches() then
+    minecheck.fail("the test started from a contaminated arena")
+end
+```
+
+`minecheck.checkpoint.get(name)` returns a checkpoint captured earlier (usually by setup) without
+capturing again; a missing name is an error listing the declared names.
+
+### `minecheck.structureBlock{ pos, size, name, mode, ignoreEntities, showBoundingBox } → boolean`
+
+Places and configures a structure block for authoring. It does not save or load; the checkpoint
+layer owns that. `size` is validated against the same 1..48 per-axis limit.
+
+---
 
 ## Assertions and result reporting
 

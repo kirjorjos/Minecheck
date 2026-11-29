@@ -336,6 +336,17 @@ nodeNames.forEach { node ->
         coordinator = "checkpoint-client.lua",
       )
   }
+  if (has("checkpoint-fail-client.lua")) {
+    suites +=
+      nodeLifecycle(
+        node,
+        "checkpoint-fail",
+        "Verifies the $node checkpoint suite restores a failed test's entry and keeps running",
+        "checkpoint-fail-client.lua",
+        coordinator = "checkpoint-fail-client.lua",
+        expectFailure = true,
+      )
+  }
   if (has("screenshots-client.lua") && file("$testsRoot/baselines/$loader").isDirectory) {
     suites += nodeShots(node, loader)
   }

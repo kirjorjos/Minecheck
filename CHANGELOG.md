@@ -19,6 +19,23 @@ Suggested shape, delete what you do not use:
 ## Fixed
 -->
 
+## Added
+- A test plan: `minecheck.plan`, `minecheck.setup` and `minecheck.test` run named scripts, count
+  only tests in `Test N of M`, and automatically restore each test's entry checkpoint. A failed test
+  is contained; a failed restore or setup aborts.
+- Declarative checkpoints: `minecheck.checkpoint{...}` captures a structure-block region, entities,
+  player NBT and world state, with `:matches()`, `:apply()`, `:digest()` and `minecheck.checkpoint.get`.
+- Test progress on the view window: a reused bossbar-styled overlay with per-phase segments from
+  `minecheck.manifest` and `minecheck.phase{ expectedSeconds = ... }`, green while running and red
+  at the failing check. It is drawn on the Swing window, never in a capture, and headless runs log
+  the same progress.
+- `-Pminecheck.viewWindow`, `-Pminecheck.progressBar` and `-Pminecheck.tests` for local runs.
+- `minecheck.structureBlock{...}` places and configures a structure block for authoring.
+
+## Changed
+- `minecheck.phase` takes a single table. The positional form is removed and fails with a message
+  naming the table shape.
+
 ## Fixed
 - The 1.4.7 through 1.16.4 nodes build Java 7/8 bytecode again. The move to one tree lost the
   downgrade producer, so 4.0.0 shipped Java 17 class files that those game runtimes cannot load.
