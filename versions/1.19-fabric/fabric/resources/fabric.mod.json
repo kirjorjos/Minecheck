@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "minecheck",
+  "version": "${version}",
+  "name": "Minecheck",
+  "description": "Scripted automation of the Minecraft client and server for mod development",
+  "license": "${licence}",
+  "environment": "*",
+  "mixins": [
+    "minecheck.mixins.json"
+  ],
+  "entrypoints": {
+    "main": [
+      "net.minecheck.loader.fabric.FabricEntrypoint"
+    ],
+    "jei_mod_plugin": [
+      "net.minecheck.platform.yarn.MinecheckJeiPlugin"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.14.22",
+    "fabric": "*",
+    "minecraft": ">=${minecraft_version} <${minecraft_next}"
+  }
+}

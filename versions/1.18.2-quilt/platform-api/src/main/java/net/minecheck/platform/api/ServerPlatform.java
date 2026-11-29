@@ -1,0 +1,139 @@
+package net.minecheck.platform.api;
+
+/**
+ * Dedicated-server operations backed by the running loader's Minecraft server.
+ *
+ * <p>All methods are called on the server thread (the script engine is driven from the server tick
+ * event), so command execution needs no marshaling.
+ */
+public interface ServerPlatform {
+
+  /**
+   * Execute a console command exactly as if typed at the server console.
+   *
+   * @param command the command WITHOUT the leading {@code /}
+   * @return the command result count (what {@code executeWithPrefix} returns); 0 for commands that
+   *     ran nothing or failed
+   */
+  int runCommand(String command);
+
+  /** True if a player with the given name is currently online. */
+  boolean isPlayerOnline(String name);
+
+  /**
+   * Spawn an entity by registry id at a position, optionally applying NBT (SNBT string, may be
+   * empty).
+   *
+   * @return the spawned entity's network id
+   * @throws IllegalArgumentException if the entity id is unknown or the NBT is invalid
+   */
+  int spawnEntity(String id, double x, double y, double z, String nbt);
+
+  /**
+   * Set a block by registry id at a position, optionally applying NBT to the block entity (SNBT
+   * string, may be empty). When {@code replace} is false the block is only set if the target
+   * position is currently air.
+   *
+   * @return true if the block was set
+   * @throws IllegalArgumentException if the block id is unknown or the NBT is invalid
+   */
+  boolean spawnBlock(String id, int x, int y, int z, String nbt, boolean replace);
+
+  /**
+   * Spawn an item entity (item drop) by item registry id with a count and optional stack NBT (SNBT
+   * string, may be empty).
+   *
+   * @return the spawned item entity's network id
+   * @throws IllegalArgumentException if the item id is unknown or the NBT is invalid
+   */
+  int spawnItemDrop(String id, int count, double x, double y, double z, String nbt);
+
+  /**
+   * Place a structure template by id (e.g. {@code minecraft:igloo/top}) at a position.
+   *
+   * @return true if the template was found and placed
+   * @throws IllegalArgumentException if the template id is unknown
+   */
+  boolean spawnStructure(String id, int x, int y, int z);
+
+  /**
+   * Apply the deterministic-world gamerules (mob spawning, daylight cycle, weather cycle, insomnia
+   * all disabled) to every loaded dimension. Called by the loader right after the server starts,
+   * before any script runs, so a test world matches the client-side {@code createWorld}
+   * deterministic defaults (spec §9.3).
+   */
+  void applyDeterministicRules();
+
+  /**
+   * Query live entities in the overworld. At most one of {@code type} / {@code tag} is normally
+   * given ({@code null} = no filter), but both may be combined (entities matching the type AND
+   * carrying the tag). Returns an immutable list of the matching entities' info. An unknown type
+   * yields an empty list rather than an error.
+   *
+   * @param type entity type registry id to filter by (e.g. {@code "minecraft:cow"}), or {@code
+   *     null} for any type
+   * @param tag scoreboard tag to filter by, or {@code null} for any tag
+   */
+  java.util.List<EntityInfo> findEntities(String type, String tag);
+
+  /**
+   * The y of the first air block above the surface at block column {@code (x, z)} in the overworld,
+   * read from the vanilla {@code MOTION_BLOCKING} heightmap — where a player standing on that
+   * column would stand.
+   *
+   * <p>Mirrors {@link ClientPlatform#groundHeight(int, int)}, including {@code null} for a column
+   * whose chunk is not loaded: an unloaded chunk's heightmap has no answer, so a script that needs
+   * the height of a column away from the player has to load it first.
+   */
+  Integer groundHeight(int x, int z);
+
+  /**
+   * True when the overworld has the chunk at chunk coordinates {@code (chunkX, chunkZ)} loaded —
+   * generated and ticking, by any route (a player nearby, a forced chunk, an earlier read).
+   */
+  boolean isChunkLoaded(int chunkX, int chunkZ);
+
+  /**
+   * Force-load the chunk at chunk coordinates {@code (chunkX, chunkZ)} in the overworld and return
+   * true once it is loaded.
+   *
+   * <p>This is the platform's replacement for the {@code forceload} command, which only exists from
+   * 1.14: it marks the chunk forced (the same ticket vanilla's command adds, so it stays loaded for
+   * the rest of the run) and reads it through once so the load is not left to a later tick. A
+   * fixture that summons into or queries a fixed column calls this instead of hoping the spawn
+   * region covers it.
+   *
+   * <p>Server-only by nature: a client cannot make the server send it a chunk, which is why there
+   * is no client-side counterpart — see {@link ClientPlatform#isChunkLoaded(int, int)}.
+   */
+  boolean loadChunk(int chunkX, int chunkZ);
+
+  /**
+   * The overworld's daylight time, in ticks: {@code 0} is sunrise, {@code 6000} noon, {@code 18000}
+   * midnight. {@code null} when this server has no overworld.
+   */
+  Long worldTime();
+
+  /**
+   * Sets the overworld's daylight time, so a phase can start from a pinned time instead of from
+   * whatever the clock happened to reach. False when the server refused the change.
+   */
+  boolean setWorldTime(long ticks);
+
+  /** The overworld's weather as {@code "clear"}, {@code "rain"} or {@code "thunder"}. */
+  String weather();
+
+  /** Sets the overworld's weather. False when the server refused the change. */
+  boolean setWeather(String weather);
+
+  /**
+   * True once this server's own overworld chunk generation has settled (no pending chunk work).
+   * Mirrors {@link ClientPlatform#isWorldGenSettled()} for the dedicated-server case: a server
+   * script can wait on this before e.g. asserting worldgen-related state, and it is never "not
+   * applicable" since a running server always has its world generated. Called on the server thread;
+   * fresh poll each tick.
+   */
+  default boolean isWorldGenSettled() {
+    return true;
+  }
+}

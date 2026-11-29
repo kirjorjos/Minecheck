@@ -1,0 +1,1598 @@
+package net.minecheck.platform.yarn;
+
+import com.mojang.serialization.Lifecycle;
+import java.lang.reflect.Method;
+import java.util.Locale;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import net.minecheck.platform.api.ClientPlatform;
+import net.minecheck.platform.api.CreateWorldOptions;
+import net.minecraft.client.Keyboard;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.Mouse;
+import net.minecraft.client.gui.Element;
+import net.minecraft.client.gui.screen.BackupPromptScreen;
+import net.minecraft.client.gui.screen.ConfirmScreen;
+import net.minecraft.client.gui.screen.ConnectScreen;
+import net.minecraft.client.gui.screen.DisconnectedScreen;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screen.ScreenTexts;
+import net.minecraft.client.gui.screen.TitleScreen;
+import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.network.ServerInfo;
+import net.minecraft.client.options.KeyBinding;
+import net.minecraft.client.util.InputUtil;
+import net.minecraft.network.ServerAddress;
+import net.minecraft.resource.DataPackSettings;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.text.Text;
+import net.minecraft.text.TranslatableText;
+import net.minecraft.util.registry.DynamicRegistryManager;
+import net.minecraft.util.registry.Registry;
+import net.minecraft.util.registry.SimpleRegistry;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.GameMode;
+import net.minecraft.world.GameRules;
+import net.minecraft.world.World;
+import net.minecraft.world.biome.Biome;
+import net.minecraft.world.dimension.DimensionOptions;
+import net.minecraft.world.gen.GeneratorOptions;
+import net.minecraft.world.gen.chunk.FlatChunkGenerator;
+import net.minecraft.world.level.LevelInfo;
+import net.minecraft.world.level.storage.LevelStorage;
+
+public class YarnClientPlatform implements ClientPlatform {
+
+  private static final Logger LOG = Logger.getLogger("Minecheck");
+
+  /** The camera this client exposes to scripts and to the loader's client tick hook. */
+  private final YarnCameraPlatform cameraPlatform = new YarnCameraPlatform(this);
+
+  @Override
+  public net.minecheck.platform.api.CameraPlatform camera() {
+    return cameraPlatform;
+  }
+
+  /**
+   * True while the run's view window is on screen — the human's visible surface when the game's own
+   * window is hidden. The camera accepts human input while this or the game's own window has focus.
+   */
+  boolean viewWindowVisible() {
+    net.minecheck.platform.api.ViewWindow window = viewWindow;
+    return window != null && window.visible();
+  }
+
+  private MinecraftClient mc() {
+    return MinecraftClient.getInstance();
+  }
+
+  private void onClientThread(Runnable r) {
+    MinecraftClient mc = mc();
+    if (mc.isOnThread()) {
+      r.run();
+    } else {
+      mc.execute(r);
+    }
+  }
+
+  /** Runs {@code action} on the client thread — inline when already on it, else on a later tick. */
+  @Override
+  public void runOnClientThread(Runnable action) {
+    onClientThread(action);
+  }
+
+  private volatile java.util.concurrent.CompletableFuture<Void> resourceReload;
+  private volatile boolean reloadRequested;
+
+  @Override
+  public void reloadResources() {
+    // Flagged before the dispatch: the caller is not on the client thread, so the reload cannot
+    // have started yet, and "settled" must not report true in between.
+    reloadRequested = true;
+    onClientThread(() -> resourceReload = mc().reloadResources());
+  }
+
+  @Override
+  public boolean isResourceReloadSettled() {
+    java.util.concurrent.CompletableFuture<Void> reload = resourceReload;
+    return !reloadRequested || (reload != null && reload.isDone());
+  }
+
+  // ------------------------------------------------------------ screenshots
+
+  /**
+   * Encode/write thread for captures: the GL readback stays on the render thread, but the crop, the
+   * PNG encode and the file write do not. One daemon thread is enough — captures are sequential in
+   * a script and the client must never wait on it.
+   */
+  private static final java.util.concurrent.ExecutorService SCREENSHOT_WRITER =
+      java.util.concurrent.Executors.newSingleThreadExecutor(
+          r -> {
+            Thread t = new Thread(r, "Minecheck-screenshot");
+            t.setDaemon(true);
+            return t;
+          });
+
+  /** GL_RENDERER of the client, recorded in profile.json so renderer drift is diagnosable. */
+  private static volatile String screenshotRenderer;
+
+  /** Set while {@code restoreVanillaCamera} is in effect: no render-path work, and no captures. */
+  private volatile boolean vanillaCameraRestored;
+
+  /** The run's window, or {@code null} (see {@link #pumpViewWindow()}). */
+  private volatile net.minecheck.platform.api.ViewWindow viewWindow;
+
+  /** Client ticks between frames pushed to the view window (~10 fps at 20 ticks a second). */
+  private static final int VIEW_WINDOW_TICK_INTERVAL = 2;
+
+  private int viewWindowTicks;
+
+  @Override
+  public void setVanillaCameraRestored(boolean restored) {
+    vanillaCameraRestored = restored;
+    if (restored) {
+      LOG.warning(
+          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
+              + " every capture fails: "
+              + ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
+    }
+  }
+
+  @Override
+  public void setViewWindow(net.minecheck.platform.api.ViewWindow window) {
+    viewWindow = window;
+  }
+
+  /**
+   * Pushes the client's latest frame to the view window, if the run opened one.
+   *
+   * <p>Read on every second tick rather than every tick: a {@code glReadPixels} is a pipeline
+   * stall, and a feed a human is watching does not need twenty frames a second. A run without a
+   * window never gets past the null check, so the option costs nothing when it is off.
+   */
+  @Override
+  public void pumpViewWindow() {
+    net.minecheck.platform.api.ViewWindow window = viewWindow;
+    if (window == null || !window.visible()) {
+      return;
+    }
+    if (viewWindowTicks++ % VIEW_WINDOW_TICK_INTERVAL != 0) {
+      return;
+    }
+    net.minecraft.client.gl.Framebuffer framebuffer = mc().getFramebuffer();
+    if (framebuffer == null || framebuffer.textureWidth <= 0 || framebuffer.textureHeight <= 0) {
+      return;
+    }
+    try {
+      window.offerFrame(
+          readViewFrame(framebuffer.fbo, framebuffer.textureWidth, framebuffer.textureHeight),
+          framebuffer.textureWidth,
+          framebuffer.textureHeight);
+    } catch (RuntimeException e) {
+      LOG.log(Level.WARNING, "Minecheck: could not read a frame for the view window", e);
+      window.close();
+      viewWindow = null;
+    }
+  }
+
+  /**
+   * Reads {@code fbo} into ARGB pixels, top row first.
+   *
+   * <p>Its own readback rather than {@code ScreenshotRecorder}: a capture has to be byte-exact and
+   * goes through the profile's own path, while a live frame only has to look right — and reading
+   * {@code GL_RGBA} here leaves no question about the channel order a {@code NativeImage} uses
+   * internally.
+   */
+  private static int[] readViewFrame(int fbo, int width, int height) {
+    java.nio.ByteBuffer buffer = org.lwjgl.BufferUtils.createByteBuffer(width * height * 4);
+    int previous = org.lwjgl.opengl.GL30.glGetInteger(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER_BINDING);
+    org.lwjgl.opengl.GL30.glBindFramebuffer(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER, fbo);
+    try {
+      org.lwjgl.opengl.GL11.glPixelStorei(org.lwjgl.opengl.GL11.GL_PACK_ALIGNMENT, 1);
+      org.lwjgl.opengl.GL11.glReadPixels(
+          0,
+          0,
+          width,
+          height,
+          org.lwjgl.opengl.GL11.GL_RGBA,
+          org.lwjgl.opengl.GL11.GL_UNSIGNED_BYTE,
+          buffer);
+    } finally {
+      org.lwjgl.opengl.GL30.glBindFramebuffer(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER, previous);
+    }
+    int[] argb = new int[width * height];
+    for (int row = 0; row < height; row++) {
+      int from = (height - 1 - row) * width * 4; // GL's origin is the bottom-left
+      int to = row * width;
+      for (int column = 0; column < width; column++) {
+        int pixel = from + column * 4;
+        argb[to + column] =
+            (buffer.get(pixel + 3) & 0xFF) << 24
+                | (buffer.get(pixel) & 0xFF) << 16
+                | (buffer.get(pixel + 1) & 0xFF) << 8
+                | (buffer.get(pixel + 2) & 0xFF);
+      }
+    }
+    return argb;
+  }
+
+  /**
+   * Dispatches a key typed into the view window through vanilla's keyboard handler — the same path
+   * the human's own keys take, because it is the human's key: the window is the run's single
+   * surface, and what it draws is what those keys drive (the player's view moves the player, the
+   * camera's view flies the camera).
+   *
+   * <p>Deliberately <em>not</em> marked with {@link net.minecheck.platform.api.InjectedInput}: that
+   * marker is for Minecheck's own synthetic input, and a camera that ignores it must still obey the
+   * human typing at this window.
+   */
+  @Override
+  public void virtualKey(int glfwKey, boolean down) {
+    onClientThread(
+        () ->
+            mc().keyboard
+                .onKey(
+                    mc().getWindow().getHandle(), glfwKey, 0, down ? GLFW_PRESS : GLFW_RELEASE, 0));
+  }
+
+  /**
+   * Points the client's clock back at the integrated server's. See {@link
+   * ClientPlatform#pinClientClock()} for why the drift is invisible live but not in a capture.
+   *
+   * <p>Called every client tick from the loader entrypoint, which runs after the level tick (where
+   * {@code ClientWorld.tickTime} advanced the day time) and before that frame is rendered — so the
+   * frame uses the server's time, not the drifted one. A mismatch is corrected in place; when they
+   * already agree nothing is written, so a world the script froze is not touched.
+   */
+  @Override
+  public void pinClientClock() {
+    MinecraftClient mc = mc();
+    net.minecraft.client.world.ClientWorld world = mc.world;
+    if (world == null) {
+      return;
+    }
+    MinecraftServer server = mc.getServer();
+    if (server == null) {
+      // Remote server: no authoritative value in this process (see pinClientClock's contract).
+      return;
+    }
+    ServerWorld overworld = server.getWorld(World.OVERWORLD);
+    if (overworld == null) {
+      return;
+    }
+    long serverTime = overworld.getTimeOfDay();
+    if (world.getTimeOfDay() != serverTime) {
+      world.setTimeOfDay(serverTime);
+    }
+  }
+
+  /** Set once the pinned counter is installed, or once installation has been given up on. */
+  private static volatile boolean renderTickDeltaPinned;
+
+  private static volatile boolean renderTickDeltaUnavailable;
+
+  /**
+   * Draws every frame at render delta 1 — see {@link ClientPlatform#pinRenderTickDelta()} for why a
+   * capture needs it.
+   *
+   * <p>The counter object is swapped rather than a value written into it: the client recomputes the
+   * delta at the start of every frame, so only an object that keeps reporting 1 survives to the
+   * render. The subclass still returns vanilla's tick count, so ticks are scheduled exactly as
+   * before — only the interpolation fraction changes.
+   */
+  @Override
+  public void pinRenderTickDelta() {
+    if (vanillaCameraRestored) {
+      return;
+    }
+    if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
+      return;
+    }
+    MinecraftClient mc = mc();
+    java.lang.reflect.Field counterField = null;
+    for (java.lang.reflect.Field field : MinecraftClient.class.getDeclaredFields()) {
+      if (field.getType().getSimpleName().equals("RenderTickCounter")) {
+        counterField = field;
+        break;
+      }
+    }
+    if (counterField == null) {
+      renderTickDeltaUnavailable = true;
+      LOG.warning(
+          "Minecheck: no render tick counter on this client — captures keep the vanilla partial"
+              + " tick and may differ by a level between runs");
+      return;
+    }
+    try {
+      counterField.setAccessible(true);
+      Object current = counterField.get(mc);
+      if (current instanceof PinnedRenderTickCounter) {
+        renderTickDeltaPinned = true;
+        return;
+      }
+      float fixedTimeStep = 0.0f;
+      long lastTimeMillis = 0L;
+      for (java.lang.reflect.Field field : current.getClass().getDeclaredFields()) {
+        field.setAccessible(true);
+        if (field.getType() == float.class && !field.getName().equals("tickDelta")) {
+          fixedTimeStep = field.getFloat(current);
+        } else if (field.getType() == long.class) {
+          lastTimeMillis = field.getLong(current);
+        }
+      }
+      counterField.set(mc, new PinnedRenderTickCounter(fixedTimeStep, lastTimeMillis));
+      renderTickDeltaPinned = true;
+      LOG.info("Minecheck: pinned the render tick delta to 1");
+    } catch (ReflectiveOperationException | RuntimeException e) {
+      renderTickDeltaUnavailable = true;
+      LOG.log(Level.WARNING, "Minecheck: could not pin the render tick delta", e);
+    }
+  }
+
+  /**
+   * A render tick counter that hands the renderer a delta of 1 without touching the tick count.
+   *
+   * <p>{@code tickDelta} is the renderer's partial tick <em>and</em> vanilla's own accumulator:
+   * {@code beginRenderTick} adds the frame's elapsed time to it, returns the whole ticks and leaves
+   * the fraction behind. Overwriting it outright feeds that {@code 1} back in as the accumulator on
+   * the next frame, so the client runs one tick per rendered frame instead of twenty a second —
+   * harmless on a fast workstation, far too slow on a software-rendered CI runner, where every
+   * timing-sensitive wait then misses. The fraction vanilla computed is kept aside and put back
+   * before the next call, so only the value the renderer reads is pinned.
+   */
+  private static final class PinnedRenderTickCounter
+      extends net.minecraft.client.render.RenderTickCounter {
+
+    /** The fraction vanilla accumulated, restored before the next {@code beginRenderTick}. */
+    private float accumulatedTickDelta = Float.NaN;
+
+    PinnedRenderTickCounter(float fixedTimeStep, long lastTimeMillis) {
+      super(fixedTimeStep, lastTimeMillis);
+    }
+
+    @Override
+    public int beginRenderTick(long timeMillis) {
+      if (!Float.isNaN(accumulatedTickDelta)) {
+        this.tickDelta = accumulatedTickDelta;
+      }
+      int ticks = super.beginRenderTick(timeMillis);
+      accumulatedTickDelta = this.tickDelta;
+      this.tickDelta = 1.0f;
+      return ticks;
+    }
+  }
+
+  @Override
+  public void requestScreenshot(net.minecheck.platform.api.ScreenshotRequest request) {
+    if (vanillaCameraRestored) {
+      // Nothing in the render path was touched, so there is no picture to compare against a
+      // baseline. Say so instead of capturing whatever the client happens to be drawing.
+      request.fail(SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
+      return;
+    }
+    onClientThread(() -> captureScreenshot(request, true));
+  }
+
+  @Override
+  public void requestFrame(net.minecheck.platform.api.ScreenshotRequest request) {
+    if (vanillaCameraRestored) {
+      request.fail(SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
+      return;
+    }
+    onClientThread(() -> captureScreenshot(request, false));
+  }
+
+  /**
+   * Writes a frame that was captured in memory: no readback, because the pixels <em>are</em> the
+   * picture.
+   */
+  @Override
+  public void writeFrame(net.minecheck.platform.api.ScreenshotRequest request) {
+    if (vanillaCameraRestored) {
+      request.fail(SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
+      return;
+    }
+    request.running();
+    encodeFrame(
+        request,
+        new java.io.File(mc().runDirectory, "screenshots")
+            .toPath()
+            .resolve(request.name() + ".png")
+            .toAbsolutePath());
+  }
+
+  /**
+   * Frames the client has finished drawing, counted by the loader's per-frame hook.
+   *
+   * <p>A capture needs a frame count and not a delay: the read must pick up a frame drawn
+   * <em>after</em> the chat was cleared, and one tick is not one frame. When the client falls
+   * behind it catches up with several ticks in a single frame, so "clear on one tick, read on the
+   * next" can still be the same picture — which is how a capture once came back with the command
+   * feedback it had just cleared.
+   */
+  private static final java.util.concurrent.atomic.AtomicLong DRAWN_FRAMES =
+      new java.util.concurrent.atomic.AtomicLong();
+
+  /**
+   * Records that the client finished drawing a frame. Called by the loader entrypoint's per-frame
+   * hook, which fires once per frame after the HUD — chat included — has been laid out.
+   */
+  public static void notifyFrameDrawn() {
+    DRAWN_FRAMES.incrementAndGet();
+  }
+
+  /**
+   * The frame at which the pending capture cleared the chat, in {@link #DRAWN_FRAMES} terms. One
+   * capture is pending at a time — the script action blocks until its capture is done — so a field
+   * is enough.
+   */
+  private long chatClearedAtFrame;
+
+  /**
+   * One attempt at a capture, on the client (render) thread: empties the chat, waits for a frame
+   * drawn without it, then reads the framebuffer into a {@link
+   * net.minecraft.client.texture.NativeImage} and hands the pixels to the writer thread; the script
+   * keeps ticking meanwhile.
+   *
+   * <p>Chat lines are the one HUD element a script makes nondeterministic (a message arrives when
+   * it arrives, and command feedback from the scene setup arrives in the middle of the run), so a
+   * capture without chat empties the HUD. It is emptied here rather than by hiding chat in the
+   * options, because the server refuses every command from a client whose chat visibility is hidden
+   * ({@code chat.disabled.options}) — and a run that cannot run commands cannot set up a scene.
+   *
+   * <p>The clear only shows up in the next frame that is drawn, and the read otherwise returns the
+   * frame drawn <em>before</em> it, chat included. So the clear is followed by a wait for the frame
+   * counter to move, not by a read on the next tick.
+   */
+  private void captureScreenshot(
+      net.minecheck.platform.api.ScreenshotRequest request, boolean write) {
+    MinecraftClient mc = mc();
+    // Outside a world the HUD is not drawn, so there is no chat to take out of the picture.
+    boolean clearChat = !request.chatVisible() && mc.world != null;
+    if (clearChat && !request.prepared()) {
+      mc.inGameHud.getChatHud().clear(true);
+      chatClearedAtFrame = DRAWN_FRAMES.get();
+      request.markPrepared();
+      request.retry("clearing chat before the capture");
+      return;
+    }
+    if (clearChat && DRAWN_FRAMES.get() == chatClearedAtFrame) {
+      request.retry("waiting for the first frame drawn after the chat was cleared");
+      return;
+    }
+    net.minecraft.client.gl.Framebuffer framebuffer = mc.getFramebuffer();
+    if (framebuffer == null) {
+      request.fail("no client framebuffer — is the client in a world?");
+      return;
+    }
+    net.minecraft.client.util.Window window = mc.getWindow();
+    if (window.getFramebufferWidth() != request.frameWidth()
+        || window.getFramebufferHeight() != request.frameHeight()) {
+      // The profile pins the window size; re-assert it when something changed it. The resize is
+      // reported back by GLFW over the next frames, so ask again on the next tick.
+      org.lwjgl.glfw.GLFW.glfwSetWindowSize(
+          window.getHandle(), request.frameWidth(), request.frameHeight());
+      request.retry(
+          "the client window is "
+              + window.getFramebufferWidth()
+              + "x"
+              + window.getFramebufferHeight()
+              + ", not the "
+              + request.frameWidth()
+              + "x"
+              + request.frameHeight()
+              + " the screenshot profile pins it to");
+      return;
+    }
+
+    int frameWidth = window.getFramebufferWidth();
+    int frameHeight = window.getFramebufferHeight();
+    int guiScale = guiScale(window);
+    int x = 0;
+    int y = 0;
+    int cropWidth = frameWidth;
+    int cropHeight = frameHeight;
+    if (request.hasRegion()) {
+      long unit =
+          request.unit().equals(net.minecheck.platform.api.ScreenshotRequest.UNIT_GUI)
+              ? guiScale
+              : 1;
+      long left = (long) request.x() * unit;
+      long top = (long) request.y() * unit;
+      long right = left + (long) request.width() * unit;
+      long bottom = top + (long) request.height() * unit;
+      long fromX = Math.max(0, left);
+      long fromY = Math.max(0, top);
+      long toX = Math.min(frameWidth, right);
+      long toY = Math.min(frameHeight, bottom);
+      if (toX <= fromX || toY <= fromY) {
+        request.fail(
+            "region "
+                + request.width()
+                + "x"
+                + request.height()
+                + " at ("
+                + request.x()
+                + ", "
+                + request.y()
+                + ") "
+                + request.unit()
+                + " has no overlap with the "
+                + frameWidth
+                + "x"
+                + frameHeight
+                + " frame");
+        return;
+      }
+      x = (int) fromX;
+      y = (int) fromY;
+      cropWidth = (int) (toX - fromX);
+      cropHeight = (int) (toY - fromY);
+    }
+
+    net.minecraft.client.texture.NativeImage image;
+    try {
+      image =
+          net.minecraft.client.util.ScreenshotUtils.takeScreenshot(
+              mc.getWindow().getFramebufferWidth(),
+              mc.getWindow().getFramebufferHeight(),
+              framebuffer);
+    } catch (RuntimeException e) {
+      request.fail("framebuffer read failed: " + e.getMessage());
+      return;
+    }
+    if (screenshotRenderer == null) {
+      screenshotRenderer = org.lwjgl.opengl.GL11.glGetString(org.lwjgl.opengl.GL11.GL_RENDERER);
+    }
+    request.running();
+    if (!write) {
+      readFrame(request, image, x, y, cropWidth, cropHeight, guiScale);
+      return;
+    }
+    java.nio.file.Path target =
+        new java.io.File(mc.runDirectory, "screenshots")
+            .toPath()
+            .resolve(request.name() + ".png")
+            .toAbsolutePath();
+    writeScreenshot(
+        request, image, x, y, cropWidth, cropHeight, frameWidth, frameHeight, guiScale, target);
+  }
+
+  /** Crops, downscales and digests the capture in memory — off the render thread. */
+  private static void readFrame(
+      net.minecheck.platform.api.ScreenshotRequest request,
+      net.minecraft.client.texture.NativeImage source,
+      int x,
+      int y,
+      int cropWidth,
+      int cropHeight,
+      int guiScale) {
+    SCREENSHOT_WRITER.execute(
+        () -> {
+          try {
+            int outWidth = Math.max(1, (int) Math.round(cropWidth * request.scale()));
+            int outHeight = Math.max(1, (int) Math.round(cropHeight * request.scale()));
+            int[] pixels = new int[outWidth * outHeight];
+            int at = 0;
+            for (int dy = 0; dy < outHeight; dy++) {
+              int sy = y + (int) ((long) dy * cropHeight / outHeight);
+              for (int dx = 0; dx < outWidth; dx++) {
+                int sx = x + (int) ((long) dx * cropWidth / outWidth);
+                pixels[at++] = source.getPixelColor(sx, sy);
+              }
+            }
+            request.succeedFrame(
+                outWidth,
+                outHeight,
+                pixels,
+                net.minecheck.common.screenshot.Digests.sha256(pixels),
+                guiScale);
+          } catch (RuntimeException e) {
+            request.fail(
+                "framebuffer read failed: "
+                    + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+          } finally {
+            source.close();
+          }
+        });
+  }
+
+  /** Encodes a frame captured in memory and writes it — off the render thread. */
+  private static void encodeFrame(
+      net.minecheck.platform.api.ScreenshotRequest request, java.nio.file.Path target) {
+    SCREENSHOT_WRITER.execute(
+        () -> {
+          net.minecraft.client.texture.NativeImage out = null;
+          try {
+            int outWidth = request.outWidth();
+            int outHeight = request.outHeight();
+            int[] pixels = request.pixels();
+            out = new net.minecraft.client.texture.NativeImage(outWidth, outHeight, false);
+            for (int dy = 0; dy < outHeight; dy++) {
+              for (int dx = 0; dx < outWidth; dx++) {
+                out.setPixelColor(dx, dy, pixels[dy * outWidth + dx]);
+              }
+            }
+            java.nio.file.Path directory = target.getParent();
+            java.nio.file.Files.createDirectories(directory);
+            java.nio.file.Path tmp = directory.resolve(target.getFileName() + ".part");
+            out.writeFile(tmp);
+            java.nio.file.Files.move(
+                tmp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            byte[] bytes = java.nio.file.Files.readAllBytes(target);
+            net.minecheck.common.screenshot.ScreenshotProfile.write(
+                directory,
+                request.frameWidth(),
+                request.frameHeight(),
+                request.guiScale(),
+                request.scale(),
+                request.chatVisible(),
+                screenshotRenderer);
+            request.succeed(
+                target,
+                outWidth,
+                outHeight,
+                bytes.length,
+                net.minecheck.common.screenshot.Digests.sha256(bytes));
+          } catch (Exception e) {
+            request.fail(
+                "framebuffer read failed: "
+                    + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+          } finally {
+            if (out != null) {
+              out.close();
+            }
+          }
+        });
+  }
+
+  /**
+   * The effective GUI scale: framebuffer pixels per GUI pixel, taken from the window the client
+   * laid its HUD out with (so {@code unit = "gui"} regions line up with what a script sees).
+   */
+  private static int guiScale(net.minecraft.client.util.Window window) {
+    int scaledWidth = window.getScaledWidth();
+    if (scaledWidth <= 0) {
+      return 1;
+    }
+    int scale = Math.round((float) window.getFramebufferWidth() / scaledWidth);
+    return Math.max(1, scale);
+  }
+
+  /** Crops, downscales, PNG-encodes and writes the capture — all off the render thread. */
+  private static void writeScreenshot(
+      net.minecheck.platform.api.ScreenshotRequest request,
+      net.minecraft.client.texture.NativeImage source,
+      int x,
+      int y,
+      int cropWidth,
+      int cropHeight,
+      int frameWidth,
+      int frameHeight,
+      int guiScale,
+      java.nio.file.Path target) {
+    SCREENSHOT_WRITER.execute(
+        () -> {
+          net.minecraft.client.texture.NativeImage out = null;
+          try {
+            int outWidth = Math.max(1, (int) Math.round(cropWidth * request.scale()));
+            int outHeight = Math.max(1, (int) Math.round(cropHeight * request.scale()));
+            out = new net.minecraft.client.texture.NativeImage(outWidth, outHeight, false);
+            for (int dy = 0; dy < outHeight; dy++) {
+              int sy = y + (int) ((long) dy * cropHeight / outHeight);
+              for (int dx = 0; dx < outWidth; dx++) {
+                int sx = x + (int) ((long) dx * cropWidth / outWidth);
+                out.setPixelColor(dx, dy, source.getPixelColor(sx, sy));
+              }
+            }
+            java.nio.file.Path directory = target.getParent();
+            java.nio.file.Files.createDirectories(directory);
+            java.nio.file.Path tmp = directory.resolve(target.getFileName() + ".part");
+            out.writeFile(tmp);
+            java.nio.file.Files.move(
+                tmp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            byte[] bytes = java.nio.file.Files.readAllBytes(target);
+            net.minecheck.common.screenshot.ScreenshotProfile.write(
+                directory,
+                frameWidth,
+                frameHeight,
+                guiScale,
+                request.scale(),
+                request.chatVisible(),
+                screenshotRenderer);
+            request.succeed(target, outWidth, outHeight, bytes.length, sha256(bytes));
+          } catch (Exception e) {
+            request.fail(
+                "framebuffer read failed: "
+                    + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+          } finally {
+            if (out != null) {
+              out.close();
+            }
+            source.close();
+          }
+        });
+  }
+
+  /** Lower-case hex SHA-256, the digest a baseline comparison reports. */
+  private static String sha256(byte[] bytes) {
+    return net.minecheck.common.screenshot.Digests.sha256(bytes);
+  }
+
+  @Override
+  public void openChat(String mode) {
+    boolean command = mode != null && mode.equalsIgnoreCase("command");
+    onClientThread(
+        () -> mc().openScreen(new net.minecraft.client.gui.screen.ChatScreen(command ? "/" : "")));
+  }
+
+  /**
+   * The worlds under the game's own {@code saves/}, which is where {@code joinLocalWorld} looks for
+   * a world and where a script creates them.
+   */
+  @Override
+  public net.minecheck.platform.api.WorldStorage worlds() {
+    return new net.minecheck.common.world.SavesWorldStorage(
+        mc().runDirectory.toPath().resolve("saves"));
+  }
+
+  @Override
+  public void joinLocalWorld(String worldName) {
+    MinecraftClient mc = mc();
+    LevelStorage storage = mc.getLevelStorage();
+    boolean found;
+    try {
+      found = storage.levelExists(worldName);
+    } catch (Exception e) {
+      throw new IllegalArgumentException("Failed to read level list: " + e.getMessage(), e);
+    }
+    if (!found) {
+      throw new IllegalArgumentException("World not found: " + worldName);
+    }
+    onClientThread(
+        () -> {
+          mc.startIntegratedServer(worldName);
+          answerWorldLoadPrompt(mc);
+        });
+  }
+
+  @Override
+  public void createWorld(CreateWorldOptions options) {
+    GameRules rules = new GameRules();
+    if (!options.mobSpawning()) {
+      rules.get(GameRules.DO_MOB_SPAWNING).set(false, null);
+    }
+    if (!options.daylightCycle()) {
+      rules.get(GameRules.DO_DAYLIGHT_CYCLE).set(false, null);
+    }
+    if (!options.weatherCycle()) {
+      rules.get(GameRules.DO_WEATHER_CYCLE).set(false, null);
+    }
+    if (!options.insomnia()) {
+      rules.get(GameRules.DO_INSOMNIA).set(false, null);
+    }
+    LevelInfo levelInfo =
+        new LevelInfo(
+            options.name(),
+            gameMode(options.gamemode()),
+            false, // hardcore
+            difficulty(options.difficulty()),
+            options.allowCheats(),
+            rules,
+            DataPackSettings.SAFE_MODE);
+    MinecraftClient mc = mc();
+    onClientThread(
+        () -> {
+          DynamicRegistryManager.Impl registryManager = DynamicRegistryManager.create();
+          // 1.16.5 keeps the dimension set in a SimpleRegistry, so the flat generator replaces the
+          // default overworld entry and every other dimension is copied as the defaults built it.
+          // The layers come from tests/flat-world.json, which the harness also gives the
+          // dedicated server as `generator-settings`, so both sides build the same surface.
+          Registry<Biome> biomes = registryManager.get(Registry.BIOME_KEY);
+          FlatChunkGenerator flat = new FlatChunkGenerator(FlatWorldSettings.config(biomes));
+          GeneratorOptions defaults =
+              GeneratorOptions.getDefaultOptions(
+                  registryManager.get(Registry.DIMENSION_TYPE_KEY),
+                  biomes,
+                  registryManager.get(Registry.NOISE_SETTINGS_WORLDGEN));
+          SimpleRegistry<DimensionOptions> dimensions = defaults.getDimensions();
+          DimensionOptions overworld = dimensions.get(DimensionOptions.OVERWORLD);
+          dimensions.set(
+              dimensions.getRawId(overworld),
+              DimensionOptions.OVERWORLD,
+              new DimensionOptions(overworld.getDimensionTypeSupplier(), flat),
+              Lifecycle.stable());
+          GeneratorOptions generatorOptions =
+              new GeneratorOptions(options.seed(), options.structures(), false, dimensions);
+          // 1.16.4's yarn bindings leave this MinecraftClient method unmapped, so it is
+          // `method_29607` here and `createWorld` from 1.16.5 on. Same signature and behaviour.
+          mc.method_29607(options.name(), levelInfo, registryManager, generatorOptions);
+          answerWorldLoadPrompt(mc);
+        });
+  }
+
+  /**
+   * Answers the "experimental settings" prompt 1.18.2 puts in front of a world load.
+   *
+   * <p>1.18.2 flags any world whose generator is not the default one as experimental: {@code
+   * GeneratorOptions.validate()} reports an experimental lifecycle whenever {@code
+   * DimensionOptions.hasDefaultSettings} rejects the dimension set, and a flat overworld is by
+   * definition not the noise generator {@code hasDefaultSettings} looks for. The client answers
+   * that flag with a screen and stops before the server starts — a {@code ConfirmScreen} for a new
+   * world, a {@code BackupPromptScreen} for an existing one — so a headless run would sit on the
+   * prompt until its wait expired. There is nobody to ask, so the harness answers the way a human
+   * would and the load continues.
+   *
+   * <p>Matched on the prompt's own labels, so it never presses anything else: a datapack failure is
+   * a different screen and must still stop the run. On a world that is not flagged experimental
+   * there is no such screen and this is a no-op.
+   */
+  private static void answerWorldLoadPrompt(MinecraftClient mc) {
+    Screen screen = mc.currentScreen;
+    if (screen instanceof BackupPromptScreen) {
+      // "Load world anyway": the backup guards a human's save from experimental worldgen, and a
+      // harness world is created and thrown away by the run, so there is nothing to guard.
+      pressLabelled(screen, new TranslatableText("selectWorld.backupJoinSkipButton"));
+    } else if (screen instanceof ConfirmScreen
+        && new TranslatableText("selectWorld.backupQuestion.experimental")
+            .getString()
+            .equals(screen.getTitle().getString())) {
+      pressLabelled(screen, ScreenTexts.PROCEED);
+    }
+  }
+
+  /** Presses the button on {@code screen} labelled {@code label}, if there is one. */
+  private static void pressLabelled(Screen screen, Text label) {
+    for (Element child : screen.children()) {
+      if (child instanceof ButtonWidget button
+          && label.getString().equals(button.getMessage().getString())) {
+        LOG.info(
+            String.format(
+                "world load: answered the \"%s\" prompt with \"%s\"",
+                screen.getTitle().getString(), label.getString()));
+        button.onPress();
+        return;
+      }
+    }
+    LOG.warning(
+        String.format(
+            "world load: \"%s\" is up but has no \"%s\" button",
+            screen.getTitle().getString(), label.getString()));
+  }
+
+  @Override
+  public void joinServer(String address) {
+    ServerAddress serverAddress = ServerAddress.parse(address);
+    ServerInfo info = new ServerInfo(address, address, false);
+    onClientThread(
+        () -> {
+          try {
+            mc().openScreen(new ConnectScreen(mc().currentScreen, mc(), info));
+            LOG.info(
+                String.format(
+                    "joinServer: ConnectScreen.connect(%s:%s)",
+                    serverAddress.getAddress(), serverAddress.getPort()));
+          } catch (Throwable t) {
+            LOG.log(Level.SEVERE, "joinServer: failed to connect", t);
+          }
+        });
+  }
+
+  @Override
+  public void leaveWorld() {
+    MinecraftClient mc = mc();
+    onClientThread(
+        () -> {
+          if (mc.world != null) {
+            mc.world.disconnect();
+          }
+          // The no-arg disconnect() lands on a ProgressScreen ("Saving world"), which is not a
+          // title screen, so isOnTitleScreen() would never be true after leaving a world. Use the
+          // screen-taking overload so the documented phase terminator (back to the title screen)
+          // actually happens.
+          mc.disconnect(new TitleScreen());
+        });
+  }
+
+  @Override
+  public void quit() {
+    onClientThread(mc()::stop);
+  }
+
+  @Override
+  public boolean isInWorld() {
+    return mc().player != null;
+  }
+
+  @Override
+  public boolean isWorldReady() {
+    return mc().player != null && mc().currentScreen == null && mc().getOverlay() == null;
+  }
+
+  @Override
+  public boolean isOnTitleScreen() {
+    return mc().currentScreen instanceof TitleScreen;
+  }
+
+  @Override
+  public boolean isConnecting() {
+    return mc().currentScreen instanceof ConnectScreen;
+  }
+
+  @Override
+  public boolean isLoggingIn() {
+    return mc().player == null && mc().getNetworkHandler() != null;
+  }
+
+  @Override
+  public boolean isConnectFailed() {
+    return mc().currentScreen instanceof DisconnectedScreen;
+  }
+
+  @Override
+  public boolean isBootComplete() {
+    return mc().getOverlay() == null;
+  }
+
+  /**
+   * Spawn-region chunk tasks the integrated server still has outstanding while a local world is
+   * loading — the only progress-like number a 1.18.2 client can see before the level is ready.
+   *
+   * <p>Not a percentage, and deliberately not presented as one: the wait only compares samples, so
+   * all this has to do is change while the server is working and stop changing while it is stuck.
+   * Reported as {@code -1} whenever there is nothing to watch (no local server, or already in the
+   * world), which leaves the caller on its plain deadline.
+   */
+  @Override
+  public float worldLoadProgress() {
+    MinecraftClient mc = mc();
+    if (mc.player != null || mc.getServer() == null) {
+      return -1f;
+    }
+    ServerWorld overworld = mc.getServer().getWorld(World.OVERWORLD);
+    return overworld == null ? -1f : overworld.getChunkManager().getPendingTasks();
+  }
+
+  @Override
+  public boolean isWorldGenSettled() {
+    MinecraftServer server = mc().getServer();
+    if (server == null) {
+      LOG.warning("worldGenSettled: not in a local/integrated world; treating as settled");
+      return true;
+    }
+    ServerWorld overworld = server.getWorld(World.OVERWORLD);
+    if (overworld == null) {
+      LOG.warning("worldGenSettled: no overworld loaded; treating as settled");
+      return true;
+    }
+    int pending = overworld.getChunkManager().getPendingTasks();
+    LOG.info(String.format("worldGenSettled: %s pending chunk task(s)", pending));
+    return pending == 0;
+  }
+
+  private static final int GLFW_PRESS = 1;
+  private static final int GLFW_RELEASE = 0;
+
+  /**
+   * Resolves a script key name to an {@link InputUtil.Key}. Accepts either a key binding id
+   * ("key.jump") or a GLFW-style key name ("F3"), lower-cased to the "key.keyboard.*" namespace.
+   * Returns {@code null} when unresolvable.
+   */
+  private InputUtil.Key resolveKey(String key) {
+    if (key.startsWith("key.")) {
+      for (KeyBinding binding : mc().options.keysAll) {
+        if (binding.getTranslationKey().equals(key)) {
+          try {
+            String bound = binding.getBoundKeyTranslationKey();
+            if (bound == null || binding.isUnbound()) {
+              return null;
+            }
+            return InputUtil.fromTranslationKey(bound);
+          } catch (RuntimeException e) {
+            LOG.log(Level.WARNING, String.format("keyDown: unresolvable binding '%s'", key), e);
+            return null;
+          }
+        }
+      }
+      return null;
+    }
+    try {
+      return InputUtil.fromTranslationKey("key.keyboard." + key.toLowerCase(Locale.ROOT));
+    } catch (RuntimeException e) {
+      LOG.log(Level.WARNING, String.format("keyDown: unresolvable key name '%s'", key), e);
+      return null;
+    }
+  }
+
+  /**
+   * Dispatches a synthetic key event through the vanilla handler that owns the resolved key type.
+   *
+   * <p>A binding can be bound to a mouse button — {@code key.attack} and {@code key.use} are, by
+   * default — and {@link Keyboard#onKey} only ever resolves keyboard codes. Dispatching a
+   * mouse-bound binding there indexes an unrelated key, so the binding never toggles and the press
+   * is silently lost; route it through the mouse handler instead. (Scan codes go through the
+   * keyboard handler as a scan code rather than a key symbol.)
+   */
+  private void dispatchKey(InputUtil.Key key, int action) {
+    if (key.getCategory() == InputUtil.Type.MOUSE) {
+      dispatchMouse(key.getCode(), action);
+      return;
+    }
+    Keyboard keyboard = mc().keyboard;
+    long handle = mc().getWindow().getHandle();
+    boolean scancode = key.getCategory() == InputUtil.Type.SCANCODE;
+    int code = scancode ? -1 : key.getCode();
+    int scan = scancode ? key.getCode() : 0;
+    onClientThread(
+        () ->
+            net.minecheck.platform.api.InjectedInput.run(
+                () -> keyboard.onKey(handle, code, scan, action, 0)));
+  }
+
+  @Override
+  public boolean keyDown(String key) {
+    InputUtil.Key resolved = resolveKey(key);
+    if (resolved == null) {
+      return false;
+    }
+    dispatchKey(resolved, GLFW_PRESS);
+    return true;
+  }
+
+  @Override
+  public void keyUp(String key) {
+    InputUtil.Key resolved = resolveKey(key);
+    if (resolved != null) {
+      dispatchKey(resolved, GLFW_RELEASE);
+    }
+  }
+
+  /**
+   * Reflects into the private {@link Mouse#onMouseButton} callback (the GLFW mouse-button handler),
+   * so synthetic clicks flow through the same screen/binding dispatch as real input.
+   */
+  private void dispatchMouse(int button, int action) {
+    Mouse mouse = mc().mouse;
+    long handle = mc().getWindow().getHandle();
+    onClientThread(
+        () -> {
+          try {
+            Method m =
+                Mouse.class.getDeclaredMethod(
+                    "onMouseButton", long.class, int.class, int.class, int.class);
+            m.setAccessible(true);
+            net.minecheck.platform.api.InjectedInput.begin();
+            try {
+              m.invoke(mouse, handle, button, action, 0);
+            } finally {
+              net.minecheck.platform.api.InjectedInput.end();
+            }
+          } catch (ReflectiveOperationException e) {
+            LOG.log(Level.SEVERE, String.format("mouse: failed to dispatch button %s", button), e);
+          }
+        });
+  }
+
+  @Override
+  public boolean mouseDown(int button) {
+    dispatchMouse(button, GLFW_PRESS);
+    return true;
+  }
+
+  @Override
+  public void mouseUp(int button) {
+    dispatchMouse(button, GLFW_RELEASE);
+  }
+
+  @Override
+  public net.minecheck.platform.api.PlayerInfo getPlayer() {
+    MinecraftClient mc = mc();
+    if (mc.player == null) {
+      return null;
+    }
+    return new net.minecheck.platform.api.PlayerInfo(
+        mc.player.getEntityName(),
+        mc.player.getX(),
+        mc.player.getY(),
+        mc.player.getZ(),
+        mc.player.getEntityWorld().getRegistryKey().getValue().toString());
+  }
+
+  @Override
+  public void setLook(float pitch, float yaw) {
+    MinecraftClient mc = mc();
+    onClientThread(
+        () -> {
+          if (mc.player != null) {
+            mc.player.pitch = pitch;
+            mc.player.yaw = yaw;
+          }
+        });
+  }
+
+  @Override
+  public void lookAt(double x, double y, double z) {
+    MinecraftClient mc = mc();
+    onClientThread(
+        () -> {
+          if (mc.player != null) {
+            mc.player.lookAt(
+                net.minecraft.command.argument.EntityAnchorArgumentType.EntityAnchor.EYES,
+                new net.minecraft.util.math.Vec3d(x, y, z));
+          }
+        });
+  }
+
+  @Override
+  public net.minecheck.platform.api.BlockPosition getTargetBlock(String entityName) {
+    MinecraftClient mc = mc();
+    if (mc.player == null || !mc.player.getEntityName().equals(entityName) || mc.world == null) {
+      return null;
+    }
+    net.minecraft.util.hit.HitResult hit = mc.player.raycast(5.0, 1.0F, false);
+    if (hit.getType() != net.minecraft.util.hit.HitResult.Type.BLOCK) {
+      return null;
+    }
+    net.minecraft.util.math.BlockPos pos =
+        ((net.minecraft.util.hit.BlockHitResult) hit).getBlockPos();
+    return new net.minecheck.platform.api.BlockPosition(pos.getX(), pos.getY(), pos.getZ());
+  }
+
+  @Override
+  public net.minecheck.platform.api.BlockPosition getCrosshairBlock() {
+    MinecraftClient mc = mc();
+    if (mc.player == null || mc.world == null) {
+      return null;
+    }
+    net.minecraft.util.hit.HitResult hit = mc.crosshairTarget;
+    if (hit == null || hit.getType() != net.minecraft.util.hit.HitResult.Type.BLOCK) {
+      return null;
+    }
+    net.minecraft.util.math.BlockPos pos =
+        ((net.minecraft.util.hit.BlockHitResult) hit).getBlockPos();
+    return new net.minecheck.platform.api.BlockPosition(pos.getX(), pos.getY(), pos.getZ());
+  }
+
+  @Override
+  public java.util.List<net.minecheck.platform.api.EntityInfo> findNearbyEntities(String type) {
+    MinecraftClient mc = mc();
+    net.minecraft.client.world.ClientWorld world = mc.world;
+    if (world == null) {
+      // Not in a world: no entities are known, which is a legitimate answer for a script probing
+      // before/after a join rather than an error.
+      return java.util.List.of();
+    }
+    net.minecraft.util.Identifier typeId =
+        type == null ? null : net.minecraft.util.Identifier.tryParse(type);
+    java.util.List<net.minecheck.platform.api.EntityInfo> out = new java.util.ArrayList<>();
+    for (net.minecraft.entity.Entity entity : world.getEntities()) {
+      net.minecraft.util.Identifier actual = Registry.ENTITY_TYPE.getId(entity.getType());
+      if (typeId != null && !actual.equals(typeId)) {
+        continue;
+      }
+      // Scoreboard tags are server-side data: the tag set is empty for every client-side entity
+      // (vanilla never syncs it), so this is a faithful copy of what the client actually knows.
+      out.add(
+          new net.minecheck.platform.api.EntityInfo(
+              entity.getEntityId(),
+              actual.toString(),
+              entity.getX(),
+              entity.getY(),
+              entity.getZ(),
+              new java.util.HashSet<>(entity.getScoreboardTags())));
+    }
+    return java.util.List.copyOf(out);
+  }
+
+  @Override
+  public net.minecheck.platform.api.BlockInfo getBlock(
+      net.minecheck.platform.api.BlockPosition pos) {
+    MinecraftClient mc = mc();
+    if (mc.world == null) {
+      throw new IllegalStateException("not in a world");
+    }
+    net.minecraft.util.math.BlockPos blockPos =
+        new net.minecraft.util.math.BlockPos(pos.x(), pos.y(), pos.z());
+    if (!mc.world.getChunkManager().isChunkLoaded(blockPos.getX() >> 4, blockPos.getZ() >> 4)) {
+      return null;
+    }
+    net.minecraft.block.BlockState state = mc.world.getBlockState(blockPos);
+    net.minecraft.block.entity.BlockEntity blockEntity = mc.world.getBlockEntity(blockPos);
+    java.util.Map<String, Object> nbt =
+        blockEntity == null
+            ? null
+            : nbtToMap(blockEntity.toTag(new net.minecraft.nbt.CompoundTag()));
+    return new net.minecheck.platform.api.BlockInfo(
+        net.minecraft.util.registry.Registry.BLOCK.getId(state.getBlock()).toString(), nbt);
+  }
+
+  /**
+   * The daylight time the client sees. Vanilla keeps a client's world time in step with the
+   * server's, so this is the same clock a dedicated-server phase reads.
+   */
+  @Override
+  public Long worldTime() {
+    MinecraftClient mc = mc();
+    return mc.world == null ? null : mc.world.getTimeOfDay();
+  }
+
+  @Override
+  public boolean setWorldTime(long ticks) {
+    return integratedCommand("time set " + ticks);
+  }
+
+  @Override
+  public String weather() {
+    MinecraftClient mc = mc();
+    if (mc.world == null) {
+      return null;
+    }
+    if (mc.world.isThundering()) {
+      return "thunder";
+    }
+    return mc.world.isRaining() ? "rain" : "clear";
+  }
+
+  @Override
+  public boolean setWeather(String weather) {
+    return integratedCommand("weather " + weather);
+  }
+
+  /**
+   * Queues a command on the integrated server this client hosts, and reports whether there was one
+   * to queue it on. A client playing on somebody else's server owns neither the time nor the
+   * weather, so it answers false rather than pretending the change happened.
+   */
+  private boolean integratedCommand(String command) {
+    MinecraftServer server = mc().getServer();
+    if (server == null) {
+      return false;
+    }
+    server.execute(() -> server.getCommandManager().execute(server.getCommandSource(), command));
+    return true;
+  }
+
+  @Override
+  public Integer groundHeight(int x, int z) {
+    MinecraftClient mc = mc();
+    if (mc.world == null) {
+      throw new IllegalStateException("not in a world");
+    }
+    if (!mc.world.getChunkManager().isChunkLoaded(x >> 4, z >> 4)) {
+      return null;
+    }
+    return mc.world.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING, x, z);
+  }
+
+  @Override
+  public boolean isChunkLoaded(int chunkX, int chunkZ) {
+    MinecraftClient mc = mc();
+    return mc.world != null && mc.world.getChunkManager().isChunkLoaded(chunkX, chunkZ);
+  }
+
+  // ------------------------------------------------------------ GUI / inventory
+
+  @Override
+  public void useItemOnTarget() {
+    MinecraftClient mc = mc();
+    if (mc.player == null || mc.interactionManager == null || mc.world == null) {
+      throw new IllegalStateException("not in a world");
+    }
+    net.minecraft.util.hit.HitResult hit = mc.player.raycast(5.0, 1.0F, false);
+    if (hit.getType() == net.minecraft.util.hit.HitResult.Type.BLOCK) {
+      mc.interactionManager.interactBlock(
+          mc.player,
+          mc.world,
+          net.minecraft.util.Hand.MAIN_HAND,
+          (net.minecraft.util.hit.BlockHitResult) hit);
+    }
+  }
+
+  @Override
+  public boolean clickSlot(int slot, int button, String actionType) {
+    MinecraftClient mc = mc();
+    if (!(mc.currentScreen
+        instanceof net.minecraft.client.gui.screen.ingame.HandledScreen<?> handled)) {
+      return false;
+    }
+    net.minecraft.screen.ScreenHandler handler = handled.getScreenHandler();
+    mc.interactionManager.clickSlot(
+        handler.syncId, slot, button, slotAction(actionType), mc.player);
+    return true;
+  }
+
+  private static net.minecraft.screen.slot.SlotActionType slotAction(String type) {
+    return switch (type.toLowerCase(java.util.Locale.ROOT)) {
+      case "quick_move" -> net.minecraft.screen.slot.SlotActionType.QUICK_MOVE;
+      case "swap" -> net.minecraft.screen.slot.SlotActionType.SWAP;
+      case "clone" -> net.minecraft.screen.slot.SlotActionType.CLONE;
+      case "throw" -> net.minecraft.screen.slot.SlotActionType.THROW;
+      case "quick_craft" -> net.minecraft.screen.slot.SlotActionType.QUICK_CRAFT;
+      case "pickup_all" -> net.minecraft.screen.slot.SlotActionType.PICKUP_ALL;
+      default -> net.minecraft.screen.slot.SlotActionType.PICKUP;
+    };
+  }
+
+  @Override
+  public boolean clickGui(int button, double x, double y) {
+    MinecraftClient mc = mc();
+    net.minecraft.client.gui.screen.Screen screen = mc.currentScreen;
+    if (screen == null) {
+      return false;
+    }
+    screen.mouseClicked(x, y, button);
+    return true;
+  }
+
+  @Override
+  public boolean clickGuiElement(String elementId, int button, int index) {
+    MinecraftClient mc = mc();
+    net.minecraft.client.gui.screen.Screen screen = mc.currentScreen;
+    if (screen == null) {
+      return false;
+    }
+    String wanted = elementId.trim().toLowerCase(Locale.ROOT);
+    if (wanted.isEmpty()) {
+      return false;
+    }
+    // Label matches beat class-name matches: the label is the same string on every loader, the
+    // class name is not (`ButtonWidget` here, `Button` on mojmap), and a mapping can name an inner
+    // class after its purpose too, so the class form is a contains match.
+    java.util.List<net.minecraft.client.gui.widget.AbstractButtonWidget> byLabel =
+        new java.util.ArrayList<>();
+    java.util.List<net.minecraft.client.gui.widget.AbstractButtonWidget> byClass =
+        new java.util.ArrayList<>();
+    for (net.minecraft.client.gui.Element element : screen.children()) {
+      if (!(element instanceof net.minecraft.client.gui.widget.AbstractButtonWidget widget)) {
+        continue;
+      }
+      String label = widget.getMessage().getString().trim().toLowerCase(Locale.ROOT);
+      if (label.equals(wanted)) {
+        byLabel.add(widget);
+      } else if (widget.getClass().getSimpleName().toLowerCase(Locale.ROOT).contains(wanted)) {
+        byClass.add(widget);
+      }
+    }
+    java.util.List<net.minecraft.client.gui.widget.AbstractButtonWidget> matches =
+        byLabel.isEmpty() ? byClass : byLabel;
+    int at = index <= 1 ? 0 : index - 1;
+    if (at >= matches.size()) {
+      return false;
+    }
+    net.minecraft.client.gui.widget.AbstractButtonWidget target = matches.get(at);
+    // The centre is inside the widget, so its own isMouseOver/clicked check passes.
+    target.mouseClicked(
+        target.x + target.getWidth() / 2.0, target.y + target.getHeight() / 2.0, button);
+    return true;
+  }
+
+  @Override
+  public void runCommand(String command) {
+    MinecraftClient mc = mc();
+    if (mc.player == null || mc.getNetworkHandler() == null) {
+      throw new IllegalStateException("not connected to a world/server");
+    }
+    // 1.18.2 has no command-only send: the client routes a leading "/" itself.
+    mc.player.sendChatMessage(command.startsWith("/") ? command : "/" + command);
+  }
+
+  @Override
+  public boolean typeText(String text, String target) {
+    MinecraftClient mc = mc();
+    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
+    // The chat screen must already be open (openChat) — this only types into it.
+    net.minecraft.client.gui.screen.Screen screen = mc.currentScreen;
+    if (screen == null) {
+      return false;
+    }
+    net.minecraft.client.gui.widget.TextFieldWidget field = findTextField(screen);
+    if (field == null) {
+      // Screens that own their text editing have no text-field child — the sign editor is one, and
+      // it
+      // handles the characters itself, so dispatch them at the screen instead.
+      boolean typed = false;
+      for (int i = 0; i < text.length(); i++) {
+        if (screen.charTyped(text.charAt(i), 0)) {
+          typed = true;
+        }
+      }
+      return typed;
+    }
+    if (screen.getFocused() != field) {
+      screen.setInitialFocus(field);
+    }
+    if (kind.equals("command") && !field.getText().startsWith("/")) {
+      field.setText("/" + field.getText());
+    }
+    boolean dispatched = false;
+    for (int i = 0; i < text.length(); i++) {
+      if (screen.charTyped(text.charAt(i), 0)) {
+        dispatched = true;
+      }
+    }
+    return dispatched;
+  }
+
+  /** The screen's focused text field, or its first text field when none is focused. */
+  private static net.minecraft.client.gui.widget.TextFieldWidget findTextField(
+      net.minecraft.client.gui.screen.Screen screen) {
+    if (screen.getFocused() instanceof net.minecraft.client.gui.widget.TextFieldWidget focused) {
+      return focused;
+    }
+    for (net.minecraft.client.gui.Element element : screen.children()) {
+      if (element instanceof net.minecraft.client.gui.widget.TextFieldWidget widget) {
+        return widget;
+      }
+    }
+    return null;
+  }
+
+  @Override
+  public boolean openSignEditor(net.minecheck.platform.api.BlockPosition pos) {
+    MinecraftClient mc = mc();
+    if (mc.player == null || mc.world == null) {
+      throw new IllegalStateException("not in a world");
+    }
+    net.minecraft.block.entity.BlockEntity be =
+        mc.world.getBlockEntity(new net.minecraft.util.math.BlockPos(pos.x(), pos.y(), pos.z()));
+    if (!(be instanceof net.minecraft.block.entity.SignBlockEntity sign)) {
+      return false;
+    }
+    onClientThread(() -> mc.player.openEditSignScreen(sign));
+    return true;
+  }
+
+  @Override
+  public boolean isScreenOpen(String screenId) {
+    net.minecraft.client.gui.screen.Screen screen = mc().currentScreen;
+    if (screen == null) {
+      return false;
+    }
+    if (screenId == null || screenId.isEmpty()) {
+      return screen instanceof net.minecraft.client.gui.screen.ingame.HandledScreen;
+    }
+    return switch (screenId) {
+      // Creative mode opens CreativeInventoryScreen, which does NOT extend InventoryScreen
+      // (both extend AbstractInventoryScreen), so match either or openScreen("inventory") would
+      // time out for a creative player.
+      case "inventory" ->
+          screen instanceof net.minecraft.client.gui.screen.ingame.InventoryScreen
+              || screen instanceof net.minecraft.client.gui.screen.ingame.CreativeInventoryScreen;
+      case "chat" -> screen instanceof net.minecraft.client.gui.screen.ChatScreen;
+      case "beacon" -> screen instanceof net.minecraft.client.gui.screen.ingame.BeaconScreen;
+      case "sign" -> screen instanceof net.minecraft.client.gui.screen.ingame.SignEditScreen;
+      case "chest" ->
+          screen instanceof net.minecraft.client.gui.screen.ingame.GenericContainerScreen;
+      case "crafting" -> screen instanceof net.minecraft.client.gui.screen.ingame.CraftingScreen;
+      case "furnace" -> screen instanceof net.minecraft.client.gui.screen.ingame.FurnaceScreen;
+      default -> false;
+    };
+  }
+
+  private net.minecraft.screen.ScreenHandler openHandler(String screenId) {
+    net.minecraft.client.gui.screen.Screen screen = mc().currentScreen;
+    if (!(screen instanceof net.minecraft.client.gui.screen.ingame.HandledScreen<?> handled)) {
+      throw new IllegalStateException("no container screen is open");
+    }
+    if (screenId != null && !screenId.isEmpty() && !isScreenOpen(screenId)) {
+      throw new IllegalStateException(
+          "open screen "
+              + screen.getClass().getSimpleName()
+              + " does not match '"
+              + screenId
+              + "'");
+    }
+    return handled.getScreenHandler();
+  }
+
+  @Override
+  public int slotCount(String screenId) {
+    try {
+      return openHandler(screenId).slots.size();
+    } catch (IllegalStateException e) {
+      return 0;
+    }
+  }
+
+  @Override
+  public net.minecheck.platform.api.SlotInfo getSlot(int index, String screenId) {
+    net.minecraft.screen.ScreenHandler handler = openHandler(screenId);
+    if (index < 0 || index >= handler.slots.size()) {
+      throw new IllegalStateException(
+          "slot index " + index + " out of range (0.." + (handler.slots.size() - 1) + ")");
+    }
+    net.minecraft.item.ItemStack stack = handler.slots.get(index).getStack();
+    if (stack.isEmpty()) {
+      return new net.minecheck.platform.api.SlotInfo(true, null, 0, null);
+    }
+    net.minecraft.nbt.CompoundTag nbt = stack.getTag();
+    return new net.minecheck.platform.api.SlotInfo(
+        false,
+        net.minecraft.util.registry.Registry.ITEM.getId(stack.getItem()).toString(),
+        stack.getCount(),
+        nbt == null ? null : nbtToMap(nbt));
+  }
+
+  private static java.util.Map<String, Object> nbtToMap(net.minecraft.nbt.CompoundTag compound) {
+    java.util.Map<String, Object> out = new java.util.HashMap<>();
+    for (String key : compound.getKeys()) {
+      out.put(key, nbtValue(compound.get(key)));
+    }
+    return out;
+  }
+
+  private static Object nbtValue(net.minecraft.nbt.Tag el) {
+    if (el == null) {
+      return null;
+    }
+    if (el instanceof net.minecraft.nbt.StringTag s) {
+      return s.asString();
+    }
+    if (el instanceof net.minecraft.nbt.AbstractNumberTag n) {
+      if (el instanceof net.minecraft.nbt.LongTag l) {
+        return l.getLong();
+      }
+      if (el instanceof net.minecraft.nbt.IntTag i) {
+        return i.getInt();
+      }
+      if (el instanceof net.minecraft.nbt.ByteTag b) {
+        return b.getByte();
+      }
+      if (el instanceof net.minecraft.nbt.ShortTag sh) {
+        return sh.getShort();
+      }
+      return n.getDouble();
+    }
+    if (el instanceof net.minecraft.nbt.CompoundTag c) {
+      return nbtToMap(c);
+    }
+    if (el instanceof net.minecraft.nbt.ListTag l) {
+      java.util.List<Object> out = new java.util.ArrayList<>();
+      for (net.minecraft.nbt.Tag e : l) {
+        out.add(nbtValue(e));
+      }
+      return out;
+    }
+    if (el instanceof net.minecraft.nbt.ByteArrayTag b) {
+      java.util.List<Object> out = new java.util.ArrayList<>();
+      for (byte v : b.getByteArray()) {
+        out.add(v);
+      }
+      return out;
+    }
+    if (el instanceof net.minecraft.nbt.IntArrayTag a) {
+      java.util.List<Object> out = new java.util.ArrayList<>();
+      for (int v : a.getIntArray()) {
+        out.add(v);
+      }
+      return out;
+    }
+    if (el instanceof net.minecraft.nbt.LongArrayTag a) {
+      java.util.List<Object> out = new java.util.ArrayList<>();
+      for (long v : a.getLongArray()) {
+        out.add(v);
+      }
+      return out;
+    }
+    return null;
+  }
+
+  private static GameMode gameMode(String name) {
+    return switch (name.toLowerCase()) {
+      case "survival" -> GameMode.SURVIVAL;
+      case "adventure" -> GameMode.ADVENTURE;
+      case "spectator" -> GameMode.SPECTATOR;
+      default -> GameMode.CREATIVE;
+    };
+  }
+
+  private static Difficulty difficulty(String name) {
+    return switch (name.toLowerCase()) {
+      case "peaceful" -> Difficulty.PEACEFUL;
+      case "easy" -> Difficulty.EASY;
+      case "hard" -> Difficulty.HARD;
+      default -> Difficulty.NORMAL;
+    };
+  }
+}
