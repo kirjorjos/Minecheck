@@ -156,8 +156,9 @@ sourceSets.main.get().resources.srcDir(project.file("resources"))
 // `build/classes`, resources under `build/resources`) hands FML a resource-only folder, which it
 // rejects with "constructed 0 mods" and "has mods that were not found". Writing the resources
 // beside the classes puts them back into the one entry FML scans; the shipped jar is unaffected.
-sourceSets.main.get().output.resourcesDir =
-  layout.buildDirectory.dir("classes/java/main").get().asFile
+tasks.withType<org.gradle.language.jvm.tasks.ProcessResources>().configureEach {
+  destinationDirectory.set(layout.buildDirectory.dir("classes/java/main"))
+}
 
 // A NeoForge dev client loads this module as a directory on the classpath, and FML decides whether
 // to

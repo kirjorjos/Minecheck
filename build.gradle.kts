@@ -929,7 +929,7 @@ val styluaApply =
     dependsOn(styluaDownload)
     inputs.files(luaFiles)
     inputs.file(styluaConfig)
-    doLast { project.exec { commandLine(styluaArgs(false)) } }
+    doLast { providers.exec { commandLine(styluaArgs(false)) }.result.get() }
   }
 
 val styluaCheck =
@@ -937,7 +937,7 @@ val styluaCheck =
     dependsOn(styluaDownload)
     inputs.files(luaFiles)
     inputs.file(styluaConfig)
-    doLast { project.exec { commandLine(styluaArgs(true)) } }
+    doLast { providers.exec { commandLine(styluaArgs(true)) }.result.get() }
   }
 
 tasks.named("spotlessApply") { dependsOn(styluaApply) }
