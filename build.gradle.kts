@@ -43,7 +43,7 @@ fun configureSpotless(project: Project) {
 
 configureSpotless(project)
 
-version = "3.7.1"
+version = providers.gradleProperty("minecheck.version").get()
 
 group = "net.minecheck"
 
@@ -949,8 +949,6 @@ tasks.named("spotlessCheck") { dependsOn(styluaCheck) }
 // `tasks.withType<ProcessResources>()` here no longer reaches them, because the loader projects run
 // on an isolated script classloader and their tasks are a different type as far as this build is
 // concerned.
-  }
-}
 
 val loaderModules = listOf("fabric-mod", "quilt-mod", "forge-mod", "neoforge-mod")
 
