@@ -39,6 +39,7 @@ plugins {
 group = rootProject.group
 version = providers.gradleProperty("minecheck.version").get()
 
+
 // Sources vendored from the 1.4.7-forge branch, so this node builds exactly what shipped.
 val nodeRoot = layout.projectDirectory.dir(".")
 sourceSets.main.get().java.srcDir(nodeRoot.dir("common/src/main/java"))
@@ -58,6 +59,9 @@ java { toolchain { languageVersion.set(JavaLanguageVersion.of(17)) } }
 // -Pminecraft_version=<mc>). Everything else that differs per version lives beside it.
 extra["minecraft_version"] = stonecutter.current.version
 val mcVersion = property("minecraft_version") as String
+
+// Release naming: MineCheck-<loader>-<mc>-<version>.jar, the order the 3.x releases used.
+base { archivesName.set("MineCheck-forge-$mcVersion") }
 
 // The compatible range `mods.toml` declares, from the same single source of truth: "1.18.2"
 // accepts 1.18.x, "26.1" accepts 26.1.x.

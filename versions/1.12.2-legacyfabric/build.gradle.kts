@@ -12,6 +12,7 @@ plugins {
 group = rootProject.group
 version = providers.gradleProperty("minecheck.version").get()
 
+
 // Sources vendored from the 1.12.2-legacyfabric branch, so this node builds exactly what shipped.
 val nodeRoot = layout.projectDirectory.dir(".")
 sourceSets.main.get().java.srcDir(nodeRoot.dir("common/src/main/java"))
@@ -31,6 +32,9 @@ java { toolchain { languageVersion.set(JavaLanguageVersion.of(17)) } }
 // -Pminecraft_version=<mc>). Everything else that differs per version lives beside it.
 extra["minecraft_version"] = stonecutter.current.version
 val mcVersion = property("minecraft_version") as String
+
+// Release naming: MineCheck-<loader>-<mc>-<version>.jar, the order the 3.x releases used.
+base { archivesName.set("MineCheck-legacyfabric-$mcVersion") }
 
 // No Fabric module here: Fabric's loader starts at 1.14. Legacy Fabric is the intermediary family
 // that covers 1.12.2, so this module is the line's Fabric-shaped loader rather than a reuse of

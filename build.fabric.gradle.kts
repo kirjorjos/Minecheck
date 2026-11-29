@@ -15,12 +15,16 @@ java { toolchain { languageVersion.set(JavaLanguageVersion.of(21)) } }
 // version taken from the node Stonecutter created instead of from gradle.properties.
 val mcVersion = stonecutter.current.version
 
+// Release naming: MineCheck-<loader>-<mc>-<version>.jar, the order the 3.x releases used.
+base { archivesName.set("MineCheck-fabric-$mcVersion") }
+
 // Stonecutter creates node projects before the root's `subprojects { }` block reaches them, so the
 // identity a release jar carries has to be set here too.
 group = rootProject.group
 // Node projects are created while settings are read, so the root project's `version` is still
 // "unspecified" by the time this script is configured; read the version from its single source.
 version = providers.gradleProperty("minecheck.version").get()
+
 
 // The compatible range the mod metadata declares, from the same single source of truth: "1.18.2"
 // accepts 1.18.x, "26.1" accepts 26.1.x.

@@ -15,8 +15,12 @@ java { toolchain { languageVersion.set(JavaLanguageVersion.of(21)) } }
 // from the Stonecutter node and the sources shared from src/neoforge/mod.
 val mcVersion = stonecutter.current.version
 
+// Release naming: MineCheck-<loader>-<mc>-<version>.jar, the order the 3.x releases used.
+base { archivesName.set("MineCheck-neoforge-$mcVersion") }
+
 group = rootProject.group
 version = providers.gradleProperty("minecheck.version").get()
+
 
 // The compatible range the mod metadata declares, from the same single source of truth: "1.18.2"
 // accepts 1.18.x, "26.1" accepts 26.1.x.

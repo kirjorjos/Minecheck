@@ -41,3 +41,6 @@ src/quilt/mod/run/
 .factorypath
 # VS Code
 .vscode/
+
+# Release artifacts are built, not committed.
+dist/

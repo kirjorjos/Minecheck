@@ -15,6 +15,7 @@ plugins {
 group = rootProject.group
 version = providers.gradleProperty("minecheck.version").get()
 
+
 // Sources vendored from the 1.21.1-quilt branch, so this node builds exactly what shipped.
 val nodeRoot = layout.projectDirectory.dir(".")
 sourceSets.main.get().java.srcDir(nodeRoot.dir("common/src/main/java"))
@@ -35,6 +36,9 @@ java { toolchain { languageVersion.set(JavaLanguageVersion.of(21)) } }
 // -Pminecraft_version=<mc>). Everything else that differs per version lives beside it.
 extra["minecraft_version"] = stonecutter.current.version
 val mcVersion = property("minecraft_version") as String
+
+// Release naming: MineCheck-<loader>-<mc>-<version>.jar, the order the 3.x releases used.
+base { archivesName.set("MineCheck-quilt-$mcVersion") }
 
 val emiVersion = "1.1.24+1.21.1+fabric"
 val qslBaseVersion = "10.0.0-alpha.5+1.21.1"

@@ -15,8 +15,12 @@ java { toolchain { languageVersion.set(JavaLanguageVersion.of(21)) } }
 // from the Stonecutter node and the sources shared from src/quilt/mod.
 val mcVersion = stonecutter.current.version
 
+// Release naming: MineCheck-<loader>-<mc>-<version>.jar, the order the 3.x releases used.
+base { archivesName.set("MineCheck-quilt-$mcVersion") }
+
 group = rootProject.group
 version = providers.gradleProperty("minecheck.version").get()
+
 
 unimined.minecraft {
   version(mcVersion)
