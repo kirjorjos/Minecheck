@@ -79,6 +79,16 @@ fun nodeLifecycle(
 
     loaderTask.set(":$node:runClient")
     dependsOn(":$node:devHelperClientLaunch")
+
+    providers.gradleProperty("minecheck.viewWindow").orNull?.let { value ->
+      getViewWindow().set(value.trim().toBoolean())
+    }
+    providers.gradleProperty("minecheck.progressBar").orNull?.let { value ->
+      getProgressBar().set(value.trim().toBoolean())
+    }
+    providers.gradleProperty("minecheck.tests").orNull?.let { value ->
+      getTests().set(value)
+    }
     clientLaunchFile.set(layout.projectDirectory.file("$runRoot/build/minecheck/client-launch.txt"))
 
     this.script.set(script)
@@ -316,6 +326,16 @@ nodeNames.forEach { node ->
     }
     suites += taskName
   }
+  if (has("checkpoint-client.lua")) {
+    suites +=
+      nodeLifecycle(
+        node,
+        "checkpoint",
+        "Runs the $node checkpoint suite (structure-block capture, matches/apply, entry restore)",
+        "checkpoint-client.lua",
+        coordinator = "checkpoint-client.lua",
+      )
+  }
   if (has("screenshots-client.lua") && file("$testsRoot/baselines/$loader").isDirectory) {
     suites += nodeShots(node, loader)
   }
@@ -329,7 +349,7 @@ nodeNames.forEach { node ->
     group = "minecheck"
     description = "Runs every lifecycle suite for the $node node"
     dependsOn(
-      suites.filter { it.endsWith("-lifecycle") || it.endsWith("-fail") || it.endsWith("-server") || it.endsWith("-client") || it.endsWith("-handoff") || it.endsWith("-shots") }
+      suites.filter { it.endsWith("-lifecycle") || it.endsWith("-fail") || it.endsWith("-server") || it.endsWith("-client") || it.endsWith("-handoff") || it.endsWith("-checkpoint") || it.endsWith("-shots") }
     )
   }
   nodeAggregates += aggregate

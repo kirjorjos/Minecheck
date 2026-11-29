@@ -300,6 +300,21 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
   @Optional
   public abstract Property<Boolean> getScreenshotChatVisible();
 
+  /** Whether the run opens the view window (default {@code false}). */
+  @Input
+  @Optional
+  public abstract Property<Boolean> getViewWindow();
+
+  /** Whether that window paints the progress bossbar (default {@code true}). */
+  @Input
+  @Optional
+  public abstract Property<Boolean> getProgressBar();
+
+  /** Comma-separated test names to run after setup; empty means every test in the plan. */
+  @Input
+  @Optional
+  public abstract Property<String> getTests();
+
   /**
    * How long the harness waits for a run's verdict, in minutes (default {@code 20}).
    *
@@ -1398,6 +1413,12 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
       config.put("screenshotScale", screenshotScale());
       config.put("screenshotChatVisible", screenshotChatVisible());
     }
+    if (getViewWindow().isPresent()) {
+      config.put("viewWindow", getViewWindow().get());
+    }
+    if (getProgressBar().isPresent()) {
+      config.put("progressBar", getProgressBar().get());
+    }
     if (screenshotProfile() || getOwnTickClock().getOrElse(false)) {
       // The suite owns the clock: it settles a scene by stepping a fixed tick count and captures
       // while the world is held, so a frame is a function of the script rather than of how fast the
@@ -1428,6 +1449,9 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
     }
     List<String> all = new ArrayList<>(systemProps);
     all.add("-Dminecheck.playerName=" + getPlayerName().get());
+    if (getTests().isPresent()) {
+      all.add("-Dminecheck.tests=" + getTests().get());
+    }
     return all;
   }
 

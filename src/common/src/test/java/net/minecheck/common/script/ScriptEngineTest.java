@@ -3231,9 +3231,9 @@ class ScriptEngineTest {
     Path scriptFile = tempDir.resolve("phase-script.lua");
     Files.writeString(
         scriptFile,
-        "minecheck.phase('tunnels', function()\n"
+        "minecheck.phase{ name = 'tunnels', expectedSeconds = 30, timeout = 30, body = function()\n"
             + "  minecheck.expect(true, 'inside')\n"
-            + "end, 30)\n"
+            + "end }\n"
             + "minecheck.expect(true, 'outside')\n");
     ScriptEngine engine =
         new ScriptEngine(
@@ -3260,9 +3260,9 @@ class ScriptEngineTest {
         engine(
             new FakeClient(),
             ConfigData.defaults(),
-            "minecheck.phase('slow transfer', function()\n"
+            "minecheck.phase{ name = 'slow transfer', expectedSeconds = 1, timeout = 1, body = function()\n"
                 + "  while true do minecheck.wait() end\n"
-                + "end, 1)\n",
+                + "end }\n",
             clock);
 
     engine.tick(); // starts the phase; its body parks at a waiting action
@@ -3282,11 +3282,11 @@ class ScriptEngineTest {
         engine(
             new FakeClient(),
             ConfigData.defaults(),
-            "minecheck.phase('outer', function()\n"
+            "minecheck.phase{ name = 'outer', expectedSeconds = 300, timeout = 300, body = function()\n"
                 + "  minecheck.withDeadline(1, function()\n"
                 + "    while true do minecheck.wait() end\n"
                 + "  end)\n"
-                + "end, 300)\n",
+                + "end }\n",
             clock);
 
     engine.tick();
