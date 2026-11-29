@@ -64,8 +64,8 @@
     "1.21.1-neoforge:1.21.1",
     "1.21.1-quilt:1.21.1",
     "1.21.4-fabric:1.21.4:build.fabric.gradle.kts",
-    "1.21.4-forge:1.21.4",
-    "1.21.4-neoforge:1.21.4",
-    "1.21.4-quilt:1.21.4"
+    "1.21.4-forge:1.21.4:build.forge.gradle.kts",
+    "1.21.4-neoforge:1.21.4:build.neoforge.gradle.kts",
+    "1.21.4-quilt:1.21.4:build.quilt.gradle.kts"
   ]
 }
