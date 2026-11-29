@@ -1260,3 +1260,80 @@ subprojects {
     }
   }
 }
+
+// The Lua API is a compatibility contract, not an implementation detail: the maintainer's other mods
+// drive their test suites with 3.x scripts, so a release must not rename, drop or re-key something
+// those scripts call without it being a deliberate, reviewed change. Both snapshots below are
+// generated from `docs/lua-api.md`, which is the same list a script author reads, so the docs and the
+// guard cannot disagree.
+val luaApiSurface by
+  tasks.registering {
+    group = "verification"
+    description = "Checks the documented Lua functions and config keys against the 3.x snapshots"
+    val docs = layout.projectDirectory.file("docs/lua-api.md")
+    val functions = layout.projectDirectory.file("tests/lua-api-surface.txt")
+    val configKeys = layout.projectDirectory.file("tests/lua-config-surface.txt")
+    inputs.file(docs)
+    inputs.files(functions, configKeys)
+    val update =
+      providers
+        .gradleProperty("minecheck.luaApi.update")
+        .map { it.toBoolean() }
+        .orElse(false)
+
+    fun documented(text: String, pattern: String) =
+      Regex(pattern, RegexOption.MULTILINE)
+        .findAll(text)
+        .map { it.groupValues[1] }
+        .toSortedSet()
+
+    doLast {
+      val text = docs.asFile.readText()
+      // `## config.json` up to the next `## ` heading, so a key documented in a later section cannot
+      // silently count as a config field.
+      val configSection = Regex("(?ms)^## config\\.json.*?(?=^## )").find(text)?.value ?: ""
+      val found =
+        mapOf(
+          "function" to documented(text, "^### `(minecheck\\.[^(`]+)"),
+          "config key" to documented(configSection, "^\\| `([A-Za-z][A-Za-z0-9]*)`"),
+        )
+      val snapshots = mapOf("function" to functions.asFile, "config key" to configKeys.asFile)
+
+      if (update.get()) {
+        found.forEach { (kind, names) -> snapshots.getValue(kind).writeText(names.joinToString("\n", postfix = "\n")) }
+        logger.lifecycle(
+          "luaApiSurface: wrote ${found.getValue("function").size} functions and" +
+            " ${found.getValue("config key").size} config keys"
+        )
+        return@doLast
+      }
+
+      val problems = mutableListOf<String>()
+      found.forEach { (kind, names) ->
+        val expected =
+          snapshots.getValue(kind).readLines().filter { it.isNotBlank() }.toSortedSet()
+        val removed = expected - names
+        val added = names - expected
+        if (removed.isNotEmpty()) {
+          problems += "  $kind removed: ${removed.joinToString(", ")}"
+        }
+        if (added.isNotEmpty()) {
+          problems += "  $kind added: ${added.joinToString(", ")}"
+        }
+      }
+      if (problems.isNotEmpty()) {
+        throw GradleException(
+          "the documented Lua API no longer matches the 3.x snapshot its callers depend on:\n" +
+            problems.joinToString("\n") +
+            "\nIf the change is intentional, run" +
+            " `./gradlew luaApiSurface -Pminecheck.luaApi.update=true` and say why in the pull request."
+        )
+      }
+      logger.lifecycle(
+        "luaApiSurface: ${found.getValue("function").size} functions and" +
+          " ${found.getValue("config key").size} config keys match the 3.x snapshot"
+      )
+    }
+  }
+
+tasks.named("check") { dependsOn(luaApiSurface) }
