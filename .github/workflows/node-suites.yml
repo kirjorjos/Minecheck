@@ -3,10 +3,15 @@
 # 120-minute job, so this workflow runs one node per job instead and the node's own aggregate picks
 # the suites its scripts declare.
 #
-# Dispatch only: a node matrix of this size is a release gate, not something every push pays for.
+# A node matrix of this size is a release gate, not something every push pays for: on a pull
+# request it runs only while the pull request carries the `node-suites` label, so a push that is not
+# a gate run never spends 65 jobs. `workflow_dispatch` runs it for any selection once this file is on
+# the default branch.
 name: Node suites
 
 on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
   workflow_dispatch:
     inputs:
       nodes:
@@ -25,6 +30,9 @@ permissions:
 jobs:
   plan:
     name: Plan
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.pull_request.labels.*.name, 'node-suites')
     runs-on: ubuntu-latest
     outputs:
       nodes: ${{ steps.read.outputs.nodes }}
@@ -34,7 +42,7 @@ jobs:
       - name: Read the node list
         id: read
         env:
-          NODES: ${{ inputs.nodes }}
+          NODES: ${{ inputs.nodes || 'all' }}
         run: |
           set -euo pipefail
           known=$(python3 -c "
@@ -67,6 +75,9 @@ jobs:
   suites:
     name: ${{ matrix.node }}
     needs: plan
+    if: >-
+      always() &&
+      needs.plan.result == 'success'
     runs-on: ubuntu-22.04
     timeout-minutes: 180
     strategy:
@@ -138,7 +149,7 @@ jobs:
       - name: Run the suites
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
-          SUITE: ${{ inputs.suite }}
+          SUITE: ${{ inputs.suite || 'all' }}
           NODE: ${{ matrix.node }}
         run: |
           set -euo pipefail
