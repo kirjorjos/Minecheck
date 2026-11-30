@@ -58,11 +58,17 @@ jobs:
           else
             chosen=$(tr ',' ' ' <<<"$NODES")
           fi
+          # Space-delimited containment, not `grep -w`: a node name has dots and dashes in it, which
+          # `-w` treats as boundaries.
+          padded=" $known "
           for node in $chosen; do
-            if ! grep -qx -- "$node" <<<"$known"; then
-              echo "::error::$node is not a node in versions.json"
-              exit 1
-            fi
+            case "$padded" in
+              *" $node "*) ;;
+              *)
+                echo "::error::$node is not a node in versions.json"
+                exit 1
+                ;;
+            esac
           done
           # An empty selection is not a pass: `fromJSON([])` yields no legs and the job would go
           # green having run nothing.
