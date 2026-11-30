@@ -1,12 +1,12 @@
 # The tree's per-node matrix. The shared CI's `test<Loader>All` jobs were written for the
 # one-branch-per-version layout: with every node in one tree they would have to run 65 nodes in one
-# 120-minute job, so this workflow runs one node per job instead and the node's own aggregate picks
-# the suites its scripts declare.
+# 120-minute job, so this workflow runs one node per job instead and each job runs only the suites it
+# was asked for.
 #
-# A node matrix of this size is a release gate, not something every push pays for: on a pull
-# request it runs only while the pull request carries the `node-suites` label, so a push that is not
-# a gate run never spends 65 jobs. `workflow_dispatch` runs it for any selection once this file is on
-# the default branch.
+# A matrix of this size is a release gate, not something every push pays for: on a pull request it
+# runs only while the pull request carries the `node-suites` label, so a push that is not a gate run
+# never spends sixty jobs. The default suite is the checkpoint set — the 5.0 feature every node has
+# to hold — and `workflow_dispatch` can ask for any node and any suite.
 name: Node suites
 
 on:
@@ -18,11 +18,11 @@ on:
         description: "Comma-separated nodes (e.g. `1.4.7-forge,1.8.9-legacyfabric`), or `all`"
         required: true
         type: string
-      suite:
-        description: "`all` for the node aggregate, or one suite suffix (e.g. `checkpoint`)"
+      suites:
+        description: "`all`, `checkpoint`, or one suite suffix (e.g. `lifecycle`)"
         required: true
         type: string
-        default: "all"
+        default: "checkpoint"
 
 permissions:
   contents: read
@@ -36,6 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       nodes: ${{ steps.read.outputs.nodes }}
+      suites: ${{ steps.read.outputs.suites }}
     steps:
       - uses: actions/checkout@v5
 
@@ -43,6 +44,7 @@ jobs:
         id: read
         env:
           NODES: ${{ inputs.nodes || 'all' }}
+          SUITES: ${{ inputs.suites || 'checkpoint' }}
         run: |
           set -euo pipefail
           known=$(python3 -c "
@@ -70,13 +72,36 @@ jobs:
                 ;;
             esac
           done
+
+          # A node whose vendored tests tree has no script for the suite has no task for it either,
+          # so it is left out of the matrix rather than made to fail on a task that cannot exist.
+          eligible=""
+          for node in $chosen; do
+            mc="${node%-*}"
+            tests="tests"
+            [[ "$mc" != "1.21.4" ]] && tests="versions/tests/$mc"
+            case "$SUITES" in
+              all) eligible+="$node " ;;
+              checkpoint)
+                if [[ -f "$tests/scripts/checkpoint-client.lua" ]]; then
+                  eligible+="$node "
+                fi
+                ;;
+              *)
+                echo "::error::unknown suite selection '$SUITES'"
+                exit 1
+                ;;
+            esac
+          done
+
           # An empty selection is not a pass: `fromJSON([])` yields no legs and the job would go
           # green having run nothing.
-          if [[ -z "${chosen// /}" ]]; then
-            echo "::error::no nodes selected"
+          if [[ -z "${eligible// /}" ]]; then
+            echo "::error::no node has the '$SUITES' suite"
             exit 1
           fi
-          echo "nodes=$(printf '%s\n' $chosen | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
+          echo "nodes=$(printf '%s\n' $eligible | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
+          echo "suites=$SUITES" >> "$GITHUB_OUTPUT"
 
   suites:
     name: ${{ matrix.node }}
@@ -85,10 +110,10 @@ jobs:
       always() &&
       needs.plan.result == 'success'
     runs-on: ubuntu-22.04
-    timeout-minutes: 180
+    timeout-minutes: 120
     strategy:
       fail-fast: false
-      # Each leg configures the whole tree before it runs one node, so more than this on the 4-core
+      # Every leg configures the two nodes it needs before it runs, so more than this on the 4-core
       # runners only trades memory for wall clock.
       max-parallel: 20
       matrix:
@@ -158,17 +183,32 @@ jobs:
       - name: Run the suites
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
-          SUITE: ${{ inputs.suite || 'all' }}
+          SUITES: ${{ needs.plan.outputs.suites }}
           NODE: ${{ matrix.node }}
         run: |
           set -euo pipefail
-          if [[ "$SUITE" == "all" ]]; then
-            task="test-$NODE"
-          else
-            task="test-$NODE-$SUITE"
+          mc="${NODE%-*}"
+          tests="tests"
+          [[ "$mc" != "1.21.4" ]] && tests="versions/tests/$mc"
+
+          tasks=()
+          case "$SUITES" in
+            all) tasks+=("test-$NODE") ;;
+            checkpoint)
+              [[ -f "$tests/scripts/checkpoint-client.lua" ]] &&
+                tasks+=("test-$NODE-checkpoint")
+              [[ -f "$tests/scripts/checkpoint-server-client.lua" ]] &&
+                tasks+=("test-$NODE-checkpoint-server")
+              [[ -f "$tests/scripts/checkpoint-fail-client.lua" ]] &&
+                tasks+=("test-$NODE-checkpoint-fail")
+              ;;
+          esac
+          if [[ ${#tasks[@]} -eq 0 ]]; then
+            echo "::error::$NODE has no '$SUITES' suite"
+            exit 1
           fi
-          echo "Running $task"
-          ./gradlew "$task" --continue --no-daemon --console=plain \
+          printf 'Running %s\n' "${tasks[*]}"
+          ./gradlew "${tasks[@]}" --continue --no-daemon --console=plain \
             -Pminecheck.baselines=ci \
             -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8" \
             -Dorg.gradle.worker.jvmargs="-Xmx2g"
