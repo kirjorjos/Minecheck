@@ -9,12 +9,14 @@ import java.util.logging.Logger;
 import net.minecheck.common.config.ConfigData;
 import net.minecheck.common.net.PacketChannel;
 import net.minecheck.common.net.PacketInbox;
+import net.minecheck.common.progress.ProgressListener;
 import net.minecheck.common.result.ExpectRecord;
 import net.minecheck.common.result.RunResult;
 import net.minecheck.common.result.RunResultWriter;
 import net.minecheck.common.tick.TickClock;
 import net.minecheck.platform.api.ClientPlatform;
 import net.minecheck.platform.api.PlatformServices;
+import net.minecheck.platform.api.ProgressSnapshot;
 import net.minecheck.platform.api.ServerPlatform;
 import org.luaj.vm2.Globals;
 import org.luaj.vm2.LuaThread;
@@ -123,20 +125,285 @@ public final class ScriptEngine {
   /** The phases whose bodies are running, innermost first; see {@code minecheck.phase}. */
   private final java.util.ArrayDeque<PhaseState> phases = new java.util.ArrayDeque<>();
 
-  /** One open phase: what it is called, its budget, and when that budget expires. */
-  private record PhaseState(String name, double seconds, long deadline) {}
+  /** One open phase: what it is called, its budget, when that expires, and its bar slice. */
+  private record PhaseState(
+      String name, double seconds, long deadline, long startedAt, double expectedSeconds) {}
+
+  private ProgressListener progressListener;
+  private PhaseManifest manifest = new PhaseManifest(java.util.List.of());
+  private TestPlan plan = new TestPlan(java.util.List.of(), java.util.List.of());
+  private boolean inTest;
+  private boolean inSetup;
+  private String testName;
+  private int testIndex;
+  private int testTotal;
+  private java.util.Set<String> plannedTests = java.util.Set.of();
+  private boolean testFailed;
+  private String testFailureMessage;
+  private boolean failureSeen;
+
+  public void setProgressListener(ProgressListener listener) {
+    this.progressListener = listener;
+  }
+
+  public void setManifest(PhaseManifest manifest) {
+    this.manifest = manifest == null ? new PhaseManifest(java.util.List.of()) : manifest;
+  }
+
+  public PhaseManifest manifest() {
+    return manifest;
+  }
+
+  /**
+   * Installs the coordinator's plan, applying {@code -Pminecheck.tests} selection. The plan has
+   * already had its {@code when} predicates evaluated, so this method only selects and validates.
+   */
+  public void setPlan(TestPlan plan) {
+    TestPlan incoming = plan == null ? new TestPlan(java.util.List.of(), java.util.List.of()) : plan;
+    java.util.Set<String> seen = new java.util.HashSet<>();
+    for (TestSpec spec : incoming.setups()) {
+      if (!seen.add(spec.name())) {
+        throw new IllegalArgumentException("plan: duplicate setup name \"" + spec.name() + "\"");
+      }
+    }
+    for (TestSpec spec : incoming.tests()) {
+      if (!seen.add(spec.name())) {
+        throw new IllegalArgumentException("plan: duplicate test name \"" + spec.name() + "\"");
+      }
+    }
+    java.util.List<String> selected = selectedTests();
+    if (selected.isEmpty()) {
+      this.plannedTests =
+          incoming.tests().stream().map(TestSpec::name).collect(java.util.stream.Collectors.toSet());
+      this.plan = incoming;
+      return;
+    }
+    java.util.Set<String> wanted = new java.util.LinkedHashSet<>(selected);
+    if (wanted.size() != selected.size()) {
+      throw new IllegalArgumentException("plan: duplicate name in -Pminecheck.tests");
+    }
+    for (String name : wanted) {
+      if (incoming.test(name) == null) {
+        if (incoming.setup(name) != null) {
+          throw new IllegalArgumentException(
+              "plan: \"" + name + "\" is a setup script, not a selectable test");
+        }
+        throw new IllegalArgumentException(
+            "plan: \"" + name + "\" is not a planned test; known tests: " + testNames(incoming));
+      }
+    }
+    java.util.Set<String> planned = new java.util.LinkedHashSet<>();
+    for (TestSpec spec : incoming.tests()) {
+      planned.add(spec.name());
+    }
+    this.plannedTests = java.util.Set.copyOf(planned);
+    java.util.List<TestSpec> tests = new java.util.ArrayList<>();
+    for (TestSpec spec : incoming.tests()) {
+      if (wanted.contains(spec.name())) {
+        tests.add(spec);
+      }
+    }
+    this.plan = new TestPlan(incoming.setups(), tests);
+  }
+
+  /**
+   * True when {@code name} was in the plan but filtered out by {@code -Pminecheck.tests}. A
+   * coordinator keeps its calls in plan order, so an unselected test is a no-op rather than an
+   * error; an unknown name is still refused.
+   */
+  public boolean isPlannedTest(String name) {
+    return plannedTests.contains(name);
+  }
+
+  private static String testNames(TestPlan plan) {
+    java.util.StringJoiner joiner = new java.util.StringJoiner(", ");
+    for (TestSpec spec : plan.tests()) {
+      joiner.add(spec.name());
+    }
+    return joiner.toString();
+  }
+
+  private static java.util.List<String> selectedTests() {
+    String raw = System.getProperty("minecheck.tests", "").trim();
+    if (raw.isEmpty()) {
+      return java.util.List.of();
+    }
+    java.util.List<String> names = new java.util.ArrayList<>();
+    for (String part : raw.split(",")) {
+      String name = part.trim();
+      if (!name.isEmpty()) {
+        names.add(name);
+      }
+    }
+    return names;
+  }
+
+  public TestPlan plan() {
+    return plan;
+  }
 
   /**
    * Opens a phase: a named body whose total budget is checked once per tick, so a phase that is
    * slow because it makes twenty correct waits is still bounded as a test.
    */
+  public void beginPhase(String name, double expectedSeconds, double seconds) {
+    double expected = expectedSeconds;
+    if (manifest.phases().size() > 0) {
+      PhaseSpec spec = manifest.spec(name);
+      if (spec == null) {
+        throw new org.luaj.vm2.LuaError(
+            "phase \"" + name + "\" is not in the script's manifest");
+      }
+      if (expected <= 0) {
+        expected = spec.expectedSeconds();
+      }
+    }
+    long started = clock.getAsLong();
+    phases.push(
+        new PhaseState(name, seconds, started + (long) (seconds * 1000), started, expected));
+    notifyProgress(ProgressSnapshot.Kind.RUNNING, null);
+  }
+
+  /** Backwards entry for {@code withDeadline}, which has no manifest slice of its own. */
   public void beginPhase(String name, double seconds) {
-    phases.push(new PhaseState(name, seconds, clock.getAsLong() + (long) (seconds * 1000)));
+    beginPhase(name, 0, seconds);
   }
 
   /** Closes the innermost phase, whether its body returned or the run ended inside it. */
   public void endPhase() {
     phases.poll();
+    PhaseState parent = phases.peek();
+    notifyProgress(
+        ProgressSnapshot.Kind.RUNNING, parent == null ? null : parent.name());
+  }
+
+  public boolean inTest() {
+    return inTest;
+  }
+
+  public boolean inSetup() {
+    return inSetup;
+  }
+
+  public String currentTestName() {
+    return testName;
+  }
+
+  public void beginTest(TestSpec spec) {
+    inTest = true;
+    inSetup = false;
+    testName = spec.name();
+    testFailed = false;
+    testFailureMessage = null;
+    failureSeen = false;
+    for (int i = 0; i < plan.tests().size(); i++) {
+      if (plan.tests().get(i).name().equals(spec.name())) {
+        testIndex = i + 1;
+        break;
+      }
+    }
+    testTotal = plan.tests().size();
+    notifyProgress(ProgressSnapshot.Kind.RUNNING, null);
+  }
+
+  /** Marks the current test failed without ending the whole run. */
+  public void markTestFailed(String message) {
+    testFailed = true;
+    testFailureMessage = message;
+    notifyProgress(ProgressSnapshot.Kind.FAILED, message);
+  }
+
+  /** A false {@code expect}: the bar goes red, but the script may still recover. */
+  public void noteCheckFailure(String name) {
+    failureSeen = true;
+    notifyProgress(ProgressSnapshot.Kind.FAILED, name);
+  }
+
+  public boolean endTest() {
+    boolean failed = testFailed;
+    ProgressSnapshot.Kind kind = failed ? ProgressSnapshot.Kind.FAILED : ProgressSnapshot.Kind.DONE;
+    notifyProgress(kind, failed ? testFailureMessage : null);
+    inTest = false;
+    testName = null;
+    testIndex = 0;
+    return failed;
+  }
+
+  public void beginSetup(String name) {
+    inSetup = true;
+    inTest = false;
+    testName = name;
+    testIndex = 0;
+    testTotal = 0;
+    testFailed = false;
+    failureSeen = false;
+    notifyProgress(ProgressSnapshot.Kind.RUNNING, null);
+  }
+
+  public boolean endSetup() {
+    boolean failed = testFailed;
+    notifyProgress(
+        failed ? ProgressSnapshot.Kind.FAILED : ProgressSnapshot.Kind.DONE,
+        failed ? testFailureMessage : null);
+    inSetup = false;
+    testName = null;
+    return failed;
+  }
+
+  private void notifyProgress(ProgressSnapshot.Kind kind, String message) {
+    ProgressListener listener = progressListener;
+    if (listener == null) {
+      return;
+    }
+    PhaseState phase = phases.peek();
+    int phaseIndex = 0;
+    int phaseTotal = manifest.phases().size();
+    double expected = 0;
+    long started = 0;
+    if (phase != null) {
+      phaseIndex = manifest.indexOf(phase.name());
+      if (phaseIndex < 0) {
+        phaseIndex = 1;
+      }
+      expected = phase.expectedSeconds();
+      started = phase.startedAt();
+    }
+    try {
+      listener.onProgress(
+          new ProgressSnapshot(
+              kind,
+              inSetup,
+              testName,
+              testIndex,
+              testTotal,
+              phase == null ? null : phase.name(),
+              phaseIndex,
+              phaseTotal,
+              started,
+              expected,
+              currentFraction(),
+              message));
+    } catch (RuntimeException e) {
+      LOG.log(Level.WARNING, "Minecheck: a progress listener failed", e);
+    }
+  }
+
+  private double currentFraction() {
+    PhaseState phase = phases.peek();
+    if (phase == null) {
+      return 0;
+    }
+    int total = manifest.phases().size();
+    int index = manifest.indexOf(phase.name());
+    if (total <= 0 || index <= 0) {
+      return 0;
+    }
+    double within = 0;
+    if (phase.expectedSeconds() > 0) {
+      within = (clock.getAsLong() - phase.startedAt()) / (phase.expectedSeconds() * 1000.0);
+    }
+    within = Math.max(0, Math.min(within, 1));
+    return Math.max(0, Math.min((index - 1 + within) / total, 1));
   }
 
   /** The innermost phase a check would be attributed to; {@code null} outside one. */
@@ -176,6 +443,9 @@ public final class ScriptEngine {
     expects.add(
         new ExpectRecord(
             name != null ? name : "expect #" + (expects.size() + 1), ok, currentPhase()));
+    if (!ok) {
+      noteCheckFailure(name);
+    }
   }
 
   /**
@@ -273,24 +543,16 @@ public final class ScriptEngine {
       } else if ("dead".equals(coroutine.getStatus())) {
         finish(false);
       }
-    } catch (Throwable t) {
-      // An Error (a missing method on this line's runtime, say) is as fatal to the step as an
-      // Exception: swallowing it here left the run parked until its verdict timeout.
-      LOG.log(java.util.logging.Level.SEVERE, "Minecheck: script step failed", t);
-      fail("Script crashed: " + t);
+    } catch (Exception e) {
+      fail("Script crashed: " + e.getMessage());
     }
   }
 
   private void prepare() throws IOException {
-    LOG.info(String.format("Minecheck: preparing %s", scriptFile.getFileName()));
     globals = JsePlatform.standardGlobals();
-    LOG.info("Minecheck: Lua is up, registering the API");
     new LuaMinecheck(globals, services, config, clock, this, packets, plugins).register();
-    LOG.info(String.format("Minecheck: reading %s", scriptFile.getFileName()));
     String source = Files.readString(scriptFile);
-    LOG.info(String.format("Minecheck: compiling %s", scriptFile.getFileName()));
     LuaValue chunk = globals.load(source, "@" + scriptFile.getFileName());
-    LOG.info(String.format("Minecheck: starting %s", scriptFile.getFileName()));
     coroutine = (LuaThread) globals.get("coroutine").get("create").call(chunk);
     LOG.info(String.format("Minecheck script started: %s", scriptFile.getFileName()));
   }
@@ -313,15 +575,7 @@ public final class ScriptEngine {
         String.format(
             "Minecheck script %s: %s", failed ? "failed" : "finished", scriptFile.getFileName()));
     closeLive();
-    try {
-      writeResult();
-    } catch (RuntimeException | Error e) {
-      // The result file is the best-effort half of the CI contract; the teardown below is not. An
-      // error escaping the writer must not leave the game running after the script has ended. It
-      // did exactly that: the file was written and then its log line threw, so neither the client
-      // nor the server ever ran the failMode=exit path and the harness waited out its timeouts.
-      LOG.log(Level.SEVERE, "Minecheck: could not finish writing the run result", e);
-    }
+    writeResult();
     if (failed && config.exitOnFail()) {
       if (client != null) {
         LOG.severe("failMode=exit — stopping client");
@@ -332,6 +586,59 @@ public final class ScriptEngine {
       }
     }
     reapCoroutineThreads();
+    if (server != null) {
+      scheduleConfigWatcherStop();
+    }
+  }
+
+  /**
+   * Stops NightConfig's config file watcher once this server has stopped.
+   *
+   * <p>Forge 1.21 never calls {@code FileWatcher.stop()}, and the watcher's scheduled executor is a
+   * non-daemon thread: a dedicated server that ran {@code stop} saves every dimension and then
+   * keeps the JVM alive, so the run is reported as hung long after the script passed. The watcher
+   * only reloads a config edited on disk mid-run, and the run is over. Its class is absent on
+   * Fabric and Quilt, where there is nothing to stop.
+   *
+   * <p>The wait is for the server thread to stop ticking, not a fixed delay: the last save is still
+   * running at that point, and stopping the watcher early would only let FML start it again during
+   * its own shutdown.
+   */
+  private void scheduleConfigWatcherStop() {
+    Thread watcher =
+        new Thread(
+            () -> {
+              long deadline = System.currentTimeMillis() + 120_000L;
+              try {
+                while (TickClock.get().running() && System.currentTimeMillis() < deadline) {
+                  Thread.sleep(500L);
+                }
+                // A second and a third pass: FML can start the watcher while it unloads configs.
+                for (int pass = 0; pass < 3; pass++) {
+                  Thread.sleep(2_000L);
+                  stopConfigWatcher();
+                }
+              } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+              }
+            },
+            "Minecheck-config-watcher-stop");
+    watcher.setDaemon(true);
+    watcher.start();
+  }
+
+  private static void stopConfigWatcher() {
+    try {
+      Class<?> type = Class.forName("com.electronwill.nightconfig.core.file.FileWatcher");
+      Object instance = type.getMethod("defaultInstance").invoke(null);
+      type.getMethod("stop").invoke(instance);
+      LOG.info("Minecheck: stopped the config file watcher");
+    } catch (ClassNotFoundException | NoSuchMethodException e) {
+      // NightConfig is not on Fabric or Quilt; nothing started a watcher there.
+    } catch (ReflectiveOperationException | RuntimeException e) {
+      LOG.log(
+          java.util.logging.Level.WARNING, "Minecheck: could not stop the config file watcher", e);
+    }
   }
 
   /**
@@ -389,6 +696,7 @@ public final class ScriptEngine {
     if (!finished) {
       this.failureMessage = message;
     }
+    notifyProgress(ProgressSnapshot.Kind.FAILED, message);
     LOG.log(Level.SEVERE, message);
     finish(true);
   }
