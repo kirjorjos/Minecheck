@@ -2,15 +2,16 @@
 
 ## Branches
 
-Work happens on `<version>/development-issue-<n>`, where `<n>` is the issue the branch addresses and
-`<version>` is the Minecraft version line it targets (`1.19.2`, `1.18.2`, …).
+One Stonecutter tree builds every node, so there is no longer a branch per Minecraft version:
+`development` carries the tree (`versions.json` lists all 65 version-loader nodes) and a release is a
+`v<version>` tag on it. The version lives in `gradle.properties` (`minecheck.version`), and every jar
+in a release is built from that one commit.
 
-A pull request into `<version>/development` must come from `<version>/development-issue-<n>` of the
-same version; the branch grammar is checked, not just convention. `<version>/main` is release-only
-and accepts only the release workflow's own pull request.
+Work happens on `development-issue-<n>`, where `<n>` is the issue the branch addresses. Nothing is
+gated on that name: the suites run, and a branch is never closed for its shape.
 
-A branch that matches neither is a plain contribution target: tests run, but the checks are not
-required, and nothing is closed for its shape.
+The `<version>/development` and `<version>/main` lines belong to 3.x, which shipped one Minecraft
+version per branch. They are frozen — a fix goes to `development` and reaches every node at once.
 
 ## Issues
 
