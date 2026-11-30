@@ -40,10 +40,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # A pull request cannot pass inputs, and the runners this repository gets run four jobs at a
+      # time: `NODE_SUITES` is the repository variable a gate run narrows the matrix with.
       - name: Read the node list
         id: read
         env:
-          NODES: ${{ inputs.nodes || 'all' }}
+          NODES: ${{ inputs.nodes || vars.NODE_SUITES || 'all' }}
           SUITES: ${{ inputs.suites || 'checkpoint' }}
         run: |
           set -euo pipefail
