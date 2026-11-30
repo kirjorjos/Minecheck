@@ -134,12 +134,12 @@ public final class ForgeClientPlatform implements ClientPlatform {
             return t;
           });
 
-  ForgeClientPlatform(Path configDir) {
+  ForgeClientPlatform(Path configDir, Object mod) {
     this.configDir = configDir;
     this.cameraPlatform = new ForgeCameraPlatform(this);
     // The backport block's screen; registered here so a dedicated server never loads a GuiScreen.
     cpw.mods.fml.common.network.NetworkRegistry.INSTANCE.registerGuiHandler(
-        net.minecheck.loader.forge.structure.MinecheckStructureCompat.MOD,
+        mod,
         new net.minecheck.loader.forge.structure.LegacyStructureGuiHandler());
   }
 

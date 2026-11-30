@@ -15,7 +15,12 @@ import net.minecraft.world.World;
  */
 public final class MinecheckStructureCompat {
 
-  public static final Object MOD = new Object();
+    /**
+   * The {@code @Mod} instance FML knows. `NetworkRegistry.registerGuiHandler` resolves the mod's
+   * container from it and `EntityPlayer.openGui` routes through the same key, so a stand-in object
+   * is answered with "Invalid attempt to create a GUI during mod construction".
+   */
+  public static Object MOD = MinecheckStructureCompat.class;
 
   public static final BlockLegacyStructure BLOCK = new BlockLegacyStructure();
 
@@ -23,7 +28,8 @@ public final class MinecheckStructureCompat {
 
   private MinecheckStructureCompat() {}
 
-  public static void register() {
+  public static void register(Object mod) {
+    MOD = mod;
     if (registered) {
       return;
     }
