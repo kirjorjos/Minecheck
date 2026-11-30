@@ -79,6 +79,7 @@ public final class MinecheckBootstrap {
 
       // Run-level client switches, read once before the engine starts so nothing in a tick can
       // disagree with the config the run was given.
+      net.minecheck.platform.api.ViewWindow viewWindow = null;
       if (services.client() != null) {
         services.client().setVanillaCameraRestored(config.restoreVanillaCamera());
         // At most one window, ever: the view window replaces the game's own (hideGameWindow) and
@@ -88,12 +89,12 @@ public final class MinecheckBootstrap {
               "Minecheck: viewWindow is on but hideGameWindow is off — the client's own window is"
                   + " the run's one window, so no view window is opened");
         } else if (config.viewWindow()) {
-          net.minecheck.platform.api.ViewWindow window =
+          viewWindow =
               net.minecheck.platform.api.ViewWindow.open(
                   String.format("Minecheck — %s", services.minecraftVersion()),
                   services.client()::virtualKey);
-          if (window != null) {
-            services.client().setViewWindow(window);
+          if (viewWindow != null) {
+            services.client().setViewWindow(viewWindow);
           }
         }
       }
@@ -119,6 +120,9 @@ public final class MinecheckBootstrap {
               configManager.resultFile(),
               System::currentTimeMillis,
               plugins);
+      engine.setProgressListener(
+          new net.minecheck.common.progress.ProgressReporter(
+              config.progressBar() ? viewWindow : null));
       if (onEngineStarted != null) {
         onEngineStarted.accept(engine);
       }
