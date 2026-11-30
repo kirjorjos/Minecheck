@@ -577,7 +577,9 @@ public final class ScriptEngine {
       return;
     }
     this.finished = true;
-    this.failed = failed;
+    // A run that already recorded a failure stays failed: `quit()` at the end of a suite that
+    // contained a failing test is still the end of a failed run.
+    this.failed = failed || this.failed;
     // A script that stopped while it held the tick clock must not leave the server parked, and one
     // that asked for uncapped ticks must not leave it spinning: the engine owns the run's teardown,
     // so both go back even when the script never said so.
