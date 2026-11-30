@@ -145,6 +145,9 @@ public class ForgeEntrypoint {
           }
         };
 
+    // The pre-1.9 backport: every node before 1.9 ships its own structure block, on both sides.
+    net.minecheck.loader.forge.structure.MinecheckStructureCompat.register();
+
     TickClock.get().bind("forge");
 
     MinecheckBootstrap.init(services, engine -> this.engine = engine);

@@ -325,6 +325,146 @@ public class ForgeServerPlatform implements ServerPlatform {
     return runCommand("weather " + weather) > 0;
   }
 
+  // ------------------------------------------------------------ checkpoints
+
+  @Override
+  public java.nio.file.Path worldDirectory() {
+    MinecraftServer s = server;
+    if (s == null) {
+      return null;
+    }
+    return onServerThread(() -> overworld().getSaveHandler().getWorldDirectory().toPath());
+  }
+
+  @Override
+  public java.util.Map<String, String> gameRules() {
+    MinecraftServer s = server;
+    if (s == null) {
+      return java.util.Collections.emptyMap();
+    }
+    return onServerThread(
+        () -> {
+          java.util.Map<String, String> out = new java.util.LinkedHashMap<String, String>();
+          NBTTagCompound rules = overworld().getGameRules().writeGameRulesToNBT();
+          for (Object rawKey : rules.getKeySet()) {
+            out.put((String) rawKey, rules.getString((String) rawKey));
+          }
+          return out;
+        });
+  }
+
+  @Override
+  public boolean setGameRule(String name, String value) {
+    return runCommand("gamerule " + name + " " + value) > 0;
+  }
+
+  @Override
+  public byte[] captureStructure(
+      int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
+    MinecraftServer s = server;
+    if (s == null) {
+      return null;
+    }
+    return onServerThread(
+        () -> {
+          NBTTagCompound tag =
+              net.minecheck.loader.forge.structure.LegacyStructureNbt.capture(
+                  overworld(), x, y, z, sizeX, sizeY, sizeZ, ignoreEntities);
+          java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+          try {
+            net.minecraft.nbt.CompressedStreamTools.writeCompressed(tag, out);
+            return out.toByteArray();
+          } catch (java.io.IOException e) {
+            LOG.log(java.util.logging.Level.WARNING, "Minecheck: could not write structure NBT", e);
+            return null;
+          }
+        });
+  }
+
+  @Override
+  public boolean placeStructure(int x, int y, int z, byte[] structure) {
+    MinecraftServer s = server;
+    if (s == null || structure == null) {
+      return false;
+    }
+    return onServerThread(
+        () -> {
+          try {
+            NBTTagCompound tag =
+                net.minecraft.nbt.CompressedStreamTools.readCompressed(
+                    new java.io.ByteArrayInputStream(structure));
+            return net.minecheck.loader.forge.structure.LegacyStructureNbt.place(
+                overworld(), x, y, z, tag);
+          } catch (java.io.IOException e) {
+            LOG.log(
+                java.util.logging.Level.WARNING, "Minecheck: could not read structure NBT", e);
+            return false;
+          }
+        });
+  }
+
+  @Override
+  public boolean configureStructureBlock(
+      int x,
+      int y,
+      int z,
+      String name,
+      int sizeX,
+      int sizeY,
+      int sizeZ,
+      int offsetX,
+      boolean ignoreEntities,
+      String mode,
+      boolean showBoundingBox) {
+    MinecraftServer s = server;
+    if (s == null) {
+      return false;
+    }
+    return onServerThread(
+        () -> {
+          WorldServer level = overworld();
+          level.setBlock(
+              x, y, z, net.minecheck.loader.forge.structure.MinecheckStructureCompat.BLOCK, 0, 3);
+          net.minecheck.loader.forge.structure.TileEntityLegacyStructure tile =
+              net.minecheck.loader.forge.structure.MinecheckStructureCompat.at(level, x, y, z);
+          if (tile == null) {
+            return false;
+          }
+          tile.configure(name, sizeX, sizeY, sizeZ, offsetX, ignoreEntities, mode, showBoundingBox);
+          return true;
+        });
+  }
+
+  @Override
+  public boolean saveStructureBlock(int x, int y, int z) {
+    MinecraftServer s = server;
+    if (s == null) {
+      return false;
+    }
+    return onServerThread(
+        () -> {
+          net.minecheck.loader.forge.structure.TileEntityLegacyStructure tile =
+              net.minecheck.loader.forge.structure.MinecheckStructureCompat.at(
+                  overworld(), x, y, z);
+          return tile != null && tile.save();
+        });
+  }
+
+  @Override
+  public boolean loadStructureBlock(int x, int y, int z) {
+    MinecraftServer s = server;
+    if (s == null) {
+      return false;
+    }
+    return onServerThread(
+        () -> {
+          net.minecheck.loader.forge.structure.TileEntityLegacyStructure tile =
+              net.minecheck.loader.forge.structure.MinecheckStructureCompat.at(
+                  overworld(), x, y, z);
+          return tile != null && tile.load();
+        });
+  }
+
   @Override
   public Integer groundHeight(int x, int z) {
     return onServerThread(
