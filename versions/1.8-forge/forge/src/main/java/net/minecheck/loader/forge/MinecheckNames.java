@@ -126,6 +126,11 @@ final class MinecheckNames {
    * <p>Exposed so a command can have each one replaced in place: a rename applies to the id inside
    * a command, not to the command as a whole.
    */
+  /** The CamelCase name this line's entity table keys on, for a 1.13 entity id. */
+  static String legacyEntityName(String modernId) {
+    return ENTITY_IDS.getOrDefault(modernId, modernId);
+  }
+
   static Map<String, String> legacyAliases() {
     return LEGACY_IDS;
   }

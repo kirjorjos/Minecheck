@@ -115,7 +115,7 @@ final class LegacyCommandShim {
     for (Map.Entry<String, String> alias : MinecheckNames.legacyAliases().entrySet()) {
       out = out.replace(alias.getKey(), alias.getValue());
     }
-    return out;
+    return translateEntityIds(out);
   }
 
   /**
@@ -489,5 +489,31 @@ final class LegacyCommandShim {
       return trimmed.substring(1, trimmed.length() - 1);
     }
     return trimmed;
+  }
+
+  /**
+   * Renames the entity ids a command names: {@code summon <id>} and a selector's {@code type=}. This
+   * line's entity table is keyed by CamelCase name, so {@code summon minecraft:pig} summons nothing
+   * at all — and a command that spawns nothing is a silent failure, not an error the script sees.
+   */
+  private static String translateEntityIds(String command) {
+    String out = command;
+    java.util.regex.Matcher summon =
+        java.util.regex.Pattern.compile("\\bsummon\\s+(minecraft:[a-z0-9_]+)").matcher(out);
+    if (summon.find()) {
+      out =
+          out.substring(0, summon.start(1))
+              + MinecheckNames.legacyEntityName(summon.group(1))
+              + out.substring(summon.end(1));
+    }
+    java.util.regex.Matcher type =
+        java.util.regex.Pattern.compile("\\btype=(!?)(minecraft:[a-z0-9_]+)").matcher(out);
+    StringBuffer buffer = new StringBuffer();
+    while (type.find()) {
+      type.appendReplacement(
+          buffer, "type=" + type.group(1) + MinecheckNames.legacyEntityName(type.group(2)));
+    }
+    type.appendTail(buffer);
+    return buffer.toString();
   }
 }
