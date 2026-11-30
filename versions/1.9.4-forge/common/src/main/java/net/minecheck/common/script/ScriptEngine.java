@@ -313,6 +313,21 @@ public final class ScriptEngine {
     notifyProgress(ProgressSnapshot.Kind.FAILED, message);
   }
 
+  /**
+   * Records the run as failed without ending it.
+   *
+   * <p>A test failure is contained — the suite restores and goes on to the next test — but the run
+   * is still a failed run: a suite registered with {@code expectFailure} has to see the failure it
+   * was written to expect, or it reports a passing run that proved nothing.
+   */
+  public void noteRunFailure(String message) {
+    if (finished || failed) {
+      return;
+    }
+    failed = true;
+    failureMessage = message;
+  }
+
   /** A false {@code expect}: the bar goes red, but the script may still recover. */
   public void noteCheckFailure(String name) {
     failureSeen = true;

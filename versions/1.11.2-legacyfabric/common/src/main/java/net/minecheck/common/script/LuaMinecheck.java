@@ -1249,6 +1249,9 @@ public final class LuaMinecheck {
         engine.setManifest(previous);
       }
       boolean failed = engine.endTest();
+      if (failed) {
+        engine.noteRunFailure("test \"" + name + "\": " + (message == null ? "failed" : message));
+      }
       if (spec.entry() != null) {
         Checkpoint entry = checkpoints.get(spec.entry());
         try {
