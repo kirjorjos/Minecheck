@@ -27,6 +27,9 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 
 public class ForgeServerPlatform implements ServerPlatform {
 
+  private static final java.util.logging.Logger LOG =
+      java.util.logging.Logger.getLogger("minecheck");
+
   private volatile MinecraftServer server;
 
   public void setServer(MinecraftServer server) {
@@ -175,7 +178,8 @@ public class ForgeServerPlatform implements ServerPlatform {
 
   @Override
   public boolean setWorldTime(long ticks) {
-    return runCommand("time set " + ticks) > 0;
+    runCommand("time set " + ticks);
+    return true;
   }
 
   @Override
@@ -196,7 +200,161 @@ public class ForgeServerPlatform implements ServerPlatform {
 
   @Override
   public boolean setWeather(String weather) {
-    return runCommand("weather " + weather) > 0;
+    runCommand("weather " + weather);
+    return true;
+  }
+
+  @Override
+  public java.nio.file.Path worldDirectory() {
+    MinecraftServer s = server;
+    return s == null
+        ? null
+        : s.getWorldPath(
+            net.minecraft.world.level.storage.LevelResource.ROOT);
+  }
+
+  @Override
+  public java.util.Map<String, String> gameRules() {
+    return onServerThread(
+        () -> {
+          java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
+          net.minecraft.nbt.CompoundTag rules =
+              overworld().getGameRules().createTag();
+          for (String key : rules.getAllKeys()) {
+            out.put(key, rules.getString(key));
+          }
+          return out;
+        });
+  }
+
+  @Override
+  public boolean setGameRule(String name, String value) {
+    runCommand("gamerule " + name + " " + value);
+    return true;
+  }
+
+  @Override
+  public byte[] captureStructure(
+      int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
+    return onServerThread(
+        () -> {
+          ServerLevel level = overworld();
+          net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate template =
+              new net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate();
+          template.fillFromWorld(
+              level,
+              new BlockPos(x, y, z),
+              new net.minecraft.core.Vec3i(sizeX, sizeY, sizeZ),
+              ignoreEntities,
+              net.minecraft.world.level.block.Blocks.AIR);
+          net.minecraft.nbt.CompoundTag tag = template.save(new net.minecraft.nbt.CompoundTag());
+          java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+          try {
+            net.minecraft.nbt.NbtIo.writeCompressed(tag, out);
+            return out.toByteArray();
+          } catch (java.io.IOException e) {
+            LOG.log(java.util.logging.Level.WARNING, "Minecheck: could not write structure NBT", e);
+            return null;
+          }
+        });
+  }
+
+  @Override
+  public boolean placeStructure(int x, int y, int z, byte[] structure) {
+    return onServerThread(
+        () -> {
+          if (structure == null) {
+            return false;
+          }
+          ServerLevel level = overworld();
+          try {
+            net.minecraft.nbt.CompoundTag tag =
+                net.minecraft.nbt.NbtIo.readCompressed(new java.io.ByteArrayInputStream(structure));
+            net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate template =
+                new net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate();
+            template.load(
+                level.registryAccess()
+                    .lookupOrThrow(net.minecraft.core.registries.Registries.BLOCK),
+                tag);
+            BlockPos pos = new BlockPos(x, y, z);
+            return template.placeInWorld(
+                level,
+                pos,
+                pos,
+                new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings(),
+                level.random,
+                2);
+          } catch (java.io.IOException e) {
+            LOG.log(java.util.logging.Level.WARNING, "Minecheck: could not read structure NBT", e);
+            return false;
+          }
+        });
+  }
+
+  @Override
+  public boolean configureStructureBlock(
+      int x,
+      int y,
+      int z,
+      String name,
+      int sizeX,
+      int sizeY,
+      int sizeZ,
+      int offsetX,
+      boolean ignoreEntities,
+      String mode,
+      boolean showBoundingBox) {
+    return onServerThread(
+        () -> {
+          ServerLevel level = overworld();
+          BlockPos pos = new BlockPos(x, y, z);
+          net.minecraft.world.level.block.state.properties.StructureMode structureMode =
+              net.minecraft.world.level.block.state.properties.StructureMode.valueOf(mode);
+          level.setBlockAndUpdate(pos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+          level.setBlockAndUpdate(
+              pos,
+              net.minecraft.world.level.block.Blocks.STRUCTURE_BLOCK
+                  .defaultBlockState()
+                  .setValue(net.minecraft.world.level.block.StructureBlock.MODE, structureMode));
+          BlockEntity blockEntity = level.getBlockEntity(pos);
+          if (!(blockEntity
+              instanceof net.minecraft.world.level.block.entity.StructureBlockEntity structure)) {
+            return false;
+          }
+          structure.setStructureName(name);
+          structure.setStructureSize(new net.minecraft.core.Vec3i(sizeX, sizeY, sizeZ));
+          structure.setStructurePos(new BlockPos(offsetX, 0, 0));
+          structure.setIgnoreEntities(ignoreEntities);
+          structure.setShowBoundingBox(showBoundingBox);
+          structure.setMode(structureMode);
+          structure.setChanged();
+          return true;
+        });
+  }
+
+  @Override
+  public boolean saveStructureBlock(int x, int y, int z) {
+    return onServerThread(
+        () -> {
+          BlockEntity blockEntity = overworld().getBlockEntity(new BlockPos(x, y, z));
+          return blockEntity
+                  instanceof net.minecraft.world.level.block.entity.StructureBlockEntity structure
+              && structure.saveStructure();
+        });
+  }
+
+  @Override
+  public boolean loadStructureBlock(int x, int y, int z) {
+    return onServerThread(
+        () -> {
+          ServerLevel level = overworld();
+          BlockEntity blockEntity = level.getBlockEntity(new BlockPos(x, y, z));
+          if (!(blockEntity
+              instanceof net.minecraft.world.level.block.entity.StructureBlockEntity structure)) {
+            return false;
+          }
+          return structure.loadStructure(level);
+        });
   }
 
   @Override
