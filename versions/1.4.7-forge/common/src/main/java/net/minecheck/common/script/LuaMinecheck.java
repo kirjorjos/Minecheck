@@ -1474,7 +1474,18 @@ public final class LuaMinecheck {
       String name = table.get("name").optjstring("minecheck:structure");
       boolean ignoreEntities = table.get("ignoreEntities").toboolean();
       boolean showBoundingBox = table.get("showBoundingBox").toboolean();
-      placeStructureBlock(x, y, z, sx, sy, sz, name, mode, ignoreEntities, showBoundingBox, 0);
+      // Prefer the platform's own placement: a legacy node ships the block and can place it
+      // directly, while a 1.9+ node goes through setblock like a human would.
+      if (!configureStructure(
+          new int[] {x, y, z},
+          Region.of(x, y, z, sx, sy, sz),
+          name,
+          mode,
+          ignoreEntities,
+          showBoundingBox,
+          0)) {
+        placeStructureBlock(x, y, z, sx, sy, sz, name, mode, ignoreEntities, showBoundingBox, 0);
+      }
       return LuaValue.TRUE;
     }
   }

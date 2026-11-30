@@ -368,6 +368,180 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
         mc().runDirectory.toPath().resolve("saves"));
   }
 
+  // ------------------------------------------------------------ checkpoints
+
+  /** The integrated server's overworld, or null before a world is hosted. */
+  private static net.minecraft.server.world.ServerWorld checkpointWorld() {
+    IntegratedServer server = Minecraft.getMinecraft().getServer();
+    if (server == null || server.worlds.length == 0) {
+      return null;
+    }
+    return server.worlds[0];
+  }
+
+  @Override
+  public Path worldDirectory() {
+    net.minecraft.server.world.ServerWorld level = checkpointWorld();
+    if (level == null) {
+      return null;
+    }
+    java.io.File levelDat = level.getSaveHandler().getDataFile("level.dat");
+    java.io.File dir = levelDat == null ? null : levelDat.getParentFile();
+    return dir == null ? null : dir.toPath();
+  }
+
+  @Override
+  public String playerNbt() {
+    ServerPlayerEntity player = serverPlayer();
+    if (player == null) {
+      return null;
+    }
+    NbtCompound tag = new NbtCompound();
+    player.saveToNbt(tag);
+    return tag.toString();
+  }
+
+  @Override
+  public boolean restorePlayerNbt(String snbt) {
+    ServerPlayerEntity player = serverPlayer();
+    if (player == null || snbt == null) {
+      return false;
+    }
+    try {
+      NbtCompound tag = net.minecheck.loader.legacyfabric.structure.LegacySnbt.parse(snbt);
+      player.fromNbt(tag);
+      net.minecraft.nbt.NbtList pos = tag.getList("Pos");
+      if (pos.size() == 3) {
+        player.updatePosition(
+            ((net.minecraft.nbt.NbtDouble) pos.getItem(0)).value,
+            ((net.minecraft.nbt.NbtDouble) pos.getItem(1)).value,
+            ((net.minecraft.nbt.NbtDouble) pos.getItem(2)).value);
+      }
+      return true;
+    } catch (Exception e) {
+      LOG.log(Level.WARNING, "Minecheck: could not restore player NBT", e);
+      return false;
+    }
+  }
+
+  private static ServerPlayerEntity serverPlayer() {
+    net.minecraft.server.world.ServerWorld level = checkpointWorld();
+    Minecraft client = Minecraft.getMinecraft();
+    if (level == null || client.playerEntity == null) {
+      return null;
+    }
+    return level
+        .getServer()
+        .getPlayerManager()
+        .getPlayer(client.playerEntity.username);
+  }
+
+  @Override
+  public java.util.Map<String, String> gameRules() {
+    net.minecraft.server.world.ServerWorld level = checkpointWorld();
+    if (level == null) {
+      return java.util.Collections.emptyMap();
+    }
+    java.util.Map<String, String> out = new java.util.LinkedHashMap<String, String>();
+    net.minecraft.world.GameRuleManager rules = level.getGameRules();
+    for (String rule : rules.method_4670()) {
+      out.put(rule, rules.getString(rule));
+    }
+    return out;
+  }
+
+  @Override
+  public boolean setGameRule(String name, String value) {
+    return integratedCommand("gamerule " + name + " " + value);
+  }
+
+  @Override
+  public byte[] captureStructure(
+      int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
+    net.minecraft.server.world.ServerWorld level = checkpointWorld();
+    if (level == null) {
+      return null;
+    }
+    NbtCompound tag =
+        net.minecheck.loader.legacyfabric.structure.LegacyStructureNbt.capture(
+            level, x, y, z, sizeX, sizeY, sizeZ, ignoreEntities);
+    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+    try {
+      net.minecraft.nbt.NbtIo.writeCompressed(tag, out);
+      return out.toByteArray();
+    } catch (Exception e) {
+      LOG.log(Level.WARNING, "Minecheck: could not write structure NBT", e);
+      return null;
+    }
+  }
+
+  @Override
+  public boolean placeStructure(int x, int y, int z, byte[] structure) {
+    net.minecraft.server.world.ServerWorld level = checkpointWorld();
+    if (level == null || structure == null) {
+      return false;
+    }
+    try {
+      NbtCompound tag =
+          net.minecraft.nbt.NbtIo.readCompressed(new java.io.ByteArrayInputStream(structure));
+      return net.minecheck.loader.legacyfabric.structure.LegacyStructureNbt.place(
+          level, x, y, z, tag);
+    } catch (Exception e) {
+      LOG.log(Level.WARNING, "Minecheck: could not read structure NBT", e);
+      return false;
+    }
+  }
+
+  @Override
+  public boolean configureStructureBlock(
+      int x,
+      int y,
+      int z,
+      String name,
+      int sizeX,
+      int sizeY,
+      int sizeZ,
+      int offsetX,
+      boolean ignoreEntities,
+      String mode,
+      boolean showBoundingBox) {
+    net.minecraft.server.world.ServerWorld level = checkpointWorld();
+    if (level == null) {
+      return false;
+    }
+    level.method_3673(
+        x, y, z, net.minecheck.loader.legacyfabric.structure.MinecheckStructureCompat.BLOCK_ID, 3);
+    net.minecheck.loader.legacyfabric.structure.LegacyStructureBlockEntity tile =
+        net.minecheck.loader.legacyfabric.structure.MinecheckStructureCompat.at(level, x, y, z);
+    if (tile == null) {
+      return false;
+    }
+    tile.configure(name, sizeX, sizeY, sizeZ, offsetX, ignoreEntities, mode, showBoundingBox);
+    return true;
+  }
+
+  @Override
+  public boolean saveStructureBlock(int x, int y, int z) {
+    net.minecraft.server.world.ServerWorld level = checkpointWorld();
+    if (level == null) {
+      return false;
+    }
+    net.minecheck.loader.legacyfabric.structure.LegacyStructureBlockEntity tile =
+        net.minecheck.loader.legacyfabric.structure.MinecheckStructureCompat.at(level, x, y, z);
+    return tile != null && tile.save();
+  }
+
+  @Override
+  public boolean loadStructureBlock(int x, int y, int z) {
+    net.minecraft.server.world.ServerWorld level = checkpointWorld();
+    if (level == null) {
+      return false;
+    }
+    net.minecheck.loader.legacyfabric.structure.LegacyStructureBlockEntity tile =
+        net.minecheck.loader.legacyfabric.structure.MinecheckStructureCompat.at(level, x, y, z);
+    return tile != null && tile.load();
+  }
+
   @Override
   public Long worldTime() {
     Minecraft client = mc();

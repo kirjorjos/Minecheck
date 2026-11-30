@@ -311,6 +311,213 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
         new java.io.File(mc().mcDataDir, "saves").toPath());
   }
 
+  // ------------------------------------------------------------ checkpoints
+
+  /** The integrated server's overworld, or null before a world is hosted. */
+  private static net.minecraft.world.WorldServer checkpointWorld() {
+    net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getMinecraft();
+    return client.getIntegratedServer() == null
+        ? null
+        : client.getIntegratedServer().worldServerForDimension(0);
+  }
+
+  @Override
+  public Path worldDirectory() {
+    net.minecraft.world.WorldServer level = checkpointWorld();
+    if (level == null) {
+      return null;
+    }
+    java.io.File levelDat = level.getSaveHandler().getMapFileFromName("level.dat");
+    java.io.File dir = levelDat == null ? null : levelDat.getParentFile();
+    return dir == null ? null : dir.toPath();
+  }
+
+  @Override
+  public String playerNbt() {
+    net.minecraft.entity.player.EntityPlayerMP player = serverPlayer();
+    if (player == null) {
+      return null;
+    }
+    NBTTagCompound tag = new NBTTagCompound();
+    player.writeToNBT(tag);
+    stripVolatile(tag);
+    return tag.toString();
+  }
+
+  @Override
+  public boolean restorePlayerNbt(String snbt) {
+    net.minecraft.entity.player.EntityPlayerMP player = serverPlayer();
+    if (player == null || snbt == null) {
+      return false;
+    }
+    try {
+      NBTTagCompound tag =
+          net.minecheck.loader.forge.structure.LegacySnbt.parse(snbt);
+      player.readFromNBT(tag);
+      net.minecraft.nbt.NBTTagList pos = tag.getTagList("Pos");
+      if (pos.tagCount() == 3) {
+        player.setLocationAndAngles(
+            ((net.minecraft.nbt.NBTTagDouble) pos.tagAt(0)).data,
+            ((net.minecraft.nbt.NBTTagDouble) pos.tagAt(1)).data,
+            ((net.minecraft.nbt.NBTTagDouble) pos.tagAt(2)).data,
+            player.rotationYaw,
+            player.rotationPitch);
+      }
+      return true;
+    } catch (Exception e) {
+      LOG.log(Level.WARNING, "Minecheck: could not restore player NBT", e);
+      return false;
+    }
+  }
+
+  private static net.minecraft.entity.player.EntityPlayerMP serverPlayer() {
+    net.minecraft.world.WorldServer level = checkpointWorld();
+    net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getMinecraft();
+    if (level == null || client.thePlayer == null) {
+      return null;
+    }
+    return level
+        .getMinecraftServer()
+        .getConfigurationManager()
+        .getPlayerForUsername(client.thePlayer.username);
+  }
+
+  @Override
+  public java.util.Map<String, String> gameRules() {
+    net.minecraft.world.WorldServer level = checkpointWorld();
+    if (level == null) {
+      return java.util.Collections.emptyMap();
+    }
+    java.util.Map<String, String> out = new java.util.LinkedHashMap<String, String>();
+    net.minecraft.world.GameRules rules = level.getGameRules();
+    for (String rule : rules.getRules()) {
+      out.put(rule, rules.getGameRuleStringValue(rule));
+    }
+    return out;
+  }
+
+  @Override
+  public boolean setGameRule(String name, String value) {
+    return integratedCommand("gamerule " + name + " " + value);
+  }
+
+  @Override
+  public byte[] captureStructure(
+      int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
+    net.minecraft.world.WorldServer level = checkpointWorld();
+    if (level == null) {
+      return null;
+    }
+    NBTTagCompound tag =
+        net.minecheck.loader.forge.structure.LegacyStructureNbt.capture(
+            level, x, y, z, sizeX, sizeY, sizeZ, ignoreEntities);
+    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+    try {
+      net.minecraft.nbt.CompressedStreamTools.writeCompressed(tag, out);
+      return out.toByteArray();
+    } catch (Exception e) {
+      LOG.log(Level.WARNING, "Minecheck: could not write structure NBT", e);
+      return null;
+    }
+  }
+
+  @Override
+  public boolean placeStructure(int x, int y, int z, byte[] structure) {
+    net.minecraft.world.WorldServer level = checkpointWorld();
+    if (level == null || structure == null) {
+      return false;
+    }
+    try {
+      NBTTagCompound tag =
+          net.minecraft.nbt.CompressedStreamTools.readCompressed(
+              new java.io.ByteArrayInputStream(structure));
+      return net.minecheck.loader.forge.structure.LegacyStructureNbt.place(level, x, y, z, tag);
+    } catch (Exception e) {
+      LOG.log(Level.WARNING, "Minecheck: could not read structure NBT", e);
+      return false;
+    }
+  }
+
+  @Override
+  public boolean configureStructureBlock(
+      int x,
+      int y,
+      int z,
+      String name,
+      int sizeX,
+      int sizeY,
+      int sizeZ,
+      int offsetX,
+      boolean ignoreEntities,
+      String mode,
+      boolean showBoundingBox) {
+    net.minecraft.world.WorldServer level = checkpointWorld();
+    if (level == null) {
+      return false;
+    }
+    level.setBlockAndMetadata(
+        x, y, z, net.minecheck.loader.forge.structure.MinecheckStructureCompat.BLOCK_ID, 3);
+    net.minecheck.loader.forge.structure.TileEntityLegacyStructure tile =
+        net.minecheck.loader.forge.structure.MinecheckStructureCompat.at(level, x, y, z);
+    if (tile == null) {
+      return false;
+    }
+    tile.configure(name, sizeX, sizeY, sizeZ, offsetX, ignoreEntities, mode, showBoundingBox);
+    return true;
+  }
+
+  @Override
+  public boolean saveStructureBlock(int x, int y, int z) {
+    net.minecraft.world.WorldServer level = checkpointWorld();
+    if (level == null) {
+      return false;
+    }
+    net.minecheck.loader.forge.structure.TileEntityLegacyStructure tile =
+        net.minecheck.loader.forge.structure.MinecheckStructureCompat.at(level, x, y, z);
+    return tile != null && tile.save();
+  }
+
+  @Override
+  public boolean loadStructureBlock(int x, int y, int z) {
+    net.minecraft.world.WorldServer level = checkpointWorld();
+    if (level == null) {
+      return false;
+    }
+    net.minecheck.loader.forge.structure.TileEntityLegacyStructure tile =
+        net.minecheck.loader.forge.structure.MinecheckStructureCompat.at(level, x, y, z);
+    return tile != null && tile.load();
+  }
+
+  private static final java.util.Set<String> VOLATILE_PLAYER_TAGS =
+      new java.util.HashSet<String>(
+          java.util.Arrays.asList(
+              "Air", "Motion", "XpSeed", "foodTickTimer", "foodExhaustionLevel", "HurtTime",
+              "DeathTime", "FallDistance", "Fire", "OnGround", "PortalCooldown", "Score"));
+
+  private static void stripVolatile(NBTTagCompound tag) {
+    java.util.List<String> keys = new java.util.ArrayList<String>();
+    for (Object raw : tag.getTags()) {
+      keys.add(((net.minecraft.nbt.NBTBase) raw).getName());
+    }
+    for (String key : keys) {
+      if (VOLATILE_PLAYER_TAGS.contains(key)) {
+        tag.removeTag(key);
+        continue;
+      }
+      net.minecraft.nbt.NBTBase value = tag.getTag(key);
+      if (value instanceof NBTTagCompound) {
+        stripVolatile((NBTTagCompound) value);
+      } else if (value instanceof net.minecraft.nbt.NBTTagList) {
+        net.minecraft.nbt.NBTTagList list = (net.minecraft.nbt.NBTTagList) value;
+        for (int i = 0; i < list.tagCount(); i++) {
+          if (list.tagAt(i) instanceof NBTTagCompound) {
+            stripVolatile((NBTTagCompound) list.tagAt(i));
+          }
+        }
+      }
+    }
+  }
+
   @Override
   public Long worldTime() {
     Minecraft client = mc();
