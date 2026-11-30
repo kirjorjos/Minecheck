@@ -815,32 +815,47 @@ gradle.projectsEvaluated {
     }
 }
 
-// Runs after the downgrade mapping above, so it only ever swaps the game jar itself. The jar list
-// is captured here rather than read inside the task: unimined's classpath is what both the
-// descriptor and the run use, and after the swap it names the patched copies.
-gradle.projectsEvaluated {
-  val server = tasks.named("runServer").get() as JavaExec
-  val entries = server.classpath.files.toList()
-  val mapped = entries.map { serverGameJarFor(it) }
-  val sources = entries.filterIndexed { index, entry -> mapped[index] != entry }
-  server.classpath = files(mapped)
-  if (sources.isEmpty()) return@projectsEvaluated
-  val prepare =
-    tasks.register("prepareServerGameJars") {
-      group = "minecheck"
-      description = "Copies the dev game jars the server must not read a tweak class from"
-      inputs.files(sources)
-      outputs.dir(serverGameDir)
-      doLast {
-        val out = serverGameDir.get().asFile
-        out.mkdirs()
-        for (jar in sources) {
-          copyWithoutTweakClass(jar, File(out, jar.name))
-        }
+// Which jars the patch copies is only known once `runServer` exists, so the list is filled when the
+// task is realized and the copy task reads it then.
+val serverGameJarSources = mutableListOf<File>()
+
+val prepareServerGameJars =
+  tasks.register("prepareServerGameJars") {
+    group = "minecheck"
+    description = "Copies the dev game jars the server must not read a tweak class from"
+    inputs.files(providers.provider { serverGameJarSources })
+    outputs.dir(serverGameDir)
+    doLast {
+      val out = serverGameDir.get().asFile
+      out.mkdirs()
+      for (jar in serverGameJarSources) {
+        copyWithoutTweakClass(jar, File(out, jar.name))
       }
     }
-  server.dependsOn(prepare)
-  tasks.named("devHelperServerLaunch") { dependsOn(prepare) }
+  }
+
+// Runs after the downgrade mapping above, so it only ever swaps the game jar itself. The wiring is
+// lazy on purpose: realizing `runServer` from a `projectsEvaluated` listener makes unimined resolve
+// its configurations while no project holds the lock, which Gradle 9 refuses with "Resolution of
+// the configuration ':1.12-forge:detachedConfiguration3' was attempted without an exclusive lock".
+// `configure` runs when the task is realized for the graph instead, where resolving is expected.
+gradle.projectsEvaluated {
+  tasks.named("runServer", JavaExec::class.java).configure {
+    val entries = classpath.files.toList()
+    val mapped = entries.map { serverGameJarFor(it) }
+    val sources = entries.filterIndexed { index, entry -> mapped[index] != entry }
+    classpath = files(mapped)
+    if (sources.isEmpty()) return@configure
+    serverGameJarSources.clear()
+    serverGameJarSources += sources
+    dependsOn(prepareServerGameJars)
+  }
+}
+
+// The descriptor the lifecycle tests launch from never executes `runServer`, so it needs the patched
+// jars as a dependency of its own.
+tasks.configureEach {
+  if (name == "devHelperServerLaunch") dependsOn(prepareServerGameJars)
 }
 // --- Java 8 bytecode for the runs and the shipped jar -------------------------------------
 // The 3.x root registered these producer tasks beside each named module; in the single tree the node
