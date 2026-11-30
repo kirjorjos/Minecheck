@@ -10,12 +10,13 @@ plugins {
   id("net.minecheck")
 }
 
+// Settings decides which nodes this build includes (see `scopedNodes` there). Registering a suite
+// for a node outside that list would make the build resolve a project that does not exist, and
+// registering all 65 is what made every build configure the whole tree.
 val nodeNames: List<String> =
-  ((groovy.json.JsonSlurper().parse(file("versions.json")) as Map<*, *>)["versions"] as List<*>)
-    .mapNotNull { raw ->
-      val parts = (raw as String).split(':')
-      if (parts.size == 3) parts[0] else null
-    }
+  (gradle.extensions.extraProperties.properties["minecheck.nodes"] as? List<*>)?.map {
+    it.toString()
+  } ?: error("settings.gradle.kts did not publish the node list")
 
 /**
  * The tests tree a node runs. The 1.21.4 nodes use the tree's own `tests/`; every other node uses
@@ -380,6 +381,25 @@ tasks.register("testNodes") {
   group = "minecheck"
   description = "Runs the lifecycle suites of every Stonecutter node (scripts/test_all_nodes.sh)"
   dependsOn(nodeAggregates)
+}
+
+// The aggregate the shared CI runs once per loader. Before every version lived in one tree it was
+// the loader's only node; in the tree that is its 1.21.4 node, and `testNodes` runs the rest.
+listOf("fabric", "forge", "neoforge", "quilt").forEach { loader ->
+  val node = "1.21.4-$loader"
+  if (node in nodeNames) {
+    // The loader name in `.github/metadata.json` is lowercase (`neoforge`), so the task the matrix
+    // derives is `testNeoforgeAll`; the historical spelling stays as an alias.
+    val names = mutableListOf("test${loader.replaceFirstChar { it.uppercase() }}All")
+    if (loader == "neoforge") names += "testNeoForgeAll"
+    names.forEach { name ->
+      tasks.register(name) {
+        group = "minecheck"
+        description = "Runs every lifecycle suite of the $loader 1.21.4 node"
+        dependsOn("test-$node")
+      }
+    }
+  }
 }
 
 // The node whose state the committed sources are written in. Stonecutter rewrites this line when
