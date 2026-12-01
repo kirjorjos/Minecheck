@@ -35,6 +35,9 @@ import net.minecraft.world.World;
  */
 final class LegacyCommandShim {
 
+  private static final java.util.logging.Logger LOG =
+      java.util.logging.Logger.getLogger("Minecheck");
+
   /**
    * The scoreboard tags a script has set, keyed by entity id, because 1.7.10 has no scoreboard tags
    * of its own: the {@code /tag} command arrives in 1.13, and the tag list it drives arrives with
@@ -269,12 +272,22 @@ final class LegacyCommandShim {
     Matcher summon = SUMMON.matcher(command.startsWith("/") ? command.substring(1) : command);
     Spawner target = spawner;
     if (summon.matches() && target != null) {
-      target.spawn(
-          summon.group(1),
-          coordinate(summon.group(2), feetX),
-          coordinate(summon.group(3), feetY),
-          coordinate(summon.group(4), feetZ),
-          summon.group(5) == null ? null : normalizeQuotes(summon.group(5)));
+      try {
+        int spawned =
+            target.spawn(
+                summon.group(1),
+                coordinate(summon.group(2), feetX),
+                coordinate(summon.group(3), feetY),
+                coordinate(summon.group(4), feetZ),
+                summon.group(5) == null ? null : normalizeQuotes(summon.group(5)));
+        if (spawned < 0) {
+          LOG.warning("Minecheck: the summon of " + summon.group(1) + " spawned nothing");
+        }
+      } catch (RuntimeException e) {
+        // A summon that cannot be spawned is a failure worth seeing: the script waiting for the
+        // entity would otherwise time out with no clue which line went wrong.
+        LOG.log(java.util.logging.Level.WARNING, "Minecheck: could not summon " + summon.group(1), e);
+      }
       return Collections.emptyList();
     }
     String rewritten = command.replace("@s", playerName);
