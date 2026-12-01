@@ -1357,7 +1357,12 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
   @Override
   public List<EntityInfo> findNearbyEntities(String type) {
     Minecraft client = mc();
-    WorldClient level = client.theWorld;
+    // The world this run owns is the integrated server's: the client's copy arrives a packet later,
+    // so a script that spawns an entity and looks for it in the same breath would miss it.
+    net.minecraft.world.World level = checkpointWorld();
+    if (level == null) {
+      level = client.theWorld;
+    }
     if (level == null) {
       return java.util.Collections.emptyList();
     }
@@ -1887,7 +1892,13 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
   @Override
   public BlockInfo getBlock(BlockPosition pos) {
     Minecraft client = mc();
-    if (client.theWorld == null) {
+    // A run that owns a world is read from that world, for the same reason as the entity list: a
+    // restore writes it directly, and the client's copy reaches it a tick later.
+    net.minecraft.world.World level = checkpointWorld();
+    if (level == null) {
+      level = client.theWorld;
+    }
+    if (level == null) {
       throw new IllegalStateException("not in a world");
     }
     if (!isChunkLoaded(pos.x() >> 4, pos.z() >> 4)) {
@@ -1895,7 +1906,7 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
     }
     // No block states here: the block, placed with its metadata, is what the newer lines' state
     // resolves to, and the id a script reads is the block's own.
-    Block block = Block.blocksList[client.theWorld.getBlockId(pos.x(), pos.y(), pos.z())];
+    Block block = Block.blocksList[level.getBlockId(pos.x(), pos.y(), pos.z())];
     TileEntity blockEntity = client.theWorld.getBlockTileEntity(pos.x(), pos.y(), pos.z());
     String blockId = block == null ? "minecraft:air" : MinecheckNames.blockId(block);
     NBTTagCompound blockEntityTag = new NBTTagCompound();
