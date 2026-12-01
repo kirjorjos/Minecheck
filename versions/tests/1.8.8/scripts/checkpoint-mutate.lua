@@ -39,8 +39,15 @@ minecheck.phase{
   timeout = 90,
   body = function()
     minecheck.expect(arena:apply(), "apply() restored the arena")
-    local chest = minecheck.getBlock({ x = o.x + 1, y = o.y + 1, z = o.z + 1 })
-    minecheck.expect(chest ~= nil and chest.id == "minecraft:chest", "the chest came back")
+    -- The restore writes on the world's own thread; the copy this line reads reaches the client a
+    -- tick later, so the block is waited for rather than read in the same tick.
+    minecheck.expect(
+      minecheck.waitFor(function()
+        local chest = minecheck.getBlock({ x = o.x + 1, y = o.y + 1, z = o.z + 1 })
+        return chest ~= nil and chest.id == "minecraft:chest"
+      end, 10),
+      "the chest came back"
+    )
     local leftover = minecheck.getBlock({ x = o.x, y = o.y + 1, z = o.z })
     minecheck.expect(leftover ~= nil and leftover.id == "minecraft:air", "the added block was removed")
     minecheck.expect(

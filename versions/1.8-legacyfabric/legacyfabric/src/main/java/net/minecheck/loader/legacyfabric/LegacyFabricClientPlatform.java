@@ -458,6 +458,12 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   @Override
   public Long worldTime() {
+    // The world this line's own clock runs is the client's copy, which arrives a packet behind:
+    // a checkpoint reads the world its restore wrote to.
+    net.minecraft.server.world.ServerWorld level = checkpointWorld();
+    if (level != null) {
+      return level.getTimeOfDay();
+    }
     MinecraftClient client = mc();
     return client.world == null ? null : client.world.getTimeOfDay();
   }
@@ -494,7 +500,30 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     if (server == null) {
       return false;
     }
-    server.submit(() -> server.getCommandManager().execute(server, command));
+    // This line's integrated server ticks on its own thread, so the command is submitted there —
+    // and waited for, because a caller that runs a command and then reads the world (a checkpoint
+    // restore, a gamerule) has to see the change it asked for.
+    if (server.isOnThread()) {
+      server.getCommandManager().execute(server, command);
+      return true;
+    }
+    java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+    server.submit(
+        () -> {
+          try {
+            server.getCommandManager().execute(server, command);
+          } finally {
+            done.countDown();
+          }
+        });
+    try {
+      if (!done.await(10, java.util.concurrent.TimeUnit.SECONDS)) {
+        return false;
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return false;
+    }
     return true;
   }
 

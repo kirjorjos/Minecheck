@@ -16,8 +16,15 @@ minecheck.phase{
   body = function()
     minecheck.expect(arena:name() == "arena", "checkpoint.get returns the named object")
     minecheck.expect(arena:matches(), "the harness restored the entry checkpoint after the first test")
-    local chest = minecheck.getBlock({ x = o.x + 1, y = o.y + 1, z = o.z + 1 })
-    minecheck.expect(chest ~= nil and chest.id == "minecraft:chest", "the chest is still in the arena")
+    -- The harness restored the arena just before this phase; the client's copy arrives a tick
+    -- later, so the block is waited for rather than read in the same tick.
+    minecheck.expect(
+      minecheck.waitFor(function()
+        local chest = minecheck.getBlock({ x = o.x + 1, y = o.y + 1, z = o.z + 1 })
+        return chest ~= nil and chest.id == "minecraft:chest"
+      end, 10),
+      "the chest is still in the arena"
+    )
     minecheck.expect(minecheck.getWorldTime() == 6000, "world time is still noon")
   end,
 }
