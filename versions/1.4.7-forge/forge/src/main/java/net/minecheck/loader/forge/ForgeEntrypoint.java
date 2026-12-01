@@ -252,6 +252,16 @@ public class ForgeEntrypoint {
 
     TickClock.get().bind("forge");
 
+    // `/summon` is spawned through the platform: 1.4.7 has no command to spawn an entity with,
+    // and this is the same spawn the Lua surface's own `spawn` uses.
+    LegacyCommandShim.setSpawner(
+        new LegacyCommandShim.Spawner() {
+          @Override
+          public int spawn(String id, int x, int y, int z, String nbt) {
+            return serverPlatform.spawnEntity(id, x, y, z, nbt);
+          }
+        });
+
     MinecheckBootstrap.init(services, engine -> this.engine = engine);
     // Ticks arrive through FML's tick registry on 1.4.7: one handler instance on each side, so the
     // shared fields are updated from whichever side is ticking.

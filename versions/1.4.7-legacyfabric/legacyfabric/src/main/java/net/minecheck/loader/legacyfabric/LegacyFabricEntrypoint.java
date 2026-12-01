@@ -178,6 +178,16 @@ public final class LegacyFabricEntrypoint implements ModInitializer {
 
     TickClock.get().bind("legacyfabric");
 
+    // `/summon` is spawned through the platform: 1.4.7 has no command to spawn an entity with,
+    // and this is the same spawn the Lua surface's own `spawn` uses.
+    LegacyCommandShim.setSpawner(
+        new LegacyCommandShim.Spawner() {
+          @Override
+          public int spawn(String id, int x, int y, int z, String nbt) {
+            return serverPlatform.spawnEntity(id, x, y, z, nbt);
+          }
+        });
+
     MinecheckBootstrap.init(services, engine -> this.engine = engine);
     LOG.info(
         String.format(

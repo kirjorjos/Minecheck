@@ -68,6 +68,27 @@ final class LegacyCommandShim {
   private static final Pattern TAG_COMMAND =
       Pattern.compile("^tag\\s+(\\S+)\\s+(add|remove)\\s+(\\S+)$");
 
+  /** The {@code summon} command, which arrives in 1.8; this line has none. */
+  private static final Pattern SUMMON =
+      Pattern.compile("summon\\s+(\\S+)\\s+(\\S+)\\s+(\\S+)\\s+(\\S+)(?:\\s+(\\{.*\\}))?\\s*");
+
+  /** Spawns an entity for this line, wired by the loader at startup. */
+  interface Spawner {
+    int spawn(String id, int x, int y, int z, String nbt);
+  }
+
+  /**
+   * Where a {@code summon} is spawned.
+   *
+   * <p>1.4.7 has no command to spawn an entity with, so the entity is spawned through the
+   * platform, which is the same spawn a script's own `spawn` surface uses.
+   */
+  private static volatile Spawner spawner;
+
+  static void setSpawner(Spawner value) {
+    spawner = value;
+  }
+
   private static final Pattern SELECTOR_ARG = Pattern.compile("([a-zA-Z]+)=([^,\\]]+)");
 
   private static final Pattern SETBLOCK_COMMAND =
@@ -243,6 +264,19 @@ final class LegacyCommandShim {
 
   static List<String> expandForLegacy(
       String command, String playerName, double feetX, double feetY, double feetZ) {
+    // The entity is spawned rather than run as a command: 1.4.7 has no `/summon`, and sending it
+    // to the command manager answers "command not found" without spawning anything.
+    Matcher summon = SUMMON.matcher(command.startsWith("/") ? command.substring(1) : command);
+    Spawner target = spawner;
+    if (summon.matches() && target != null) {
+      target.spawn(
+          summon.group(1),
+          coordinate(summon.group(2), feetX),
+          coordinate(summon.group(3), feetY),
+          coordinate(summon.group(4), feetZ),
+          summon.group(5) == null ? null : normalizeQuotes(summon.group(5)));
+      return Collections.emptyList();
+    }
     String rewritten = command.replace("@s", playerName);
     // `tp <target> x y z yaw pitch`: this line's teleport takes the position only, and the six
     // argument form is rejected outright, which leaves the runner where it stood. The angles are
