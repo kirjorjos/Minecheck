@@ -403,6 +403,34 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
 
 
   /**
+   * The lists 1.4.7 reads through its first element without checking: a tag that carries none is
+   * read as an empty list, which throws before the player is restored.
+   */
+  private static NbtCompound completeTag(NbtCompound tag, ServerPlayerEntity player) {
+    if (!tag.contains("Pos")) {
+      net.minecraft.nbt.NbtList pos = new net.minecraft.nbt.NbtList();
+      pos.addItem(new net.minecraft.nbt.NbtDouble("", player.x));
+      pos.addItem(new net.minecraft.nbt.NbtDouble("", player.y));
+      pos.addItem(new net.minecraft.nbt.NbtDouble("", player.z));
+      tag.put("Pos", pos);
+    }
+    if (!tag.contains("Motion")) {
+      net.minecraft.nbt.NbtList motion = new net.minecraft.nbt.NbtList();
+      motion.addItem(new net.minecraft.nbt.NbtDouble("", 0.0));
+      motion.addItem(new net.minecraft.nbt.NbtDouble("", 0.0));
+      motion.addItem(new net.minecraft.nbt.NbtDouble("", 0.0));
+      tag.put("Motion", motion);
+    }
+    if (!tag.contains("Rotation")) {
+      net.minecraft.nbt.NbtList rotation = new net.minecraft.nbt.NbtList();
+      rotation.addItem(new net.minecraft.nbt.NbtFloat("", player.yaw));
+      rotation.addItem(new net.minecraft.nbt.NbtFloat("", player.pitch));
+      tag.put("Rotation", rotation);
+    }
+    return tag;
+  }
+
+  /**
    * The player's NBT as text that reads back exactly: 1.4.7 answers {@code toString} with a tag
    * count, not SNBT, so the tag's own bytes are hex-encoded here.
    */
@@ -444,7 +472,7 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
           snbt.startsWith("nbt:")
               ? decodeNbt(snbt)
               : net.minecheck.loader.legacyfabric.structure.LegacySnbt.parse(snbt);
-      player.fromNbt(tag);
+      player.fromNbt(completeTag(tag, player));
       net.minecraft.nbt.NbtList pos = tag.getList("Pos");
       if (pos.size() == 3) {
         player.updatePosition(
@@ -563,6 +591,16 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
       return false;
     }
     tile.configure(name, sizeX, sizeY, sizeZ, offsetX, ignoreEntities, mode, showBoundingBox);
+    LOG.info(
+        "Minecheck: the structure block helper is at "
+            + x
+            + ","
+            + y
+            + ","
+            + z
+            + " and reads "
+            + net.minecheck.loader.legacyfabric.LegacyFabricNames.blockId(
+                net.minecraft.block.Block.BLOCKS[level.getBlock(x, y, z)]));
     return true;
   }
 

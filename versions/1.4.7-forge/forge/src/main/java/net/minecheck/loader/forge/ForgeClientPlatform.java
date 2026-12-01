@@ -346,6 +346,34 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
 
 
   /**
+   * The lists 1.4.7 reads through {@code tagAt(0)} without checking: a captured tag has its
+   * volatile fields stripped, and a missing list is read as an empty one, which throws.
+   */
+  private static NBTTagCompound completeTag(NBTTagCompound tag, EntityPlayerMP player) {
+    if (tag.getTag("Pos") == null) {
+      net.minecraft.nbt.NBTTagList pos = new net.minecraft.nbt.NBTTagList();
+      pos.appendTag(new net.minecraft.nbt.NBTTagDouble("", player.posX));
+      pos.appendTag(new net.minecraft.nbt.NBTTagDouble("", player.posY));
+      pos.appendTag(new net.minecraft.nbt.NBTTagDouble("", player.posZ));
+      tag.setTag("Pos", pos);
+    }
+    if (tag.getTag("Motion") == null) {
+      net.minecraft.nbt.NBTTagList motion = new net.minecraft.nbt.NBTTagList();
+      motion.appendTag(new net.minecraft.nbt.NBTTagDouble("", 0.0));
+      motion.appendTag(new net.minecraft.nbt.NBTTagDouble("", 0.0));
+      motion.appendTag(new net.minecraft.nbt.NBTTagDouble("", 0.0));
+      tag.setTag("Motion", motion);
+    }
+    if (tag.getTag("Rotation") == null) {
+      net.minecraft.nbt.NBTTagList rotation = new net.minecraft.nbt.NBTTagList();
+      rotation.appendTag(new net.minecraft.nbt.NBTTagFloat("", player.rotationYaw));
+      rotation.appendTag(new net.minecraft.nbt.NBTTagFloat("", player.rotationPitch));
+      tag.setTag("Rotation", rotation);
+    }
+    return tag;
+  }
+
+  /**
    * The player's NBT as text that reads back exactly: 1.4.7 answers {@code toString} with a tag
    * count, not SNBT, so the tag's own bytes are hex-encoded here.
    */
@@ -388,7 +416,7 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
           snbt.startsWith("nbt:")
               ? decodeNbt(snbt)
               : net.minecheck.loader.forge.structure.LegacySnbt.parse(snbt);
-      player.readFromNBT(tag);
+      player.readFromNBT(completeTag(tag, player));
       net.minecraft.nbt.NBTTagList pos = tag.getTagList("Pos");
       if (pos.tagCount() == 3) {
         player.setLocationAndAngles(
