@@ -1257,6 +1257,9 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
       if (logFile != null
           && System.currentTimeMillis() > startupDeadline
           && !scriptStarted(logFile)) {
+        // A game that is stuck rather than dead leaves nothing to read but a thread dump, and the
+        // dump is what says where it stopped: SIGQUIT writes it to the same stderr the log holds.
+        threadDump(p);
         p.destroyForcibly();
         throw new GradleException(
             "Minecheck: the launch never started its script within "
@@ -1270,6 +1273,19 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
       sleep(2000);
     }
     return null;
+  }
+
+  /** Writes a thread dump of {@code p} to its stderr, so the launch's log says where it stopped. */
+  private static void threadDump(Process p) {
+    try {
+      new ProcessBuilder("kill", "-3", String.valueOf(p.pid()))
+          .redirectErrorStream(true)
+          .start()
+          .waitFor(10, TimeUnit.SECONDS);
+      sleep(3000);
+    } catch (Exception ignored) {
+      // No `kill` (or no permission): the launch is stopped without one, which is all that matters.
+    }
   }
 
   /** Whether a launch's own log shows the script engine running. */

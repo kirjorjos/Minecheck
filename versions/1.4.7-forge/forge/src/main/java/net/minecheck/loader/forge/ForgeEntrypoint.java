@@ -288,7 +288,17 @@ public class ForgeEntrypoint {
               } finally {
                 clientTickRunning.set(false);
               }
-            });
+            })
+            .exceptionally(
+                thrown -> {
+                  // The worker's failure is otherwise dropped on the floor: the script then never
+                  // advances, and a client that boots and never runs a step reads as a hang.
+                  LOG.log(
+                      java.util.logging.Level.WARNING,
+                      "Minecheck: the client tick threw",
+                      thrown);
+                  return null;
+                });
       }
     }
   }
@@ -330,7 +340,15 @@ public class ForgeEntrypoint {
             } finally {
               serverTickRunning.set(false);
             }
-          });
+          })
+          .exceptionally(
+              thrown -> {
+                LOG.log(
+                    java.util.logging.Level.WARNING,
+                    "Minecheck: the server tick threw",
+                    thrown);
+                return null;
+              });
     }
   }
 

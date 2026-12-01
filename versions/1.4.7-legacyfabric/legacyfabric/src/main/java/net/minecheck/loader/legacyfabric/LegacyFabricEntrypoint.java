@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.ModInitializer;
@@ -237,7 +238,14 @@ public final class LegacyFabricEntrypoint implements ModInitializer {
               } finally {
                 entrypoint.clientTickRunning.set(false);
               }
-            });
+            })
+            .exceptionally(
+                thrown -> {
+                  // The worker's failure is otherwise dropped on the floor: the script then never
+                  // advances, and a client that boots and never runs a step reads as a hang.
+                  LOG.log(Level.WARNING, "Minecheck: the client tick threw", thrown);
+                  return null;
+                });
       }
     }
   }
@@ -287,7 +295,12 @@ public final class LegacyFabricEntrypoint implements ModInitializer {
             } finally {
               entrypoint.serverTickRunning.set(false);
             }
-          });
+          })
+          .exceptionally(
+              thrown -> {
+                LOG.log(Level.WARNING, "Minecheck: the server tick threw", thrown);
+                return null;
+              });
     }
   }
 }
