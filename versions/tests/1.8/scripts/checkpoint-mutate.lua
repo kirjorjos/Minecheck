@@ -54,7 +54,13 @@ minecheck.phase{
       #minecheck.findNearbyEntities("minecraft:pig") > 0,
       "the arena pig came back"
     )
-    minecheck.expect(minecheck.getWorldTime() == 6000, "world time was restored")
+    -- The clock the client reads is the copy the server's packet carries, so it is waited for.
+    minecheck.expect(
+      minecheck.waitFor(function()
+        return minecheck.getWorldTime() == 6000
+      end, 10),
+      "world time was restored"
+    )
     minecheck.expect(minecheck.getWeather() == "clear", "weather was restored")
     minecheck.expect(arena:matches(), "the arena matches after apply()")
   end,

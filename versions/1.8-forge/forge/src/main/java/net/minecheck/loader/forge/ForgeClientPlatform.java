@@ -466,12 +466,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public Long worldTime() {
-    // The client's copy of the world clock arrives a packet behind: a checkpoint reads the world
-    // its restore wrote to.
-    net.minecraft.world.WorldServer level = checkpointWorld();
-    if (level != null) {
-      return level.getWorldTime() % 24000L;
-    }
     Minecraft client = mc();
     return client.theWorld == null ? null : client.theWorld.getWorldTime() % 24000L;
   }
@@ -483,20 +477,14 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public String weather() {
-    // The client's copy of the weather drains over ticks after the change: a checkpoint reads the
-    // world its restore wrote to.
-    net.minecraft.world.World level = checkpointWorld();
-    if (level == null) {
-      Minecraft client = mc();
-      level = client.theWorld;
-    }
-    if (level == null) {
+    Minecraft client = mc();
+    if (client.theWorld == null) {
       return null;
     }
-    if (level.isThundering()) {
+    if (client.theWorld.isThundering()) {
       return "thunder";
     }
-    return level.isRaining() ? "rain" : "clear";
+    return client.theWorld.isRaining() ? "rain" : "clear";
   }
 
   @Override
@@ -514,30 +502,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
     if (server == null) {
       return false;
     }
-    // This line's integrated server ticks on its own thread, so the command is scheduled there —
-    // and waited for, because a caller that runs a command and then reads the world (a checkpoint
-    // restore, a gamerule) has to see the change it asked for.
-    if (server.isCallingFromMinecraftThread()) {
-      server.getCommandManager().executeCommand(server, command);
-      return true;
-    }
-    java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
-    server.addScheduledTask(
-        () -> {
-          try {
-            server.getCommandManager().executeCommand(server, command);
-          } finally {
-            done.countDown();
-          }
-        });
-    try {
-      if (!done.await(10, java.util.concurrent.TimeUnit.SECONDS)) {
-        return false;
-      }
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      return false;
-    }
+    server.addScheduledTask(() -> server.getCommandManager().executeCommand(server, command));
     return true;
   }
 
