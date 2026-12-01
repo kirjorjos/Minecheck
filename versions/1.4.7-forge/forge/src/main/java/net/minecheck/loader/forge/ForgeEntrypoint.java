@@ -100,6 +100,22 @@ public class ForgeEntrypoint {
    * refuses to yield on the JVM's main thread, and every {@code waitFor} does), and a shared pool
    * gives no way to say why a step never ran — this thread's name and its failures are in the log.
    */
+  /**
+   * A throwable as one log line.
+   *
+   * <p>This line's FML formatter prints a record's message and nothing else, so a throwable handed
+   * to the logger on its own showed up as a bare sentence with no type and no stack: the name of
+   * the failure has to be in the message.
+   */
+  private static String describe(Throwable thrown) {
+    StringBuilder out = new StringBuilder(String.valueOf(thrown));
+    StackTraceElement[] frames = thrown.getStackTrace();
+    for (int i = 0; i < Math.min(8, frames.length); i++) {
+      out.append("\n    at ").append(frames[i]);
+    }
+    return out.toString();
+  }
+
   private static final java.util.concurrent.ExecutorService SCRIPT_WORKER =
       java.util.concurrent.Executors.newSingleThreadExecutor(
           task -> {
@@ -300,7 +316,8 @@ public class ForgeEntrypoint {
               try {
                 e.tick();
               } catch (Throwable thrown) {
-                LOG.log(java.util.logging.Level.WARNING, "Minecheck: the client tick threw", thrown);
+                LOG.log(java.util.logging.Level.WARNING,
+                "Minecheck: the client tick threw: " + describe(thrown));
               } finally {
                 clientTickRunning.set(false);
               }
@@ -344,7 +361,8 @@ public class ForgeEntrypoint {
             try {
               e.tick();
             } catch (Throwable thrown) {
-              LOG.log(java.util.logging.Level.WARNING, "Minecheck: the server tick threw", thrown);
+              LOG.log(java.util.logging.Level.WARNING,
+                "Minecheck: the server tick threw: " + describe(thrown));
             } finally {
               serverTickRunning.set(false);
             }

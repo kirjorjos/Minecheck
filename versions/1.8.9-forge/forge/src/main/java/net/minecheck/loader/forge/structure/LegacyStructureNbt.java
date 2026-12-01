@@ -189,6 +189,25 @@ public final class LegacyStructureNbt {
     return key.toString();
   }
 
+  /**
+   * Drops the fields an entity rewrites as it ticks.
+   *
+   * <p>A region is the durable state of an area: the same pig captured twice in a row differs only
+   * in these, so keeping them makes a checkpoint match or fail on timing rather than on state.
+   */
+  private static void stripVolatile(NBTTagCompound nbt) {
+    nbt.removeTag("Motion");
+    nbt.removeTag("FallDistance");
+    nbt.removeTag("OnGround");
+    nbt.removeTag("Fire");
+    nbt.removeTag("Air");
+    nbt.removeTag("PortalCooldown");
+    nbt.removeTag("HurtTime");
+    nbt.removeTag("HurtByTimestamp");
+    nbt.removeTag("AttackTime");
+    nbt.removeTag("DeathTime");
+  }
+
   private static NBTTagList captureEntities(
       World world, BlockPos origin, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
     NBTTagList out = new NBTTagList();
@@ -208,6 +227,7 @@ public final class LegacyStructureNbt {
       if (!entity.writeToNBTOptional(nbt)) {
         continue;
       }
+      stripVolatile(nbt);
       NBTTagCompound entry = new NBTTagCompound();
       net.minecraft.nbt.NBTTagList pos = new net.minecraft.nbt.NBTTagList();
       pos.appendTag(new net.minecraft.nbt.NBTTagDouble(entity.posX));
@@ -249,7 +269,11 @@ public final class LegacyStructureNbt {
         new AxisAlignedBB(origin, origin.add(size[0], size[1], size[2]));
     for (Object entity : world.getEntitiesWithinAABBExcludingEntity(null, box)) {
       if (entity instanceof Entity && !(entity instanceof EntityPlayer)) {
-        ((Entity) entity).setDead();
+        Entity dead = (Entity) entity;
+        dead.setDead();
+        // setDead() only marks the entity: the world unlists it on its next tick, so a capture
+        // taken right after the restore would still list it beside the one that replaced it.
+        world.removeEntity(dead);
       }
     }
   }
