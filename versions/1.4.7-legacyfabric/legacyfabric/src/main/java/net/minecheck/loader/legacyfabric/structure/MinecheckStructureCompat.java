@@ -6,8 +6,6 @@ import java.lang.reflect.Modifier;
 import java.util.Map;
 import net.minecraft.block.Block;
 import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.item.BlockItem;
-import net.minecraft.item.Item;
 import net.minecraft.world.World;
 
 /**
@@ -28,7 +26,6 @@ public final class MinecheckStructureCompat {
   private static final int MAX_BLOCK_ID = 4096 - 256 - 1;
 
   public static final int BLOCK_ID = 3000;
-  public static final int ITEM_ID = BLOCK_ID + 256;
 
   public static final LegacyStructureBlock BLOCK = new LegacyStructureBlock(BLOCK_ID);
 
@@ -46,7 +43,9 @@ public final class MinecheckStructureCompat {
           "structure block id " + BLOCK_ID + " exceeds " + MAX_BLOCK_ID + " on this line");
     }
     Block.BLOCKS[BLOCK_ID] = BLOCK;
-    Item.ITEMS[ITEM_ID] = new BlockItem(BLOCK_ID);
+    // No item is registered: this line's `BlockItem(int)` reads `Block.BLOCKS[id + 256]`, so the
+    // block a player would need to hold is an entry the block id cannot name here, and the item is
+    // not what a checkpoint uses — the block is placed straight into the world.
     registerBlockEntity();
   }
 

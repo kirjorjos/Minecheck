@@ -2,7 +2,6 @@ package net.minecheck.loader.forge.structure;
 
 import net.minecraft.block.Block;
 import net.minecraft.item.Item;
-import net.minecraft.item.ItemBlock;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
 
@@ -22,7 +21,6 @@ public final class MinecheckStructureCompat {
   private static final int MAX_BLOCK_ID = 4096 - 256 - 1;
 
   public static final int BLOCK_ID = 3000;
-  public static final int ITEM_ID = BLOCK_ID + 256;
 
   public static final BlockLegacyStructure BLOCK = new BlockLegacyStructure(BLOCK_ID);
 
@@ -40,7 +38,9 @@ public final class MinecheckStructureCompat {
           "structure block id " + BLOCK_ID + " exceeds " + MAX_BLOCK_ID + " on this line");
     }
     Block.blocksList[BLOCK_ID] = BLOCK;
-    Item.itemsList[ITEM_ID] = new ItemBlock(BLOCK_ID);
+    // No item is registered: this line's `ItemBlock(int)` reads `Block.blocksList[id + 256]`, so
+    // the block a player would have to hold cannot be named by this id, and a checkpoint places the
+    // block straight into the world instead of handing out the item.
     TileEntity.addMapping(TileEntityLegacyStructure.class, "minecraft:structure_block");
     TileEntity.addMapping(TileEntityLegacyStructure.class, "minecheck:structure_block");
     TileEntity.addMapping(TileEntityLegacyStructure.class, "StructureBlock");
