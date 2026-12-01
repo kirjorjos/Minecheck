@@ -140,6 +140,25 @@ public final class LegacyStructureNbt {
     return (id == null ? "minecraft:air" : id.toString()) + "|metadata=" + metadata;
   }
 
+  /**
+   * Drops the fields an entity rewrites as it ticks.
+   *
+   * <p>A region is the durable state of an area: the same pig captured twice in a row differs only
+   * in these, so keeping them makes a checkpoint match or fail on timing rather than on state.
+   */
+  private static void stripVolatile(NBTTagCompound nbt) {
+    nbt.removeTag("Motion");
+    nbt.removeTag("FallDistance");
+    nbt.removeTag("OnGround");
+    nbt.removeTag("Fire");
+    nbt.removeTag("Air");
+    nbt.removeTag("PortalCooldown");
+    nbt.removeTag("HurtTime");
+    nbt.removeTag("HurtByTimestamp");
+    nbt.removeTag("AttackTime");
+    nbt.removeTag("DeathTime");
+  }
+
   private static NBTTagList captureEntities(
       World world, int originX, int originY, int originZ, int sizeX, int sizeY, int sizeZ,
       boolean ignoreEntities) {
@@ -161,6 +180,7 @@ public final class LegacyStructureNbt {
       if (!entity.writeToNBTOptional(nbt)) {
         continue;
       }
+      stripVolatile(nbt);
       NBTTagCompound entry = new NBTTagCompound();
       NBTTagList pos = new NBTTagList();
       pos.appendTag(new NBTTagDouble(entity.posX));

@@ -154,6 +154,7 @@ public final class LegacyStructureNbt {
       if (!entity.saveSelfToNbt(nbt)) {
         continue;
       }
+      stripVolatile(nbt);
       NbtCompound entry = new NbtCompound();
       NbtList pos = new NbtList();
       pos.add(new NbtDouble(entity.x));
@@ -186,6 +187,25 @@ public final class LegacyStructureNbt {
       out.add(entry);
     }
     return out;
+  }
+
+  /**
+   * Drops the fields an entity rewrites as it ticks.
+   *
+   * <p>A region is the durable state of an area: the same pig captured twice in a row differs only
+   * in these, so keeping them makes a checkpoint match or fail on timing rather than on state.
+   */
+  private static void stripVolatile(NbtCompound nbt) {
+    nbt.remove("Motion");
+    nbt.remove("FallDistance");
+    nbt.remove("OnGround");
+    nbt.remove("Fire");
+    nbt.remove("Air");
+    nbt.remove("PortalCooldown");
+    nbt.remove("HurtTime");
+    nbt.remove("HurtByTimestamp");
+    nbt.remove("AttackTime");
+    nbt.remove("DeathTime");
   }
 
   private static void removeEntities(

@@ -25,6 +25,7 @@ import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.StringNbtReader;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.world.level.LevelProperties;
 import net.minecraft.util.math.BlockPos;
 
 /**
@@ -523,11 +524,12 @@ public class LegacyFabricServerPlatform implements ServerPlatform {
     }
     return onServerThread(
         () -> {
-          ServerWorld level = overworld();
-          if (level.isThundering()) {
+          // The level's setting, not the eased gradient the world reports while it catches up.
+          LevelProperties props = overworld().getLevelProperties();
+          if (props.isThundering()) {
             return "thunder";
           }
-          return level.isRaining() ? "rain" : "clear";
+          return props.isRaining() ? "rain" : "clear";
         });
   }
 
@@ -538,10 +540,12 @@ public class LegacyFabricServerPlatform implements ServerPlatform {
     boolean queued = runCommand("weather " + weather + " 1000000") > 0;
     onServerThread(
         () -> {
-          ServerWorld level = overworld();
+          LevelProperties props = overworld().getLevelProperties();
           boolean wet = "rain".equals(weather) || "thunder".equals(weather);
-          level.setRainGradient(wet ? 1f : 0f);
-          level.setThunderGradient("thunder".equals(weather) ? 1f : 0f);
+          props.setRaining(wet);
+          props.setRainTime(1000000);
+          props.setThundering("thunder".equals(weather));
+          props.setThunderTime(1000000);
           return true;
         });
     return queued;

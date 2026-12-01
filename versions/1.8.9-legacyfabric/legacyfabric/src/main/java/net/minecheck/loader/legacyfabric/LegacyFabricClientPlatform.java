@@ -483,10 +483,13 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     if (level == null) {
       return null;
     }
-    if (level.isThundering()) {
+    // The level's setting, not the eased gradient the world reports while it catches up: a restore
+    // that just set the weather is read back in the same tick.
+    net.minecraft.world.level.LevelProperties props = level.getLevelProperties();
+    if (props.isThundering()) {
       return "thunder";
     }
-    return level.isRaining() ? "rain" : "clear";
+    return props.isRaining() ? "rain" : "clear";
   }
 
   @Override
@@ -497,11 +500,14 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     boolean queued = integratedCommand("weather " + weather + " 1000000");
     net.minecraft.server.world.ServerWorld level = checkpointWorld();
     if (queued && level != null) {
-      // isRaining() reads the eased gradient, which drains over a second of ticks, and a restore is
-      // read back in the same tick: the gradient is set with the weather it describes.
+      // The world's own eased rain gradient drains over a second of ticks, and a restore is read
+      // back in the same tick, so the setting it eases toward is written with it.
+      net.minecraft.world.level.LevelProperties props = level.getLevelProperties();
       boolean wet = "rain".equals(weather) || "thunder".equals(weather);
-      level.setRainGradient(wet ? 1f : 0f);
-      level.setThunderGradient("thunder".equals(weather) ? 1f : 0f);
+      props.setRaining(wet);
+      props.setRainTime(1000000);
+      props.setThundering("thunder".equals(weather));
+      props.setThunderTime(1000000);
     }
     return queued;
   }
