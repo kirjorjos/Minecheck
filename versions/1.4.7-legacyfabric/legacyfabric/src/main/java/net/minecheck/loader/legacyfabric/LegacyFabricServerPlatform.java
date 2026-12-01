@@ -169,6 +169,17 @@ public class LegacyFabricServerPlatform extends ServerPlatformBase {
     return onServerThread(
         () -> {
           MinecraftServer s = requireServer();
+          // The raw command: `/summon` arrives in 1.8, and this line's aliases rewrite the
+          // id inside it, so it is read before the rewrite.
+          LegacyCommandShim.Summon summon = LegacyCommandShim.parseSummon(command);
+          if (summon != null) {
+            int spawned =
+                    spawnEntityOnServerThread(summon.id, summon.x, summon.y, summon.z, summon.nbt);
+            if (spawned < 0) {
+              LOG.warning("Minecheck: the summon of " + summon.id + " spawned nothing");
+            }
+            return spawned >= 0 ? 1 : 0;
+          }
           String line =
               LegacyCommandShim.translate(command.startsWith("/") ? command.substring(1) : command);
           ServerWorld world = s.getWorld(0);
@@ -184,14 +195,6 @@ public class LegacyFabricServerPlatform extends ServerPlatformBase {
               }
             }
             return placed;
-          }
-          LegacyCommandShim.Summon summon = LegacyCommandShim.parseSummon(line);
-          if (summon != null) {
-            // `/summon` arrives in 1.8: the entity is spawned here, where the world is.
-            return spawnEntityOnServerThread(summon.id, summon.x, summon.y, summon.z, summon.nbt)
-                    >= 0
-                ? 1
-                : 0;
           }
           Integer killed = LegacyCommandShim.killCommand(world, line);
           if (killed != null) {
