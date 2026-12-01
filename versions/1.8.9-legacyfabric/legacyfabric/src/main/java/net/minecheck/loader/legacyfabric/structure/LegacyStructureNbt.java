@@ -197,7 +197,7 @@ public final class LegacyStructureNbt {
         (List<Entity>) (List<?>) world.getEntitiesIn(null, new Box(origin, origin.add(sizeX, sizeY, sizeZ)));
     List<NbtCompound> tags = new ArrayList<NbtCompound>();
     for (Entity entity : entities) {
-      if (entity instanceof PlayerEntity) {
+      if (entity instanceof PlayerEntity || entity.removed) {
         continue;
       }
       NbtCompound nbt = new NbtCompound();
@@ -243,6 +243,10 @@ public final class LegacyStructureNbt {
       Entity entity = (Entity) raw;
       if (!(entity instanceof PlayerEntity)) {
         entity.remove();
+        // `remove()` only marks the entity: the world drops it on its next tick, so a capture
+        // taken right after the restore would still list it beside the one that replaced it and
+        // the region would never match what was captured.
+        world.removeEntity(entity);
       }
     }
   }

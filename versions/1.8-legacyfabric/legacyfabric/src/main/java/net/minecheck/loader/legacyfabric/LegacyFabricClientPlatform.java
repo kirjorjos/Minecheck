@@ -493,7 +493,10 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   @Override
   public boolean setWeather(String weather) {
-    return integratedCommand("weather " + weather);
+    // The duration is not cosmetic: with no duration this line's weather cycle re-rolls the state
+    // as soon as the rain timer runs out, so "clear" could turn back into rain between the restore
+    // and the check that reads it.
+    return integratedCommand("weather " + weather + " 1000000");
   }
 
   /**
