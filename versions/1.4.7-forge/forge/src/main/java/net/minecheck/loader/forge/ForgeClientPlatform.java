@@ -341,7 +341,40 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
     NBTTagCompound tag = new NBTTagCompound();
     player.writeToNBT(tag);
     stripVolatile(tag);
-    return tag.toString();
+    return encodeNbt(tag);
+  }
+
+
+  /**
+   * The player's NBT as text that reads back exactly: 1.4.7 answers {@code toString} with a tag
+   * count, not SNBT, so the tag's own bytes are hex-encoded here.
+   */
+  private static String encodeNbt(NBTTagCompound tag) {
+    try {
+      java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+      net.minecraft.nbt.CompressedStreamTools.write(tag, new java.io.DataOutputStream(bytes));
+      StringBuilder text = new StringBuilder("nbt:");
+      for (byte b : bytes.toByteArray()) {
+        text.append(Character.forDigit((b >> 4) & 0xF, 16));
+        text.append(Character.forDigit(b & 0xF, 16));
+      }
+      return text.toString();
+    } catch (java.io.IOException e) {
+      throw new IllegalStateException("could not read the player's NBT", e);
+    }
+  }
+
+  private static NBTTagCompound decodeNbt(String text) throws java.io.IOException {
+    byte[] bytes = new byte[(text.length() - 4) / 2];
+    for (int i = 0; i < bytes.length; i++) {
+      int at = 4 + i * 2;
+      bytes[i] =
+          (byte)
+              ((Character.digit(text.charAt(at), 16) << 4)
+                  | Character.digit(text.charAt(at + 1), 16));
+    }
+    return net.minecraft.nbt.CompressedStreamTools.read(
+        new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes)));
   }
 
   @Override
@@ -352,7 +385,9 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
     }
     try {
       NBTTagCompound tag =
-          net.minecheck.loader.forge.structure.LegacySnbt.parse(snbt);
+          snbt.startsWith("nbt:")
+              ? decodeNbt(snbt)
+              : net.minecheck.loader.forge.structure.LegacySnbt.parse(snbt);
       player.readFromNBT(tag);
       net.minecraft.nbt.NBTTagList pos = tag.getTagList("Pos");
       if (pos.tagCount() == 3) {

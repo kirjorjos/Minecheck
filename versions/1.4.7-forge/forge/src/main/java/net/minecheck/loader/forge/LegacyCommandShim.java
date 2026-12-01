@@ -167,12 +167,12 @@ final class LegacyCommandShim {
   /** A parsed {@code summon}: the id, the spot and the script's fields, if any. */
   static final class Summon {
     final String id;
-    final int x;
-    final int y;
-    final int z;
+    final double x;
+    final double y;
+    final double z;
     final String nbt;
 
-    Summon(String id, int x, int y, int z, String nbt) {
+    Summon(String id, double x, double y, double z, String nbt) {
       this.id = id;
       this.x = x;
       this.y = y;
@@ -195,9 +195,9 @@ final class LegacyCommandShim {
     try {
       return new Summon(
           matcher.group(1),
-          Integer.parseInt(matcher.group(2)),
-          Integer.parseInt(matcher.group(3)),
-          Integer.parseInt(matcher.group(4)),
+          Double.parseDouble(matcher.group(2)),
+          Double.parseDouble(matcher.group(3)),
+          Double.parseDouble(matcher.group(4)),
           matcher.group(5) == null ? null : normalizeQuotes(matcher.group(5)));
     } catch (NumberFormatException e) {
       return null;

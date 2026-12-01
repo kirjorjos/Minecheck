@@ -398,7 +398,39 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
     }
     NbtCompound tag = new NbtCompound();
     player.saveToNbt(tag);
-    return tag.toString();
+    return encodeNbt(tag);
+  }
+
+
+  /**
+   * The player's NBT as text that reads back exactly: 1.4.7 answers {@code toString} with a tag
+   * count, not SNBT, so the tag's own bytes are hex-encoded here.
+   */
+  private static String encodeNbt(NbtCompound tag) {
+    try {
+      java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+      net.minecraft.nbt.NbtIo.writeCompressed(tag, bytes);
+      StringBuilder text = new StringBuilder("nbt:");
+      for (byte b : bytes.toByteArray()) {
+        text.append(Character.forDigit((b >> 4) & 0xF, 16));
+        text.append(Character.forDigit(b & 0xF, 16));
+      }
+      return text.toString();
+    } catch (Exception e) {
+      throw new IllegalStateException("could not read the player's NBT", e);
+    }
+  }
+
+  private static NbtCompound decodeNbt(String text) {
+    byte[] bytes = new byte[(text.length() - 4) / 2];
+    for (int i = 0; i < bytes.length; i++) {
+      int at = 4 + i * 2;
+      bytes[i] =
+          (byte)
+              ((Character.digit(text.charAt(at), 16) << 4)
+                  | Character.digit(text.charAt(at + 1), 16));
+    }
+    return net.minecraft.nbt.NbtIo.readCompressed(new java.io.ByteArrayInputStream(bytes));
   }
 
   @Override
@@ -408,7 +440,10 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
       return false;
     }
     try {
-      NbtCompound tag = net.minecheck.loader.legacyfabric.structure.LegacySnbt.parse(snbt);
+      NbtCompound tag =
+          snbt.startsWith("nbt:")
+              ? decodeNbt(snbt)
+              : net.minecheck.loader.legacyfabric.structure.LegacySnbt.parse(snbt);
       player.fromNbt(tag);
       net.minecraft.nbt.NbtList pos = tag.getList("Pos");
       if (pos.size() == 3) {
@@ -514,6 +549,17 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
     net.minecheck.loader.legacyfabric.structure.LegacyStructureBlockEntity tile =
         net.minecheck.loader.legacyfabric.structure.MinecheckStructureCompat.at(level, x, y, z);
     if (tile == null) {
+      // The fixture reads the block back by id, so a helper that could not build its tile says
+      // what the world holds at that spot.
+      LOG.warning(
+          "Minecheck: no structure block entity at "
+              + x
+              + ","
+              + y
+              + ","
+              + z
+              + " — the world holds block id "
+              + level.getBlock(x, y, z));
       return false;
     }
     tile.configure(name, sizeX, sizeY, sizeZ, offsetX, ignoreEntities, mode, showBoundingBox);
