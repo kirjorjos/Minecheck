@@ -185,6 +185,12 @@ public final class Checkpoint {
             "checkpoint \"" + name + "\": weather could not be restored");
       }
       ops.settle();
+      if (time != null && !ops.setWorldTime(time)) {
+        // The settle ticks the clock the restore just set, and a checkpoint is read back in the
+        // tick its state was written, so the time is written once more after the ticks.
+        throw new CheckpointException(
+            "checkpoint \"" + name + "\": world time could not be restored");
+      }
     }
     return matches(ops);
   }
