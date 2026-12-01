@@ -563,7 +563,7 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
             ? driveLive(getLiveDriverFile().get().getAsFile().toPath(), logFile, p)
             : List.of();
 
-    RunResultDto result = awaitVerdict(resultFile, verdictTimeout(), p);
+    RunResultDto result = awaitVerdict(resultFile, verdictTimeout(), p, logFile);
     int exit = waitExit(p, Duration.ofSeconds(60));
     getLogger().lifecycle("Minecheck: [{}] client exited (code {})", phase, exit);
 
@@ -888,6 +888,7 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
 
     getLogger()
         .lifecycle("Minecheck: [server] launching client in parallel {}", getLoaderTask().get());
+    Path clientLog = runLog(getRunDir().get(), "client");
     Process client =
         start(
             launcherBuilder(
@@ -895,8 +896,9 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
                 List.of(),
                 descriptorPath(getClientLaunchFile()),
                 getXvfbRun().getOrElse(true)),
-            "client");
-    RunResultDto clientVerdict = awaitVerdict(clientResult, verdictTimeout(), client);
+            "client",
+            clientLog);
+    RunResultDto clientVerdict = awaitVerdict(clientResult, verdictTimeout(), client, clientLog);
     int clientExit = waitExit(client, Duration.ofSeconds(60));
     getLogger().lifecycle("Minecheck: [server] client exited (code {})", clientExit);
 
@@ -1220,9 +1222,24 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
    * dead and no verdict file was written — a crashed process will never produce one, so don't sit
    * out the full deadline.
    */
+  /**
+   * How long a launch is given to get as far as starting its script.
+   *
+   * <p>Without this, a game that boots and then never ticks — the 1.4.7 client never reaches its
+   * first tick — sits on the whole verdict timeout, and a checkpoint task of three launches spends
+   * an hour saying nothing. The launch is stopped instead, with the reason.
+   */
+  private static final Duration STARTUP_BUDGET = Duration.ofMinutes(4);
+
   private RunResultDto awaitVerdict(Path resultFile, Duration giveUp, Process p)
       throws IOException {
+    return awaitVerdict(resultFile, giveUp, p, null);
+  }
+
+  private RunResultDto awaitVerdict(Path resultFile, Duration giveUp, Process p, Path logFile)
+      throws IOException {
     long deadline = System.currentTimeMillis() + giveUp.toMillis();
+    long startupDeadline = System.currentTimeMillis() + STARTUP_BUDGET.toMillis();
     while (System.currentTimeMillis() < deadline) {
       if (Files.exists(resultFile)) {
         try {
@@ -1237,9 +1254,32 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
       if (p != null && !p.isAlive()) {
         return null;
       }
+      if (logFile != null
+          && System.currentTimeMillis() > startupDeadline
+          && !scriptStarted(logFile)) {
+        p.destroyForcibly();
+        throw new GradleException(
+            "Minecheck: the launch never started its script within "
+                + STARTUP_BUDGET.toMinutes()
+                + " minutes (its output is in "
+                + logFile
+                + "); it is stopped rather than left for the "
+                + giveUp.toMinutes()
+                + "-minute verdict timeout");
+      }
       sleep(2000);
     }
     return null;
+  }
+
+  /** Whether a launch's own log shows the script engine running. */
+  private static boolean scriptStarted(Path logFile) {
+    try {
+      String text = Files.readString(logFile, StandardCharsets.UTF_8);
+      return text.contains("Minecheck script started") || text.contains("Minecheck script finished");
+    } catch (IOException e) {
+      return false;
+    }
   }
 
   private int waitExit(Process p, Duration giveUp) {
