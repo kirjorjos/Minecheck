@@ -1002,7 +1002,11 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   @Override
   public List<EntityInfo> findNearbyEntities(String type) {
     MinecraftClient client = mc();
-    ClientWorld level = client.world;
+    // The same rule as getBlock: the world this run owns is the one a restore spawns into.
+    net.minecraft.world.World level = checkpointWorld();
+    if (level == null) {
+      level = client.world;
+    }
     if (level == null) {
       return java.util.Collections.emptyList();
     }
@@ -1516,17 +1520,23 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   @Override
   public BlockInfo getBlock(BlockPosition pos) {
     MinecraftClient client = mc();
-    if (client.world == null) {
+    // A run that owns a world is read from that world: a restore writes it directly and the
+    // client's copy arrives later, so a script asking what is there would race it.
+    net.minecraft.world.World level = checkpointWorld();
+    if (level == null) {
+      level = client.world;
+    }
+    if (level == null) {
       throw new IllegalStateException("not in a world");
     }
     BlockPos blockPos = new BlockPos(pos.x(), pos.y(), pos.z());
-    if (!isChunkLoaded(pos.x() >> 4, pos.z() >> 4)) {
+    if (!level.getChunkProvider().chunkExists(pos.x() >> 4, pos.z() >> 4)) {
       return null;
     }
     // No block states here: the block, placed with its metadata, is what the newer lines' state
     // resolves to, and the id a script reads is the block's own.
-    Block block = client.world.getBlock(blockPos.x, blockPos.y, blockPos.z);
-    BlockEntity blockEntity = client.world.getBlockEntity(blockPos.x, blockPos.y, blockPos.z);
+    Block block = level.getBlock(blockPos.x, blockPos.y, blockPos.z);
+    BlockEntity blockEntity = level.getBlockEntity(blockPos.x, blockPos.y, blockPos.z);
     String blockId = Block.REGISTRY.getId(block);
     NbtCompound blockEntityTag = new NbtCompound();
     if (blockEntity != null) {

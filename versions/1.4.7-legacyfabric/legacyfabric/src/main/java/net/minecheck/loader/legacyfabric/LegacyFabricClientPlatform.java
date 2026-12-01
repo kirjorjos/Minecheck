@@ -1181,7 +1181,11 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
   @Override
   public List<EntityInfo> findNearbyEntities(String type) {
     Minecraft client = mc();
-    ClientWorld level = client.world;
+    // The same rule as getBlock: the world this run owns is the one a restore spawns into.
+    net.minecraft.world.World level = checkpointWorld();
+    if (level == null) {
+      level = client.world;
+    }
     if (level == null) {
       return java.util.Collections.emptyList();
     }
@@ -1731,19 +1735,25 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
   @Override
   public BlockInfo getBlock(BlockPosition pos) {
     Minecraft client = mc();
-    if (client.world == null) {
+    // A run that owns a world is read from that world: a restore writes it directly and the
+    // client's copy arrives later, so a script asking what is there would race it.
+    net.minecraft.world.World level = checkpointWorld();
+    if (level == null) {
+      level = client.world;
+    }
+    if (level == null) {
       throw new IllegalStateException("not in a world");
     }
     BlockPos blockPos = new BlockPos(pos.x(), pos.y(), pos.z());
-    if (!isChunkLoaded(pos.x() >> 4, pos.z() >> 4)) {
+    if (!level.getChunkProvider().chunkExists(pos.x() >> 4, pos.z() >> 4)) {
       return null;
     }
     // No block states here: the block, placed with its metadata, is what the newer lines' state
     // resolves to, and the id a script reads is the block's own.
-    int blockIdRaw = client.world.getBlock(blockPos.x, blockPos.y, blockPos.z);
+    int blockIdRaw = level.getBlock(blockPos.x, blockPos.y, blockPos.z);
     Block block =
         blockIdRaw >= 0 && blockIdRaw < Block.BLOCKS.length ? Block.BLOCKS[blockIdRaw] : null;
-    BlockEntity blockEntity = client.world.getBlockEntity(blockPos.x, blockPos.y, blockPos.z);
+    BlockEntity blockEntity = level.getBlockEntity(blockPos.x, blockPos.y, blockPos.z);
     String blockId = LegacyFabricNames.blockId(block);
     NbtCompound blockEntityTag = new NbtCompound();
     if (blockEntity != null) {
