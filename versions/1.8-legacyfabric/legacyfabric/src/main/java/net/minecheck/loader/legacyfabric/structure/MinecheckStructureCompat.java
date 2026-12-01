@@ -37,8 +37,7 @@ public final class MinecheckStructureCompat {
     // tile entity registration below is common and always runs.
     Object blockId = identifier("minecraft", "structure_block");
     if (blockId != null) {
-      ((net.minecraft.util.registry.BiDefaultedRegistry) Block.REGISTRY)
-          .add(4000, blockId, BLOCK);
+      addBlock(blockId);
       Object itemId = identifier("minecheck", "structure_block");
       ((net.minecraft.util.registry.SimpleRegistry) Item.REGISTRY)
           .add(4000, itemId, new BlockItem(BLOCK).setTranslationKey("structure_block"));
@@ -55,44 +54,94 @@ public final class MinecheckStructureCompat {
     }
   }
 
+  /**
+   * Adds the block through the game's own registration rather than the bare registry: that method
+   * also numbers the block's states in {@code Block.BLOCK_STATES}, and a state with no id is
+   * written to a client as {@code -1} — the block exists on the server and never appears on the
+   * client, so a script reads air at the position it just placed the block in. The method is
+   * private, so it is found by shape.
+   */
+  private static void addBlock(Object blockId) {
+    for (Method method : Block.class.getDeclaredMethods()) {
+      Class<?>[] parameters = method.getParameterTypes();
+      if (!Modifier.isStatic(method.getModifiers())
+          || parameters.length != 3
+          || parameters[0] != int.class
+          || parameters[1] != blockId.getClass()
+          || parameters[2] != Block.class) {
+        continue;
+      }
+      try {
+        method.setAccessible(true);
+        method.invoke(null, 4000, blockId, BLOCK);
+        return;
+      } catch (ReflectiveOperationException e) {
+        // Fall through to the plain registry: the loader's registration is not part of its API,
+        // and a block the client cannot see still beats no block at all.
+      }
+    }
+    ((net.minecraft.util.registry.BiDefaultedRegistry) Block.REGISTRY).add(4000, blockId, BLOCK);
+  }
+
   @SuppressWarnings("unchecked")
   private static void registerBlockEntity() {
-    Map<Object, Object> table = null;
+    // Both of this line's tables are filled: id -> class, which the game reads when it builds an
+    // entity from NBT, and class -> id, which it reads when it writes one back. A class missing
+    // from the second table is not a state anything can probe for — `BlockEntity.toNbt` throws
+    // "is missing a mapping!" at the first save — so leaving it out breaks the first checkpoint
+    // that captures the block. Neither table is public, so both are found by shape and told apart
+    // by the type of their keys.
+    java.util.List<Map<Object, Object>> tables = new java.util.ArrayList<>();
     for (Field field : BlockEntity.class.getDeclaredFields()) {
-      if (Map.class.isAssignableFrom(field.getType()) && Modifier.isStatic(field.getModifiers())) {
-        try {
-          field.setAccessible(true);
-          table = (Map<Object, Object>) field.get(null);
-        } catch (ReflectiveOperationException e) {
-          table = null;
+      if (!Modifier.isStatic(field.getModifiers()) || !Map.class.isAssignableFrom(field.getType())) {
+        continue;
+      }
+      try {
+        field.setAccessible(true);
+        Object table = field.get(null);
+        if (table instanceof Map) {
+          tables.add((Map<Object, Object>) table);
         }
-        if (table != null) {
-          break;
-        }
+      } catch (ReflectiveOperationException e) {
+        // A table this JVM will not open is one the loader has changed shape; the check below
+        // reports what is missing rather than guessing.
       }
     }
-    if (table == null) {
-      for (Method method : BlockEntity.class.getDeclaredMethods()) {
-        if (Modifier.isStatic(method.getModifiers())
-            && method.getParameterTypes().length == 0
-            && Map.class.isAssignableFrom(method.getReturnType())) {
-          try {
-            method.setAccessible(true);
-            table = (Map<Object, Object>) method.invoke(null);
-          } catch (ReflectiveOperationException e) {
-            table = null;
-          }
-          if (table != null) {
-            break;
-          }
+    for (Method method : BlockEntity.class.getDeclaredMethods()) {
+      if (!Modifier.isStatic(method.getModifiers())
+          || method.getParameterTypes().length != 0
+          || !Map.class.isAssignableFrom(method.getReturnType())) {
+        continue;
+      }
+      try {
+        method.setAccessible(true);
+        Object table = method.invoke(null);
+        if (table instanceof Map && !tables.contains(table)) {
+          tables.add((Map<Object, Object>) table);
         }
+      } catch (ReflectiveOperationException e) {
+        // as above
       }
     }
-    if (table == null) {
-      throw new IllegalStateException("could not find the block entity id table");
+    Map<Object, Object> byId = null;
+    Map<Object, Object> byClass = null;
+    for (Map<Object, Object> table : tables) {
+      if (table.isEmpty()) {
+        continue;
+      }
+      Object sample = table.keySet().iterator().next();
+      if (sample instanceof Class) {
+        byClass = table;
+      } else if (sample instanceof String) {
+        byId = table;
+      }
     }
-    table.put("minecraft:structure_block", LegacyStructureBlockEntity.class);
-    table.put("minecheck:structure_block", LegacyStructureBlockEntity.class);
+    if (byId == null || byClass == null) {
+      throw new IllegalStateException("could not find both block entity id tables");
+    }
+    byId.put("minecraft:structure_block", LegacyStructureBlockEntity.class);
+    byId.put("minecheck:structure_block", LegacyStructureBlockEntity.class);
+    byClass.put(LegacyStructureBlockEntity.class, "minecraft:structure_block");
   }
 
   /** The block entity at {@code pos}, or null when there is none. */

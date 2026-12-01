@@ -38,14 +38,30 @@ public class BlockLegacyStructure extends BlockContainer {
     return new TileEntityLegacyStructure();
   }
 
+  /**
+   * The standard cube renderer. On this line render type 3 is fire, so a block answering 3 without
+   * being a {@code BlockFire} is cast to one the first time a chunk holding it is drawn, and the
+   * client dies with a {@link ClassCastException}. 1.8 renumbered these; this line did not.
+   */
   @Override
   public int getRenderType() {
-    return 3;
+    return 0;
+  }
+
+  @Override
+  public boolean renderAsNormalBlock() {
+    return true;
   }
 
   @Override
   public boolean isOpaqueCube() {
-    return false;
+    return true;
+  }
+
+  /** This line names textures per block: there is no model file to point at one. */
+  @Override
+  public void registerIcons(net.minecraft.client.renderer.texture.IIconRegister register) {
+    this.blockIcon = register.registerIcon("minecraft:iron_block");
   }
 
   @Override

@@ -130,7 +130,40 @@ final class LegacyCommandShim {
     for (Map.Entry<String, String> alias : LegacyFabricNbt.legacyAliases().entrySet()) {
       out = out.replace(alias.getKey(), alias.getValue());
     }
-    return out;
+    return translateEntityIds(out);
+  }
+
+  /** The entity id forms of a command: {@code summon <id>} and a selector's {@code type=<id>}. */
+  private static final Pattern SUMMON_ENTITY =
+      Pattern.compile("\\bsummon\\s+(minecraft:[a-z0-9_]+)");
+
+  private static final Pattern TYPE_ENTITY =
+      Pattern.compile("\\btype=(!?)(minecraft:[a-z0-9_]+)");
+
+  /**
+   * Rewrites the 1.13 entity ids a fixture names into this line's own type names.
+   *
+   * <p>This line's type table is keyed on the CamelCase, unnamespaced spelling ({@code Pig}), so
+   * {@code summon minecraft:pig} spawns nothing and {@code type=minecraft:pig} matches nothing: an
+   * empty arena that reads as a broken checkpoint rather than as a bad id.
+   */
+  private static String translateEntityIds(String command) {
+    Matcher summon = SUMMON_ENTITY.matcher(command);
+    StringBuffer out = new StringBuffer();
+    while (summon.find()) {
+      String legacy = LegacyFabricNbt.legacyEntityId(summon.group(1));
+      summon.appendReplacement(out, "summon " + (legacy == null ? summon.group(1) : legacy));
+    }
+    summon.appendTail(out);
+    Matcher type = TYPE_ENTITY.matcher(out.toString());
+    StringBuffer typed = new StringBuffer();
+    while (type.find()) {
+      String legacy = LegacyFabricNbt.legacyEntityId(type.group(2));
+      type.appendReplacement(
+          typed, "type=" + type.group(1) + (legacy == null ? type.group(2) : legacy));
+    }
+    type.appendTail(typed);
+    return typed.toString();
   }
 
   /**

@@ -27,14 +27,19 @@ public class LegacyStructureBlock extends BlockWithEntity {
     return true;
   }
 
+  /**
+   * The standard cube renderer. On this line type 3 is fire, so answering 3 without being a fire
+   * block makes the renderer cast this block to one and the client dies the first time a chunk
+   * holding it is drawn.
+   */
   @Override
   public int getBlockType() {
-    return 3;
+    return 0;
   }
 
   @Override
   public boolean renderAsNormalBlock() {
-    return false;
+    return true;
   }
 
   @Override

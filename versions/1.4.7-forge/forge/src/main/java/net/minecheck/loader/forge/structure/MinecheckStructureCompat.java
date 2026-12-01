@@ -9,12 +9,19 @@ import net.minecraft.world.World;
 /**
  * Registers 1.4.7's block, its item and its tile entity.
  *
- * <p>This line registers in fixed arrays: the block at 4000 and the matching item one block-id
- * range above it. The tile entity is registered under both ids the plugin uses.
+ * <p>This line registers in fixed arrays: the block at 3000 and the matching item one block-id
+ * range above it. Both ids have to stay under 4096: this line derives an item's id from its block
+ * as {@code 256 + blockId}, and FML's world-id snapshot indexes the 4096-entry block array with
+ * that item id. A block at 4000 answered item 4256, which crashed the game during preInit and left
+ * the client alive on its crash screen until the run timed out. The tile entity is registered under
+ * both ids the plugin uses.
  */
 public final class MinecheckStructureCompat {
 
-  public static final int BLOCK_ID = 4000;
+  /** The highest block id whose {@code +256} item id still fits this line's block array. */
+  private static final int MAX_BLOCK_ID = 4096 - 256 - 1;
+
+  public static final int BLOCK_ID = 3000;
   public static final int ITEM_ID = BLOCK_ID + 256;
 
   public static final BlockLegacyStructure BLOCK = new BlockLegacyStructure(BLOCK_ID);
@@ -28,6 +35,10 @@ public final class MinecheckStructureCompat {
       return;
     }
     registered = true;
+    if (BLOCK_ID > MAX_BLOCK_ID) {
+      throw new IllegalStateException(
+          "structure block id " + BLOCK_ID + " exceeds " + MAX_BLOCK_ID + " on this line");
+    }
     Block.blocksList[BLOCK_ID] = BLOCK;
     Item.itemsList[ITEM_ID] = new ItemBlock(BLOCK_ID);
     TileEntity.addMapping(TileEntityLegacyStructure.class, "minecraft:structure_block");

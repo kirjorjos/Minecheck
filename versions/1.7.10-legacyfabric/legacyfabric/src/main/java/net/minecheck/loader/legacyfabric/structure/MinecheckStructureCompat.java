@@ -37,42 +37,63 @@ public final class MinecheckStructureCompat {
 
   @SuppressWarnings("unchecked")
   private static void registerBlockEntity() {
-    Map<Object, Object> table = null;
+    // Both of this line's tables are filled: id -> class, which the game reads when it builds an
+    // entity from NBT, and class -> id, which it reads when it writes one back. A class missing
+    // from the second table is not a state anything can probe for — `BlockEntity.toNbt` throws
+    // "is missing a mapping!" at the first save — so leaving it out breaks the first checkpoint
+    // that captures the block. Neither table is public, so both are found by shape and told apart
+    // by the type of their keys.
+    java.util.List<Map<Object, Object>> tables = new java.util.ArrayList<>();
     for (Field field : BlockEntity.class.getDeclaredFields()) {
-      if (Map.class.isAssignableFrom(field.getType()) && Modifier.isStatic(field.getModifiers())) {
-        try {
-          field.setAccessible(true);
-          table = (Map<Object, Object>) field.get(null);
-        } catch (ReflectiveOperationException e) {
-          table = null;
+      if (!Modifier.isStatic(field.getModifiers()) || !Map.class.isAssignableFrom(field.getType())) {
+        continue;
+      }
+      try {
+        field.setAccessible(true);
+        Object table = field.get(null);
+        if (table instanceof Map) {
+          tables.add((Map<Object, Object>) table);
         }
-        if (table != null) {
-          break;
-        }
+      } catch (ReflectiveOperationException e) {
+        // A table this JVM will not open is one the loader has changed shape; the check below
+        // reports what is missing rather than guessing.
       }
     }
-    if (table == null) {
-      for (Method method : BlockEntity.class.getDeclaredMethods()) {
-        if (Modifier.isStatic(method.getModifiers())
-            && method.getParameterTypes().length == 0
-            && Map.class.isAssignableFrom(method.getReturnType())) {
-          try {
-            method.setAccessible(true);
-            table = (Map<Object, Object>) method.invoke(null);
-          } catch (ReflectiveOperationException e) {
-            table = null;
-          }
-          if (table != null) {
-            break;
-          }
+    for (Method method : BlockEntity.class.getDeclaredMethods()) {
+      if (!Modifier.isStatic(method.getModifiers())
+          || method.getParameterTypes().length != 0
+          || !Map.class.isAssignableFrom(method.getReturnType())) {
+        continue;
+      }
+      try {
+        method.setAccessible(true);
+        Object table = method.invoke(null);
+        if (table instanceof Map && !tables.contains(table)) {
+          tables.add((Map<Object, Object>) table);
         }
+      } catch (ReflectiveOperationException e) {
+        // as above
       }
     }
-    if (table == null) {
-      throw new IllegalStateException("could not find the block entity id table");
+    Map<Object, Object> byId = null;
+    Map<Object, Object> byClass = null;
+    for (Map<Object, Object> table : tables) {
+      if (table.isEmpty()) {
+        continue;
+      }
+      Object sample = table.keySet().iterator().next();
+      if (sample instanceof Class) {
+        byClass = table;
+      } else if (sample instanceof String) {
+        byId = table;
+      }
     }
-    table.put("minecraft:structure_block", LegacyStructureBlockEntity.class);
-    table.put("minecheck:structure_block", LegacyStructureBlockEntity.class);
+    if (byId == null || byClass == null) {
+      throw new IllegalStateException("could not find both block entity id tables");
+    }
+    byId.put("minecraft:structure_block", LegacyStructureBlockEntity.class);
+    byId.put("minecheck:structure_block", LegacyStructureBlockEntity.class);
+    byClass.put(LegacyStructureBlockEntity.class, "minecraft:structure_block");
   }
 
   public static LegacyStructureBlockEntity at(World world, int x, int y, int z) {

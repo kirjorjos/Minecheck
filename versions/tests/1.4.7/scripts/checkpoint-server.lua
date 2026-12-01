@@ -75,6 +75,10 @@ minecheck.phase{
   expectedSeconds = 20,
   timeout = 120,
   body = function()
+    -- This line has no `NoGravity` (it arrives in 1.8), so the pig keeps settling onto the arena
+    -- floor for a few ticks after `summon`, and its Pos/Motion/OnGround are part of the captured
+    -- entity: read twice a tick apart, the same arena differs. Let it come to rest first.
+    minecheck.wait(0.5)
     arena = minecheck.checkpoint{
       name = "server-arena",
       region = region,
