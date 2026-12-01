@@ -77,6 +77,11 @@ public final class LegacyFabricNames {
    * block without an item form falls back to the single String field vanilla keeps beside the id.
    */
   private static String nameOf(Block block) {
+    if (block == net.minecheck.loader.legacyfabric.structure.MinecheckStructureCompat.BLOCK) {
+      // No item form to borrow a name from, and the name field this line keeps is the key its
+      // display name is looked up by — the block a script placed is the structure block.
+      return "structure_block";
+    }
     if (block.id >= 0 && block.id < Item.ITEMS.length && Item.ITEMS[block.id] != null) {
       return Item.ITEMS[block.id].getName();
     }

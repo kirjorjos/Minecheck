@@ -634,7 +634,14 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
 
   @Override
   public boolean setWorldTime(long ticks) {
-    return integratedCommand("time set " + ticks);
+    // The world this run owns is set directly: this line's `time set` is answered by a command
+    // manager that keeps its own copy, so the world a checkpoint reads back never saw it.
+    net.minecraft.server.world.ServerWorld level = checkpointWorld();
+    if (level == null) {
+      return integratedCommand("time set " + ticks);
+    }
+    level.setTimeOfDay(ticks);
+    return true;
   }
 
   @Override

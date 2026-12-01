@@ -583,13 +583,26 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
 
   @Override
   public Long worldTime() {
+    // The world this run owns: a restore writes it, and the client's copy arrives on its own
+    // schedule, so reading the copy would answer a tick the restore never set.
+    net.minecraft.world.WorldServer level = checkpointWorld();
+    if (level != null) {
+      return level.getWorldTime() % 24000L;
+    }
     Minecraft client = mc();
     return client.theWorld == null ? null : client.theWorld.getWorldTime() % 24000L;
   }
 
   @Override
   public boolean setWorldTime(long ticks) {
-    return integratedCommand("time set " + ticks);
+    // The world this run owns is set directly: this line's `time set` is answered by a command
+    // manager that keeps its own copy, so the world a checkpoint reads back never saw it.
+    net.minecraft.world.WorldServer level = checkpointWorld();
+    if (level == null) {
+      return integratedCommand("time set " + ticks);
+    }
+    level.setWorldTime(ticks);
+    return true;
   }
 
   @Override
