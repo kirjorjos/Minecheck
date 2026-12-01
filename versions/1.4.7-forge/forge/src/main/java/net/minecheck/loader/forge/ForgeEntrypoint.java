@@ -14,7 +14,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecheck.common.bootstrap.MinecheckBootstrap;
 import net.minecheck.common.script.ScriptEngine;
@@ -93,6 +92,21 @@ public class ForgeEntrypoint {
 
   /** The running dedicated or integrated server, published for the client platform's queries. */
   private volatile MinecraftServer server;
+
+  /**
+   * The worker an engine step runs on.
+   *
+   * <p>One at a time, on its own thread: the client tick cannot resume the script inline (LuaJ
+   * refuses to yield on the JVM's main thread, and every {@code waitFor} does), and a shared pool
+   * gives no way to say why a step never ran — this thread's name and its failures are in the log.
+   */
+  private static final java.util.concurrent.ExecutorService SCRIPT_WORKER =
+      java.util.concurrent.Executors.newSingleThreadExecutor(
+          task -> {
+            Thread thread = new Thread(task, "Minecheck script tick");
+            thread.setDaemon(true);
+            return thread;
+          });
 
   private final AtomicBoolean serverTickRunning = new AtomicBoolean();
   private final AtomicBoolean clientTickRunning = new AtomicBoolean();
@@ -281,24 +295,16 @@ public class ForgeEntrypoint {
       // coroutine resumed there ("cannot yield main thread") — which every waitFor does. Hand the
       // tick to a worker like the server path does, one at a time.
       if (clientTickRunning.compareAndSet(false, true)) {
-        CompletableFuture.runAsync(
+        SCRIPT_WORKER.execute(
             () -> {
               try {
                 e.tick();
+              } catch (Throwable thrown) {
+                LOG.log(java.util.logging.Level.WARNING, "Minecheck: the client tick threw", thrown);
               } finally {
                 clientTickRunning.set(false);
               }
-            })
-            .exceptionally(
-                thrown -> {
-                  // The worker's failure is otherwise dropped on the floor: the script then never
-                  // advances, and a client that boots and never runs a step reads as a hang.
-                  LOG.log(
-                      java.util.logging.Level.WARNING,
-                      "Minecheck: the client tick threw",
-                      thrown);
-                  return null;
-                });
+            });
       }
     }
   }
@@ -333,22 +339,16 @@ public class ForgeEntrypoint {
       return;
     }
     if (serverTickRunning.compareAndSet(false, true)) {
-      CompletableFuture.runAsync(
+      SCRIPT_WORKER.execute(
           () -> {
             try {
               e.tick();
+            } catch (Throwable thrown) {
+              LOG.log(java.util.logging.Level.WARNING, "Minecheck: the server tick threw", thrown);
             } finally {
               serverTickRunning.set(false);
             }
-          })
-          .exceptionally(
-              thrown -> {
-                LOG.log(
-                    java.util.logging.Level.WARNING,
-                    "Minecheck: the server tick threw",
-                    thrown);
-                return null;
-              });
+          });
     }
   }
 
