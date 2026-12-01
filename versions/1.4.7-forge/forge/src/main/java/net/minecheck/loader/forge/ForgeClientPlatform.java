@@ -365,7 +365,7 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
       }
       return true;
     } catch (Exception e) {
-      LOG.log(Level.WARNING, "Minecheck: could not restore player NBT", e);
+      LOG.log(Level.WARNING, "Minecheck: could not restore player NBT: " + e, e);
       return false;
     }
   }

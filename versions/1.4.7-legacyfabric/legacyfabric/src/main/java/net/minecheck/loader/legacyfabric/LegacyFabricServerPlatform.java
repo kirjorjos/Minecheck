@@ -185,6 +185,14 @@ public class LegacyFabricServerPlatform extends ServerPlatformBase {
             }
             return placed;
           }
+          LegacyCommandShim.Summon summon = LegacyCommandShim.parseSummon(line);
+          if (summon != null) {
+            // `/summon` arrives in 1.8: the entity is spawned here, where the world is.
+            return spawnEntityOnServerThread(summon.id, summon.x, summon.y, summon.z, summon.nbt)
+                    >= 0
+                ? 1
+                : 0;
+          }
           Integer killed = LegacyCommandShim.killCommand(world, line);
           if (killed != null) {
             return killed;

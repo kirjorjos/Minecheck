@@ -176,6 +176,15 @@ public class ForgeServerPlatform extends ServerPlatformBase {
                   LegacyCommandShim.translate(
                       command.startsWith("/") ? command.substring(1) : command);
               WorldServer world = s.worldServerForDimension(0);
+              LegacyCommandShim.Summon summon = LegacyCommandShim.parseSummon(line);
+              if (summon != null) {
+                // `/summon` arrives in 1.8: the entity is spawned here, where the world is.
+                return spawnEntityOnServerThread(
+                        summon.id, summon.x, summon.y, summon.z, summon.nbt)
+                    >= 0
+                    ? 1
+                    : 0;
+              }
               Integer given = LegacyCommandShim.give(world, line);
               if (given != null) {
                 return given;

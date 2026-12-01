@@ -136,6 +136,46 @@ final class LegacyCommandShim {
   }
 
   /** Every rewrite this line needs before a command reaches 1.7.10's parser. */
+  /** A parsed {@code summon}: the id, the spot and the script's fields, if any. */
+  static final class Summon {
+    final String id;
+    final int x;
+    final int y;
+    final int z;
+    final String nbt;
+
+    Summon(String id, int x, int y, int z, String nbt) {
+      this.id = id;
+      this.x = x;
+      this.y = y;
+      this.z = z;
+      this.nbt = nbt;
+    }
+  }
+
+  /**
+   * The {@code summon} a command names, or null when it names none.
+   *
+   * <p>Only the absolute form is read: a relative coordinate belongs to whoever ran the command,
+   * which is not known where this parser is used, and answering null leaves the line untouched.
+   */
+  static Summon parseSummon(String command) {
+    Matcher matcher = SUMMON.matcher(command.startsWith("/") ? command.substring(1) : command);
+    if (!matcher.matches()) {
+      return null;
+    }
+    try {
+      return new Summon(
+          matcher.group(1),
+          Integer.parseInt(matcher.group(2)),
+          Integer.parseInt(matcher.group(3)),
+          Integer.parseInt(matcher.group(4)),
+          matcher.group(5) == null ? null : normalizeQuotes(matcher.group(5)));
+    } catch (NumberFormatException e) {
+      return null;
+    }
+  }
+
   static String translate(String command) {
     String out = rewriteGiveItemId(rewriteGive(command));
     // Selectors spell the game mode `m=` on this line and `gamemode=` from 1.13, and cap the match
@@ -272,22 +312,12 @@ final class LegacyCommandShim {
     Matcher summon = SUMMON.matcher(command.startsWith("/") ? command.substring(1) : command);
     Spawner target = spawner;
     if (summon.matches() && target != null) {
-      try {
-        int spawned =
-            target.spawn(
-                summon.group(1),
-                coordinate(summon.group(2), feetX),
-                coordinate(summon.group(3), feetY),
-                coordinate(summon.group(4), feetZ),
-                summon.group(5) == null ? null : normalizeQuotes(summon.group(5)));
-        if (spawned < 0) {
-          LOG.warning("Minecheck: the summon of " + summon.group(1) + " spawned nothing");
-        }
-      } catch (RuntimeException e) {
-        // A summon that cannot be spawned is a failure worth seeing: the script waiting for the
-        // entity would otherwise time out with no clue which line went wrong.
-        LOG.log(java.util.logging.Level.WARNING, "Minecheck: could not summon " + summon.group(1), e);
-      }
+      target.spawn(
+          summon.group(1),
+          coordinate(summon.group(2), feetX),
+          coordinate(summon.group(3), feetY),
+          coordinate(summon.group(4), feetZ),
+          summon.group(5) == null ? null : normalizeQuotes(summon.group(5)));
       return Collections.emptyList();
     }
     String rewritten = command.replace("@s", playerName);

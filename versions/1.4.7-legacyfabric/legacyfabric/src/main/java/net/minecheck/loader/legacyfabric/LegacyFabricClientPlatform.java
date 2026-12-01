@@ -419,7 +419,7 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
       }
       return true;
     } catch (Exception e) {
-      LOG.log(Level.WARNING, "Minecheck: could not restore player NBT", e);
+      LOG.log(Level.WARNING, "Minecheck: could not restore player NBT: " + e, e);
       return false;
     }
   }
