@@ -5,7 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import java.util.logging.Level;
@@ -93,7 +93,7 @@ public final class SavesWorldStorage implements WorldStorage {
       return false;
     }
     try (var stream = Files.walk(dir)) {
-      List<Path> paths = stream.sorted(Comparator.reverseOrder()).toList();
+      List<Path> paths = stream.sorted(Collections.reverseOrder()).toList();
       for (Path p : paths) {
         Files.deleteIfExists(p);
       }
