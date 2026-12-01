@@ -483,14 +483,20 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public String weather() {
-    Minecraft client = mc();
-    if (client.theWorld == null) {
+    // The client's copy of the weather drains over ticks after the change: a checkpoint reads the
+    // world its restore wrote to.
+    net.minecraft.world.World level = checkpointWorld();
+    if (level == null) {
+      Minecraft client = mc();
+      level = client.theWorld;
+    }
+    if (level == null) {
       return null;
     }
-    if (client.theWorld.isThundering()) {
+    if (level.isThundering()) {
       return "thunder";
     }
-    return client.theWorld.isRaining() ? "rain" : "clear";
+    return level.isRaining() ? "rain" : "clear";
   }
 
   @Override
