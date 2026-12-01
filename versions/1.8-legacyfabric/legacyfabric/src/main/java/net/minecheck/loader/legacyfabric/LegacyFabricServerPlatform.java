@@ -533,7 +533,18 @@ public class LegacyFabricServerPlatform implements ServerPlatform {
 
   @Override
   public boolean setWeather(String weather) {
-    return runCommand("weather " + weather) > 0;
+    // The duration pins the state against this line's own weather cycle, and the gradient is set
+    // with it because isRaining() eases over ticks while a restore is read back in the same tick.
+    boolean queued = runCommand("weather " + weather + " 1000000") > 0;
+    onServerThread(
+        () -> {
+          ServerWorld level = overworld();
+          boolean wet = "rain".equals(weather) || "thunder".equals(weather);
+          level.setRainGradient(wet ? 1f : 0f);
+          level.setThunderGradient("thunder".equals(weather) ? 1f : 0f);
+          return true;
+        });
+    return queued;
   }
 
   @Override

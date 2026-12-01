@@ -30,6 +30,9 @@ import net.minecraft.world.World;
  */
 public final class LegacyStructureNbt {
 
+  private static final java.util.logging.Logger LOG =
+      java.util.logging.Logger.getLogger("Minecheck");
+
   private LegacyStructureNbt() {}
 
   public static NbtCompound capture(
@@ -104,6 +107,21 @@ public final class LegacyStructureNbt {
         }
       } else {
         world.removeBlockEntity(pos);
+      }
+    }
+    // A restore that is read back as a different region says nothing about why, so the cells that
+    // did not take the state they were given are named.
+    int reported = 0;
+    for (int i = 0; i < blocks.size() && reported < 5; i++) {
+      NbtCompound entry = blocks.getCompound(i);
+      int[] rel = entry.getIntArray("pos");
+      BlockPos pos = origin.add(rel[0], rel[1], rel[2]);
+      String wanted = key(state(palette.getCompound(entry.getInt("state"))));
+      String found = key(world.getBlockState(pos));
+      if (!wanted.equals(found)) {
+        reported++;
+        LOG.warning(
+            "Minecheck: the restore of " + pos + " left " + found + " instead of " + wanted);
       }
     }
     if (tag.contains("entities")) {

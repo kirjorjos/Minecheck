@@ -493,10 +493,19 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   @Override
   public boolean setWeather(String weather) {
-    // The duration is not cosmetic: with no duration this line's weather cycle re-rolls the state
-    // as soon as the rain timer runs out, so "clear" could turn back into rain between the restore
-    // and the check that reads it.
-    return integratedCommand("weather " + weather + " 1000000");
+    // The duration is not cosmetic: with none, this line's weather cycle re-rolls the state as soon
+    // as the rain timer runs out, so "clear" could turn back into rain between the restore and the
+    // read that checks it.
+    boolean queued = integratedCommand("weather " + weather + " 1000000");
+    net.minecraft.server.world.ServerWorld level = checkpointWorld();
+    if (queued && level != null) {
+      // isRaining() reads the eased gradient, which drains over a second of ticks, and a restore is
+      // read back in the same tick: the gradient is set with the weather it describes.
+      boolean wet = "rain".equals(weather) || "thunder".equals(weather);
+      level.setRainGradient(wet ? 1f : 0f);
+      level.setThunderGradient("thunder".equals(weather) ? 1f : 0f);
+    }
+    return queued;
   }
 
   /**
