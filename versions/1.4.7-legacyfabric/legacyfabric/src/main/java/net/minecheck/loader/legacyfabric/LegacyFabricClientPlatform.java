@@ -1276,7 +1276,9 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
         && data == null
         && tagged == null
         && conditional == null
-        && placed == null) {
+        && placed == null
+        // This line's `/kill` takes a player's name, so a selector is answered from the world.
+        && LegacyCommandShim.killCommand(world, cmd) == null) {
       ((net.minecraft.server.command.CommandRegistry) server.getCommandManager())
           .executeCommand(self, cmd);
     }

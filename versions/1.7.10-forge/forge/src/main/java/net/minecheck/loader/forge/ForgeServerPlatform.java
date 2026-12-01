@@ -166,6 +166,19 @@ public class ForgeServerPlatform implements ServerPlatform {
           String line =
               LegacyCommandShim.translate(command.startsWith("/") ? command.substring(1) : command);
           WorldServer world = s.worldServerForDimension(0);
+          // This line has no `/fill`: the shim expands one into the setblocks that build it.
+          java.util.List<String> filled = LegacyCommandShim.expandFillForServer(line);
+          if (filled != null) {
+            int result = 0;
+            for (String piece : filled) {
+              result = s.getCommandManager().executeCommand(s, piece);
+            }
+            return result;
+          }
+          Integer killed = LegacyCommandShim.killCommand(world, line);
+          if (killed != null) {
+            return killed;
+          }
           Integer rule = LegacyCommandShim.gameruleValue(world, line);
           if (rule != null) {
             return rule;

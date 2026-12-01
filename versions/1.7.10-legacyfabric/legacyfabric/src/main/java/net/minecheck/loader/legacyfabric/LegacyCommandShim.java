@@ -109,7 +109,7 @@ final class LegacyCommandShim {
     for (Map.Entry<String, String> alias : LegacyFabricNbt.legacyAliases().entrySet()) {
       out = out.replace(alias.getKey(), alias.getValue());
     }
-    return translateEntityIds(out);
+    return translateEntityIds(rewriteTimeNames(out));
   }
 
   /** The entity id forms of a command: {@code summon <id>} and a selector's {@code type=<id>}. */
@@ -143,6 +143,69 @@ final class LegacyCommandShim {
     }
     type.appendTail(typed);
     return typed.toString();
+  }
+
+  private static final Pattern KILL_COMMAND = Pattern.compile("^kill\\s+(\\S.*)$");
+
+  private static final Pattern TIME_SET = Pattern.compile("^time\\s+set\\s+(\\S+)$");
+
+  /**
+   * {@code kill <selector>}: this line's {@code /kill} only takes a player's name, so a selector
+   * run through it answers "You must specify which player you wish to perform this action on" and
+   * every entity a fixture expected dead stays alive. The selector is resolved here instead.
+   */
+  static Integer killCommand(World world, String command) {
+    Matcher match = KILL_COMMAND.matcher(command.trim());
+    if (!match.matches() || world == null) {
+      return null;
+    }
+    java.util.List<Entity> found = matchingEntities(world, match.group(1));
+    for (Entity entity : found) {
+      if (entity instanceof net.minecraft.entity.player.PlayerEntity) {
+        // A player is what this line's `/kill` already takes by name: leave it to vanilla.
+        return null;
+      }
+    }
+    int killed = 0;
+    for (Entity entity : found) {
+      // This line marks an entity for removal rather than setting it dead.
+      entity.remove();
+      killed++;
+    }
+    return killed;
+  }
+
+  /**
+   * {@code time set day|noon|night|midnight}: 1.8 added the words, and this line parses the
+   * argument as a tick count.
+   */
+  static String rewriteTimeNames(String command) {
+    Matcher match = TIME_SET.matcher(command.trim());
+    if (!match.matches()) {
+      return command;
+    }
+    switch (match.group(1).toLowerCase(java.util.Locale.ROOT)) {
+      case "day":
+        return "time set 1000";
+      case "noon":
+        return "time set 6000";
+      case "night":
+        return "time set 13000";
+      case "midnight":
+        return "time set 18000";
+      default:
+        return command;
+    }
+  }
+
+  /**
+   * The commands a server-side {@code fill} becomes, or {@code null} when the command is anything
+   * else. A run with no player in the script has nothing to resolve {@code @s} or {@code ~}
+   * against, so {@code @s} is left as it is and the coordinates are taken as absolute.
+   */
+  static List<String> expandFillForServer(String command) {
+    Matcher fill = FILL.matcher(command.trim());
+    return fill.matches() ? expandForLegacy(command, "@s", 0, 0, 0) : null;
   }
 
   /**

@@ -407,6 +407,12 @@ public class LegacyFabricServerPlatform implements ServerPlatform {
               pos,
               net.minecheck.loader.legacyfabric.structure.MinecheckStructureCompat.BLOCK.getDefaultState(),
               3);
+          // This line's world never creates the block entity on its own: `getBlockEntity`
+          // only looks one up, so the placement writes the entity the block is for.
+          if (level.getBlockEntity(pos) == null) {
+            level.setBlockEntity(
+                pos, new net.minecheck.loader.legacyfabric.structure.LegacyStructureBlockEntity());
+          }
           net.minecheck.loader.legacyfabric.structure.LegacyStructureBlockEntity tile =
               net.minecheck.loader.legacyfabric.structure.MinecheckStructureCompat.at(level, pos);
           if (tile == null) {

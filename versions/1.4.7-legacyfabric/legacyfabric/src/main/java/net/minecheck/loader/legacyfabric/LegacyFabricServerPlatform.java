@@ -172,6 +172,23 @@ public class LegacyFabricServerPlatform extends ServerPlatformBase {
           String line =
               LegacyCommandShim.translate(command.startsWith("/") ? command.substring(1) : command);
           ServerWorld world = s.getWorld(0);
+          // This line has no `/fill`: the shim expands one into the setblocks that build it, and
+          // each of those is written through the same world helper a single setblock takes.
+          java.util.List<String> filled = LegacyCommandShim.expandFillForServer(line);
+          if (filled != null) {
+            int placed = 0;
+            for (String piece : filled) {
+              Integer done = LegacyCommandShim.setBlock(world, piece);
+              if (done != null) {
+                placed += done;
+              }
+            }
+            return placed;
+          }
+          Integer killed = LegacyCommandShim.killCommand(world, line);
+          if (killed != null) {
+            return killed;
+          }
           Integer rule = LegacyCommandShim.gameruleValue(world, line);
           if (rule != null) {
             return rule;

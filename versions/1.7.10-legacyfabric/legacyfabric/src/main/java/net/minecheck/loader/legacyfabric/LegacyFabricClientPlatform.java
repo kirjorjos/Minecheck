@@ -1093,6 +1093,10 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
             ? LegacyCommandShim.executeIfBlock(world, cmd)
             : null;
     if (rule == null && entity == null && data == null && tagged == null && conditional == null) {
+      // This line's `/kill` takes a player's name, so a selector is answered from the world.
+      if (LegacyCommandShim.killCommand(world, cmd) != null) {
+        return;
+      }
       server.getCommandManager().execute(self, cmd);
     }
   }

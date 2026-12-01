@@ -38,6 +38,7 @@ public final class MinecheckStructureCompat {
     Object blockId = identifier("minecraft", "structure_block");
     if (blockId != null) {
       addBlock(blockId);
+      numberStates();
       Object itemId = identifier("minecheck", "structure_block");
       ((net.minecraft.util.registry.SimpleRegistry) Item.REGISTRY)
           .add(4000, itemId, new BlockItem(BLOCK).setTranslationKey("structure_block"));
@@ -55,11 +56,10 @@ public final class MinecheckStructureCompat {
   }
 
   /**
-   * Adds the block through the game's own registration rather than the bare registry: that method
-   * also numbers the block's states in {@code Block.BLOCK_STATES}, and a state with no id is
-   * written to a client as {@code -1} — the block exists on the server and never appears on the
-   * client, so a script reads air at the position it just placed the block in. The method is
-   * private, so it is found by shape.
+   * Adds the block through the game's own registration rather than the bare registry, so anything
+   * else that registration does is done too. The method is private, so it is found by shape; the
+   * states are numbered separately by {@link #numberStates()}, because that registration only
+   * writes the registry entry.
    */
   private static void addBlock(Object blockId) {
     for (Method method : Block.class.getDeclaredMethods()) {
@@ -81,6 +81,27 @@ public final class MinecheckStructureCompat {
       }
     }
     ((net.minecraft.util.registry.BiDefaultedRegistry) Block.REGISTRY).add(4000, blockId, BLOCK);
+  }
+
+  /**
+   * Numbers the block's states. The registration above only puts the block in the registry: the
+   * state ids are numbered by the table the game itself fills, and a state with no id is written to
+   * a client as {@code -1} — the block exists on the server and the client shows air at the spot a
+   * script just placed it in. Both sides register in the same order, so both sides number the state
+   * the same way.
+   */
+  @SuppressWarnings("rawtypes")
+  private static void numberStates() {
+    net.minecraft.block.BlockState state = BLOCK.getDefaultState();
+    net.minecraft.util.collection.IdList states = Block.BLOCK_STATES;
+    if (states.getId(state) >= 0) {
+      return;
+    }
+    int id = 0;
+    while (states.fromId(id) != null) {
+      id++;
+    }
+    states.set(state, id);
   }
 
   @SuppressWarnings("unchecked")
