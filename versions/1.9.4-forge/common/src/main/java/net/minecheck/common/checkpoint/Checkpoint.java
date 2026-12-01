@@ -230,7 +230,9 @@ public final class Checkpoint {
       }
       if (world) {
         Map<String, String> sorted = new LinkedHashMap<>();
-        gameRules.keySet().stream().sorted().forEach(k -> sorted.put(k, gameRules.get(k)));
+        for (String key : new java.util.TreeSet<>(gameRules.keySet())) {
+          sorted.put(key, gameRules.get(key));
+        }
         for (Map.Entry<String, String> entry : sorted.entrySet()) {
           sha.update((entry.getKey() + "=" + entry.getValue() + "\n").getBytes(StandardCharsets.UTF_8));
         }

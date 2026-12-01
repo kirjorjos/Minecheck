@@ -173,8 +173,11 @@ public final class ScriptEngine {
     }
     java.util.List<String> selected = selectedTests();
     if (selected.isEmpty()) {
-      this.plannedTests =
-          incoming.tests().stream().map(TestSpec::name).collect(java.util.stream.Collectors.toSet());
+      java.util.Set<String> planned = new java.util.HashSet<>();
+      for (TestSpec spec : incoming.tests()) {
+        planned.add(spec.name());
+      }
+      this.plannedTests = planned;
       this.plan = incoming;
       return;
     }
