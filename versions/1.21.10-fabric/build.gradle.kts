@@ -55,7 +55,9 @@ val architecturyVersion = "18.0.8+fabric"
 unimined.minecraft {
   version(mcVersion)
   mappings { yarn(1) }
-  fabric { loader("0.16.14") }
+  // Fabric API 0.138.4+1.21.10 (the build this node depends on) requires loader 0.17.0 or later:
+  // with 0.16.14 a dev client refuses to start with "Some of your mods are incompatible".
+  fabric { loader("0.17.0") }
   mods {
     modImplementation {
       // fabric-resource-loader-v1 ships its access widener already in the named namespace, which the
