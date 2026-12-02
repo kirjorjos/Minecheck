@@ -523,7 +523,14 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
     net.minecheck.loader.forge.structure.TileEntityLegacyStructure tile =
         net.minecheck.loader.forge.structure.MinecheckStructureCompat.at(level, x, y, z);
     if (tile == null) {
-      return false;
+      // This line's world does not build a tile when a block is written, so the block is installed
+      // with one here; without it the block cannot be configured or triggered.
+      tile = new net.minecheck.loader.forge.structure.TileEntityLegacyStructure();
+      tile.xCoord = x;
+      tile.yCoord = y;
+      tile.zCoord = z;
+      tile.setWorldObj(level);
+      level.setBlockTileEntity(x, y, z, tile);
     }
     tile.configure(name, sizeX, sizeY, sizeZ, offsetX, ignoreEntities, mode, showBoundingBox);
     return true;

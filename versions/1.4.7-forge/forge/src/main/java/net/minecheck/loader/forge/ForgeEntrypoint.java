@@ -346,6 +346,9 @@ public class ForgeEntrypoint {
       return;
     }
     this.server = s;
+    // Before the queue below runs: a script read must see the clock the run holds, not the tick the
+    // world just added to it.
+    serverPlatform.holdWorldTime();
     serverPlatform.setServer(s);
     // `/setblock` and `/fill` are not commands this line has; they are registered once the server
     // exists so a client's chat commands reach them. Idempotent, so ticking is harmless.

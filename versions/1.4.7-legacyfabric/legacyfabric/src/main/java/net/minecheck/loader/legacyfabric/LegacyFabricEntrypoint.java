@@ -307,6 +307,9 @@ public final class LegacyFabricEntrypoint implements ModInitializer {
     if (platform == null) {
       return;
     }
+    // Before the queue below runs: a script read must see the clock the run holds, not the tick the
+    // world just added to it.
+    platform.holdWorldTime();
     platform.setServer(ticking);
     // Payloads arrive on a netty thread; this is the tick boundary they are handed over at.
     LegacyFabricNetworkPlatform.drainServerTasks();

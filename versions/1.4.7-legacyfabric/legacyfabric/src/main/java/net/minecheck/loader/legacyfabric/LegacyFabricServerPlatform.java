@@ -589,7 +589,40 @@ public class LegacyFabricServerPlatform extends ServerPlatformBase {
 
   @Override
   public boolean setWorldTime(long ticks) {
-    return runCommand("time set " + ticks) > 0;
+    MinecraftServer s = server;
+    if (s == null) {
+      return false;
+    }
+    // The world itself, not `time set`: this line's command manager keeps its own copy, so the
+    // world a checkpoint reads back would never have seen the command.
+    return onServerThread(
+        () -> {
+          ServerWorld level = overworld();
+          level.setTimeOfDay(ticks);
+          LOG.info(
+              "Minecheck: the world time is set to " + ticks + " and reads " + level.getTimeOfDay());
+          return true;
+        });
+  }
+
+  /**
+   * Takes back the tick this line's server adds to the day time.
+   *
+   * <p>1.4.7 advances the day time on every server tick and never consults {@code doDaylightCycle},
+   * where the newer lines stop when the cycle is off. The run pins the cycle off, so the extra tick
+   * is removed here; an explicit move ({@code time set}, a restore) survives, because only the
+   * clock's own tick is taken back.
+   */
+  public void holdWorldTime() {
+    MinecraftServer s = server;
+    if (s == null) {
+      return;
+    }
+    ServerWorld level = s.getWorld(0);
+    if (level == null || level.getGameRules().getBoolean("doDaylightCycle")) {
+      return;
+    }
+    level.setTimeOfDay((level.getTimeOfDay() + 23999L) % 24000L);
   }
 
   @Override

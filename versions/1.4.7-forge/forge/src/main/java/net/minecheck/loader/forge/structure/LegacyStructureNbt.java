@@ -94,17 +94,31 @@ public final class LegacyStructureNbt {
       }
       int stateIndex = entry.getInteger("state");
       if (stateIndex < 0 || stateIndex >= palette.tagCount()) {
+        LOG.warning("Minecheck: the captured palette has no state " + stateIndex);
         return false;
       }
       NBTTagCompound paletteEntry = (NBTTagCompound) palette.tagAt(stateIndex);
-      Block block = resolve(paletteEntry);
-      if (block == null) {
-        return false;
-      }
-      int metadata = paletteEntry.getCompoundTag("Properties").getInteger("metadata");
       int px = originX + rel[0];
       int py = originY + rel[1];
       int pz = originZ + rel[2];
+      // This line has no block for air — entry 0 of its block table is empty — so an empty cell
+      // would read as an unknown block and abort the restore before a single block was placed.
+      if (isAir(paletteEntry)) {
+        world.setBlockAndMetadata(px, py, pz, 0, 0);
+        world.removeBlockTileEntity(px, py, pz);
+        continue;
+      }
+      Block block = resolve(paletteEntry);
+      if (block == null) {
+        LOG.warning(
+            "Minecheck: no block for the captured palette entry "
+                + paletteEntry.getString("Name")
+                + " (id "
+                + paletteEntry.getCompoundTag("Properties").getInteger("legacyId")
+                + ")");
+        return false;
+      }
+      int metadata = paletteEntry.getCompoundTag("Properties").getInteger("metadata");
       world.setBlockAndMetadata(px, py, pz, block.blockID, metadata);
       if (world.getBlockId(px, py, pz) != block.blockID) {
         LOG.warning(
@@ -138,6 +152,14 @@ public final class LegacyStructureNbt {
       }
     }
     return true;
+  }
+
+  /** True for the empty cell a capture records; this line has no block object for air. */
+  private static boolean isAir(NBTTagCompound paletteEntry) {
+    if ("minecraft:air".equals(paletteEntry.getString("Name"))) {
+      return true;
+    }
+    return paletteEntry.getCompoundTag("Properties").getInteger("legacyId") == 0;
   }
 
   private static NBTTagCompound paletteEntry(int id, int metadata) {

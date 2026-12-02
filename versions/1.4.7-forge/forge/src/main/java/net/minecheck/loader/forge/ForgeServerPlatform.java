@@ -333,7 +333,40 @@ public class ForgeServerPlatform extends ServerPlatformBase {
 
   @Override
   public boolean setWorldTime(long ticks) {
-    return runCommand("time set " + ticks) > 0;
+    MinecraftServer s = server;
+    if (s == null) {
+      return false;
+    }
+    // The world itself, not `time set`: this line's command manager keeps its own copy, so the
+    // world a checkpoint reads back would never have seen the command.
+    return onServerThread(
+        () -> {
+          WorldServer level = overworld();
+          level.setWorldTime(ticks);
+          LOG.info(
+              "Minecheck: the world time is set to " + ticks + " and reads " + level.getWorldTime());
+          return true;
+        });
+  }
+
+  /**
+   * Takes back the tick this line's server adds to the day time.
+   *
+   * <p>1.4.7 advances the day time on every server tick and never consults {@code doDaylightCycle},
+   * where the newer lines stop when the cycle is off. The run pins the cycle off, so the extra tick
+   * is removed here; an explicit move ({@code time set}, a restore) survives, because only the
+   * clock's own tick is taken back.
+   */
+  public void holdWorldTime() {
+    MinecraftServer s = server;
+    if (s == null) {
+      return;
+    }
+    WorldServer level = s.worldServerForDimension(0);
+    if (level == null || level.getGameRules().getGameRuleBooleanValue("doDaylightCycle")) {
+      return;
+    }
+    level.setWorldTime((level.getWorldTime() + 23999L) % 24000L);
   }
 
   @Override
@@ -464,7 +497,14 @@ public class ForgeServerPlatform extends ServerPlatformBase {
           net.minecheck.loader.forge.structure.TileEntityLegacyStructure tile =
               net.minecheck.loader.forge.structure.MinecheckStructureCompat.at(level, x, y, z);
           if (tile == null) {
-            return false;
+            // This line's world does not build a tile when a block is written, so the block is
+            // installed with one here; without it the block cannot be configured or triggered.
+            tile = new net.minecheck.loader.forge.structure.TileEntityLegacyStructure();
+            tile.xCoord = x;
+            tile.yCoord = y;
+            tile.zCoord = z;
+            tile.setWorldObj(level);
+            level.setBlockTileEntity(x, y, z, tile);
           }
           tile.configure(name, sizeX, sizeY, sizeZ, offsetX, ignoreEntities, mode, showBoundingBox);
           return true;
