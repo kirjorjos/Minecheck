@@ -13,6 +13,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
@@ -67,6 +68,21 @@ public class NeoForgeNetworkPlatform implements NetworkPlatform {
     } catch (RuntimeException e) {
       LOG.severe(String.format("Minecheck: failed to register the minecheck:main payload: %s", e));
     }
+  }
+
+  /**
+   * Registers the clientbound half of the payload on a physical client.
+   *
+   * <p>NeoForge 21.7 moved client handlers out of {@link PayloadRegistrar}: the single-handler
+   * {@code playBidirectional} now installs a server-bound handler only, and the client refuses to
+   * finish loading its resources while a clientbound payload has none — it dies with "Some
+   * clientbound payloads are missing client-side handlers: [minecheck:main]" before the title
+   * screen. The handler goes in through the client-only event, which a dedicated server never
+   * fires and whose event class it never loads.
+   */
+  public void registerClientHandlers(RegisterClientPayloadHandlersEvent event) {
+    event.register(
+        TYPE, (payload, context) -> context.enqueueWork(() -> deliver(payload.payload())));
   }
 
   @Override

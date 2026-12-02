@@ -1,5 +1,11 @@
 import java.io.File
 import java.io.FileInputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.jar.Manifest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import net.minecheck.gradle.LaunchDescriptor
 
 plugins {
@@ -385,6 +391,90 @@ fun patchGameLayerClasspath(runTask: JavaExec? = null) {
 
 fun ensureGameLayerRuntimeDeps(runTask: JavaExec) {
   patchGameLayerClasspath(runTask)
+  ensureMinecraftDists(runTask)
+}
+
+/**
+ * Declares `Minecraft-Dists` on the jar FML takes Minecraft's resources from.
+ *
+ * <p>FancyModLoader only creates the `minecraft` mod in a dev environment when the classpath root
+ * carrying `data/.mcassetsroot` — for this node, unimined's `client-extra` jar — names the
+ * distributions it holds in a `Minecraft-Dists` manifest attribute. Without it the client dies before
+ * Minecraft loads with "NeoForge dev environment client-extra jar does not have a Minecraft-Dists
+ * attribute in its manifest", then reports that the `minecraft` mod is not installed. ModDevGradle
+ * writes the attribute while it assembles its dev jar; unimined only started doing so in 2.x
+ * (wagyourtail/unimined#227), and this tree cannot take that major version yet.
+ *
+ * <p>The jar is a build cache artifact shared by every run of the node, so the rewrite is additive
+ * and skipped once the attribute is there: both distributions are declared because the resources
+ * jar holds the client's and the server's, and FML masks nothing when a jar names both.
+ */
+fun ensureMinecraftDists(runTask: JavaExec) {
+  val attribute = "Minecraft-Dists"
+  val resourceMarkers = listOf("data/.mcassetsroot", "assets/.mcassetsroot")
+  for (jar in runTask.classpath.files.filter { it.isFile && it.name.endsWith(".jar") }) {
+    val needsAttribute =
+      try {
+        ZipFile(jar).use { zip ->
+          val carriesMinecraftResources = resourceMarkers.any { zip.getEntry(it) != null }
+          if (!carriesMinecraftResources) return@use false
+          val entry = zip.getEntry("META-INF/MANIFEST.MF")
+          val manifest =
+            entry?.let { zip.getInputStream(it).use { stream -> Manifest(stream) } } ?: Manifest()
+          manifest.mainAttributes.getValue(attribute) == null
+        }
+      } catch (e: Exception) {
+        logger.warn("Minecheck: could not read {} for $attribute: {}", jar, e.message)
+        false
+      }
+    if (!needsAttribute) {
+      continue
+    }
+    val rewritten = File(jar.parentFile, jar.name + ".minecheck-dists")
+    try {
+      ZipFile(jar).use { zip ->
+        ZipOutputStream(rewritten.outputStream().buffered()).use { out ->
+          val manifest =
+            zip.getEntry("META-INF/MANIFEST.MF")?.let { entry ->
+              zip.getInputStream(entry).use { stream -> Manifest(stream) }
+            } ?: Manifest()
+          manifest.mainAttributes.putValue(attribute, "client server")
+          if (manifest.mainAttributes.getValue("Manifest-Version") == null) {
+            manifest.mainAttributes.putValue("Manifest-Version", "1.0")
+          }
+          out.putNextEntry(ZipEntry("META-INF/MANIFEST.MF"))
+          manifest.write(out)
+          out.closeEntry()
+          for (entry in zip.entries()) {
+            if (entry.name == "META-INF/MANIFEST.MF") {
+              continue
+            }
+            val copy = ZipEntry(entry.name)
+            copy.time = entry.time
+            out.putNextEntry(copy)
+            if (!entry.isDirectory) {
+              zip.getInputStream(entry).use { it.copyTo(out) }
+            }
+            out.closeEntry()
+          }
+        }
+      }
+      Files.move(
+        rewritten.toPath(),
+        jar.toPath(),
+        StandardCopyOption.REPLACE_EXISTING,
+        StandardCopyOption.ATOMIC_MOVE,
+      )
+      logger.lifecycle("Minecheck: declared $attribute on {}", jar.name)
+    } catch (e: Exception) {
+      rewritten.delete()
+      throw GradleException(
+        "Could not declare $attribute on ${jar}, so a NeoForge dev run would fail to find " +
+          "the minecraft mod",
+        e,
+      )
+    }
+  }
 }
 
 // After every project has configured (i.e. after unimined wrote the file), and again immediately
@@ -396,7 +486,10 @@ tasks
   .configureEach {
     if (this is JavaExec) {
       val exec = this
-      doFirst { patchGameLayerClasspath(exec) }
+      doFirst {
+        patchGameLayerClasspath(exec)
+        ensureMinecraftDists(exec)
+      }
     }
   }
 

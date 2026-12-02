@@ -117,6 +117,9 @@ public class NeoForgeEntrypoint {
     // the registrar, so this has to happen from the mod constructor.
     modBus.addListener(network::register);
     if (!dedicated) {
+      // NeoForge 21.7+ takes a clientbound payload's handler from a client-only event rather than
+      // from the registrar; without it the client aborts resource loading before the title screen.
+      modBus.addListener(network::registerClientHandlers);
       // Key bindings reach the options list through this event instead of a registry call, so the
       // listener has to exist before the client builds its options.
       modBus.addListener(this::onRegisterKeyMappings);
