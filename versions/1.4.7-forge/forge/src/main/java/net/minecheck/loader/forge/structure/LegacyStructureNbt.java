@@ -25,6 +25,9 @@ import net.minecraft.world.World;
  */
 public final class LegacyStructureNbt {
 
+  private static final java.util.logging.Logger LOG =
+      java.util.logging.Logger.getLogger("Minecheck");
+
   private LegacyStructureNbt() {}
 
   public static NBTTagCompound capture(
@@ -103,6 +106,19 @@ public final class LegacyStructureNbt {
       int py = originY + rel[1];
       int pz = originZ + rel[2];
       world.setBlockAndMetadata(px, py, pz, block.blockID, metadata);
+      if (world.getBlockId(px, py, pz) != block.blockID) {
+        LOG.warning(
+            "Minecheck: the restored block "
+                + block.blockID
+                + " did not stay at "
+                + px
+                + ","
+                + py
+                + ","
+                + pz
+                + " — the world holds "
+                + world.getBlockId(px, py, pz));
+      }
       if (entry.hasKey("nbt")) {
         NBTTagCompound nbt = entry.getCompoundTag("nbt");
         nbt.setInteger("x", px);

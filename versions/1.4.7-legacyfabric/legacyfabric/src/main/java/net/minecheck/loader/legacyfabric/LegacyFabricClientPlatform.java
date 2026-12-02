@@ -628,6 +628,12 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
 
   @Override
   public Long worldTime() {
+    // The world this run owns, not the copy the client is sent: a restore writes the server's
+    // clock and is read back in the same phase, while the client's copy arrives on its next sync.
+    net.minecraft.server.world.ServerWorld level = checkpointWorld();
+    if (level != null) {
+      return level.getTimeOfDay();
+    }
     Minecraft client = mc();
     return client.world == null ? null : client.world.getTimeOfDay();
   }
