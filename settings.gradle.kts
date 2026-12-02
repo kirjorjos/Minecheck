@@ -18,8 +18,8 @@ buildscript {
 
 plugins {
   id("dev.kikugie.stonecutter") version "0.9.8"
-  id("xyz.wagyourtail.unimined") version "1.4.1" apply false
-  id("org.gradle.toolchains.foojay-resolver-convention") version "0.9.0"
+  id("xyz.wagyourtail.unimined") version "1.4.2-SNAPSHOT" apply false
+  id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 
 rootProject.name = "Minecheck"
