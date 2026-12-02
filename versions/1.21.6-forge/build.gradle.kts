@@ -237,7 +237,9 @@ tasks.named("assemble") { dependsOn(productionJar) }
 // `build/classes`, resources under `build/resources`) hands FML a resource-only folder, which it
 // rejects with "constructed 0 mods" and "has mods that were not found". Writing the resources
 // beside the classes puts them back into the one entry FML scans; the shipped jar is unaffected.
-tasks.withType<org.gradle.language.jvm.tasks.ProcessResources>().configureEach {
+// Only the main resources: the test source set's are not FML's to scan, and moving them here too
+// makes shadowJar read a directory another task also writes.
+tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") {
   destinationDirectory.set(layout.buildDirectory.dir("classes/java/main"))
 }
 
