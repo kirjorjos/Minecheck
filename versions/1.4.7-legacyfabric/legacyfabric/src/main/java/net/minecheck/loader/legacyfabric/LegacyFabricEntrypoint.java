@@ -289,6 +289,10 @@ public final class LegacyFabricEntrypoint implements ModInitializer {
   /** Server tick start: a held clock parks the server thread here. */
   public static void onServerTickStart() {
     TickClock.get().awaitTick();
+    LegacyFabricEntrypoint entrypoint = instance;
+    if (entrypoint != null && entrypoint.serverPlatform != null) {
+      entrypoint.serverPlatform.rememberWorldTime();
+    }
   }
 
   /**

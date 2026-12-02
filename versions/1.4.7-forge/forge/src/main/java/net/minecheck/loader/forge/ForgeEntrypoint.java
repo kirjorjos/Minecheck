@@ -138,6 +138,9 @@ public class ForgeEntrypoint {
           }
           if (types.contains(TickType.SERVER)) {
             TickClock.get().awaitTick();
+            if (serverPlatform != null) {
+              serverPlatform.rememberWorldTime();
+            }
           }
           if (types.contains(TickType.RENDER) && client != null) {
             client.pinRenderTickDelta();

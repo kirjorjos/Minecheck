@@ -605,15 +605,19 @@ public class LegacyFabricServerPlatform extends ServerPlatformBase {
         });
   }
 
+  /** Total world time at the start of the tick, or -1 when nothing is being held. */
+  private volatile long heldTotalTime = -1L;
+
   /**
-   * Takes back the tick this line's server adds to the day time.
+   * Remembers how many ticks the world has run, before it runs the next one.
    *
    * <p>1.4.7 advances the day time on every server tick and never consults {@code doDaylightCycle},
-   * where the newer lines stop when the cycle is off. The run pins the cycle off, so the extra tick
-   * is removed here; an explicit move ({@code time set}, a restore) survives, because only the
-   * clock's own tick is taken back.
+   * where the newer lines stop when the cycle is off. The run pins the cycle off, so the tick it
+   * adds is taken back in {@link #holdWorldTime()}; the total time is the count of ticks the world
+   * itself ran, so a {@code time set} or a restore in between is left alone.
    */
-  public void holdWorldTime() {
+  public void rememberWorldTime() {
+    heldTotalTime = -1L;
     MinecraftServer s = server;
     if (s == null) {
       return;
@@ -622,7 +626,26 @@ public class LegacyFabricServerPlatform extends ServerPlatformBase {
     if (level == null || level.getGameRules().getBoolean("doDaylightCycle")) {
       return;
     }
-    level.setTimeOfDay((level.getTimeOfDay() + 23999L) % 24000L);
+    heldTotalTime = level.getLevelProperties().getTime();
+  }
+
+  /** Takes back the day-time ticks the world ran since {@link #rememberWorldTime()}. */
+  public void holdWorldTime() {
+    long total = heldTotalTime;
+    heldTotalTime = -1L;
+    MinecraftServer s = server;
+    if (total < 0L || s == null) {
+      return;
+    }
+    ServerWorld level = s.getWorld(0);
+    if (level == null) {
+      return;
+    }
+    long added = level.getLevelProperties().getTime() - total;
+    if (added <= 0L) {
+      return;
+    }
+    level.setTimeOfDay(Math.floorMod(level.getTimeOfDay() - added, 24000L));
   }
 
   @Override
