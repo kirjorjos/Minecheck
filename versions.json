@@ -78,6 +78,8 @@
     "1.21.8-neoforge:1.21.8:versions/1.21.8-neoforge/build.gradle.kts",
     "1.21.10-fabric:1.21.10:versions/1.21.10-fabric/build.gradle.kts",
     "1.21.10-forge:1.21.10:versions/1.21.10-forge/build.gradle.kts",
-    "1.21.10-neoforge:1.21.10:versions/1.21.10-neoforge/build.gradle.kts"
+    "1.21.10-neoforge:1.21.10:versions/1.21.10-neoforge/build.gradle.kts",
+    "1.21.11-fabric:1.21.11:versions/1.21.11-fabric/build.gradle.kts",
+    "1.21.11-forge:1.21.11:versions/1.21.11-forge/build.gradle.kts"
   ]
 }
