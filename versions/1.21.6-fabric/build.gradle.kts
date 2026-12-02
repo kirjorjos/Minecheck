@@ -56,7 +56,14 @@ unimined.minecraft {
   version(mcVersion)
   mappings { yarn(1) }
   fabric { loader("0.16.14") }
-  mods { modImplementation {} }
+  mods {
+    modImplementation {
+      // Unimined 1.x remaps @Mixin/@Shadow/@Overwrite in a mod jar but leaves @Inject/@At
+      // selectors to a refmap, which Fabric API stopped shipping at 0.128.2+1.21.6. Register
+      // tiny-remapper's own mixin extension so the selectors are remapped with the jar.
+      remapper { extension(net.fabricmc.tinyremapper.extension.mixin.MixinExtension()) }
+    }
+  }
   defaultRemapJar = false
 }
 

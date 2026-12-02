@@ -64,6 +64,10 @@ unimined.minecraft {
       // remapper rejects when its source is intermediary. The widening belongs to Fabric API's own
       // internals, so accepting it as-is is enough for this node to build and run.
       catchAWNamespaceAssertion()
+      // Unimined 1.x remaps @Mixin/@Shadow/@Overwrite in a mod jar but leaves @Inject/@At
+      // selectors to a refmap, which Fabric API stopped shipping at 0.128.2+1.21.6. Register
+      // tiny-remapper's own mixin extension so the selectors are remapped with the jar.
+      remapper { extension(net.fabricmc.tinyremapper.extension.mixin.MixinExtension()) }
     }
   }
   defaultRemapJar = false
