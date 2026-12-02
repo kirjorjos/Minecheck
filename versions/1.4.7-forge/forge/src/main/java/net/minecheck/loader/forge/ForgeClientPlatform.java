@@ -599,9 +599,11 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
     // manager that keeps its own copy, so the world a checkpoint reads back never saw it.
     net.minecraft.world.WorldServer level = checkpointWorld();
     if (level == null) {
+      LOG.warning("Minecheck: no owned world to set the time of day in");
       return integratedCommand("time set " + ticks);
     }
     level.setWorldTime(ticks);
+    LOG.info("Minecheck: the world time is set to " + ticks + " and reads " + level.getWorldTime());
     return true;
   }
 

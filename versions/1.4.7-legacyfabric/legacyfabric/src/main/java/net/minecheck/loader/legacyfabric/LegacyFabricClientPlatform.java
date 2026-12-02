@@ -644,9 +644,11 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
     // manager that keeps its own copy, so the world a checkpoint reads back never saw it.
     net.minecraft.server.world.ServerWorld level = checkpointWorld();
     if (level == null) {
+      LOG.warning("Minecheck: no owned world to set the time of day in");
       return integratedCommand("time set " + ticks);
     }
     level.setTimeOfDay(ticks);
+    LOG.info("Minecheck: the world time is set to " + ticks + " and reads " + level.getTimeOfDay());
     return true;
   }
 
