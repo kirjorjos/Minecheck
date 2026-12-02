@@ -391,4 +391,10 @@ public class ForgeEntrypoint {
     ForgeEntrypoint entrypoint = instance;
     return entrypoint == null ? null : entrypoint.server;
   }
+
+  /** The server-side platform, or {@code null} before the run built one. */
+  public static ForgeServerPlatform serverPlatform() {
+    ForgeEntrypoint entrypoint = instance;
+    return entrypoint == null ? null : entrypoint.serverPlatform;
+  }
 }

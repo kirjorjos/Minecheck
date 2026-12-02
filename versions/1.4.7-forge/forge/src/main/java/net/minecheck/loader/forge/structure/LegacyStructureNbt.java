@@ -84,12 +84,14 @@ public final class LegacyStructureNbt {
     NBTTagList palette = tag.getTagList("palette");
     NBTTagList blocks = tag.getTagList("blocks");
     if (blocks.tagCount() == 0) {
+      LOG.warning("Minecheck: the captured structure has no blocks");
       return false;
     }
     for (int i = 0; i < blocks.tagCount(); i++) {
       NBTTagCompound entry = (NBTTagCompound) blocks.tagAt(i);
       int[] rel = entry.getIntArray("pos");
       if (rel.length != 3) {
+        LOG.warning("Minecheck: a captured block has no position (" + rel.length + " values)");
         return false;
       }
       int stateIndex = entry.getInteger("state");
@@ -215,6 +217,9 @@ public final class LegacyStructureNbt {
       }
       NBTTagCompound nbt = new NBTTagCompound();
       entity.writeToNBT(nbt);
+      // `writeToNBT` leaves the type out; vanilla adds it when it writes a chunk, and without it
+      // the entity cannot be created again from the captured tag.
+      nbt.setString("id", EntityList.getEntityString(entity));
       NBTTagCompound entry = new NBTTagCompound();
       NBTTagList pos = new NBTTagList();
       pos.appendTag(new NBTTagDouble("", entity.posX));
@@ -247,8 +252,13 @@ public final class LegacyStructureNbt {
   private static boolean placeEntities(World world, NBTTagList entities) {
     for (int i = 0; i < entities.tagCount(); i++) {
       NBTTagCompound entry = (NBTTagCompound) entities.tagAt(i);
-      Entity entity = EntityList.createEntityFromNBT(entry.getCompoundTag("nbt"), world);
+      NBTTagCompound captured = entry.getCompoundTag("nbt");
+      Entity entity = EntityList.createEntityFromNBT(captured, world);
       if (entity == null) {
+        LOG.warning(
+            "Minecheck: the captured entity \""
+                + captured.getString("id")
+                + "\" could not be created in this world");
         return false;
       }
       NBTTagList pos = entry.getTagList("pos");

@@ -590,6 +590,16 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
 
   @Override
   public Long worldTime() {
+    // On the server thread, through the platform's queue when there is one: the world keeps ticking
+    // while a script step runs on its worker, so a direct read could land a tick away from the
+    // value a restore just wrote.
+    ForgeServerPlatform platform = ForgeEntrypoint.serverPlatform();
+    if (platform != null) {
+      Long time = platform.worldTime();
+      if (time != null) {
+        return time;
+      }
+    }
     // The world this run owns: a restore writes it, and the client's copy arrives on its own
     // schedule, so reading the copy would answer a tick the restore never set.
     net.minecraft.world.WorldServer level = checkpointWorld();
@@ -602,6 +612,12 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
 
   @Override
   public boolean setWorldTime(long ticks) {
+    // On the server thread, through the platform's queue when there is one: a direct write can land
+    // between the world's tick and the hold that takes that tick back.
+    ForgeServerPlatform platform = ForgeEntrypoint.serverPlatform();
+    if (platform != null && ForgeEntrypoint.server() != null) {
+      return platform.setWorldTime(ticks);
+    }
     // The world this run owns is set directly: this line's `time set` is answered by a command
     // manager that keeps its own copy, so the world a checkpoint reads back never saw it.
     net.minecraft.world.WorldServer level = checkpointWorld();
