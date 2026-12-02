@@ -85,6 +85,8 @@
     "26.1-fabric:26.1:versions/26.1-fabric/build.gradle.kts",
     "26.1.1-fabric:26.1.1:versions/26.1.1-fabric/build.gradle.kts",
     "26.1.1-forge:26.1.1:versions/26.1.1-forge/build.gradle.kts",
+    "26.1.2-fabric:26.1.2:versions/26.1.2-fabric/build.gradle.kts",
+    "26.1.2-forge:26.1.2:versions/26.1.2-forge/build.gradle.kts",
     "26.1.2-neoforge:26.1.2:versions/26.1.2-neoforge/build.gradle.kts"
   ]
 }
