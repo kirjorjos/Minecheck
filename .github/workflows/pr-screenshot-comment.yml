@@ -55,14 +55,15 @@ jobs:
           script: |
             const fs = require("node:fs");
             const run = context.payload.workflow_run;
-            // A loader id is what the matrix already accepts: lowercase, digits and dashes. The
-            // manifest arrives from the pull request's own artifacts, so the path is checked rather
-            // than trusted - it decides which baseline tree the post-merge chore later rewrites.
-            const baseline = /^tests\/baselines\/[a-z0-9][a-z0-9-]*\/[^/]+\.png$/;
+            // A loader id is what the matrix already accepts: lowercase, digits and dashes. The tree
+            // keeps the checkout's own baselines under `tests/baselines` and every other version's
+            // node under `versions/tests/<mc>/baselines`, and both are what the post-merge chore
+            // rewrites, so both are accepted. The manifest arrives from the pull request's own
+            // artifacts, so the path is checked rather than trusted.
+            const baseline = /^(tests|versions\/tests\/[0-9][^/]*)\/baselines\/[a-z0-9][a-z0-9-]*\/[^/]+\.png$/;
 
             // One JSON object per line, written by the screenshot task in report mode:
-            // {"path":"tests/baselines/fabric/world-settled.png","class":"change"}
-            const entries = [];
+            // {"path":"tests/baselines/fabric/world-settled.png","class":"change"}            const entries = [];
             if (fs.existsSync(process.env.MANIFEST)) {
               for (const line of fs.readFileSync(process.env.MANIFEST, "utf8").split("\n")) {
                 const trimmed = line.trim();
@@ -110,7 +111,9 @@ jobs:
             // mismatch is acted on: it decides which baseline tree the chore rewrites.
             const byLoader = new Map();
             for (const entry of entries) {
-              const loader = entry.path.split("/")[2];
+              // The loader is the segment before the file name, whichever baseline root the entry
+              // sits under.
+              const loader = entry.path.split("/").at(-2);
               if (!byLoader.has(loader)) byLoader.set(loader, []);
               byLoader.get(loader).push(entry);
             }

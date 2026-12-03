@@ -90,15 +90,15 @@ public abstract class MinecheckScreenshotBaselines extends DefaultTask {
   public abstract DirectoryProperty getCompareDir();
 
   /**
-   * Where report mode writes the baselines a run diverged from, one {@code tests/baselines/…} path
-   * per line. The pull-request workflow concatenates these into the list the comment job posts and
-   * the post-merge chore regenerates.
+   * Where report mode writes the baselines a run diverged from, one committed baseline path per
+   * line. The pull-request workflow concatenates these into the list the comment job posts and the
+   * post-merge chore regenerates.
    */
   @Internal
   public abstract RegularFileProperty getReportFile();
 
   /**
-   * The mismatch manifest: one JSON object per line, {@code {"path":"tests/baselines/…",
+   * The mismatch manifest: one JSON object per line, {@code {"path":"<baseline root>/<loader>/…",
    * "class":"addition"|"change"|"deletion"}}.
    *
    * <p>Report mode writes it; the determinism pass reads it. The classes are what make the second
@@ -109,8 +109,8 @@ public abstract class MinecheckScreenshotBaselines extends DefaultTask {
   public abstract RegularFileProperty getManifestFile();
 
   /**
-   * When set, a file naming the captures to compare — one {@code tests/baselines/<loader>/<file>}
-   * or {@code <loader>/<file>} per line. Anything else the run captured is counted but ignored.
+   * When set, a file naming the captures to compare — one committed baseline path or {@code
+   * <loader>/<file>} per line. Anything else the run captured is counted but ignored.
    *
    * <p>Used by the determinism pass, which reruns a suite and compares only the captures the first
    * pass found divergent: those are the pictures whose reproducibility decides the check.
@@ -138,6 +138,32 @@ public abstract class MinecheckScreenshotBaselines extends DefaultTask {
     return getProject()
         .fileTree(getBaselinesDir())
         .plus(getProject().fileTree(getLocalBaselinesDir()));
+  }
+
+  /** The baseline root's repository-relative path when the task's tree is not under the project. */
+  private static final String DEFAULT_BASELINE_PREFIX = "tests/baselines";
+
+  /**
+   * The committed baseline root as a repository-relative path: {@code tests/baselines} for the
+   * checkout's own tree, {@code versions/tests/1.20.1/baselines} for a node of the single tree.
+   *
+   * <p>Taken from {@link #getBaselinesDir()} instead of spelled out, because these are the paths
+   * the post-merge chore writes back: a node whose baselines live under {@code versions/tests/<mc>}
+   * has to name that tree, or the chore would write its captures over another version's pictures.
+   */
+  String baselinePrefix() {
+    Path project = getProject().getProjectDir().toPath().toAbsolutePath().normalize();
+    Path baselines = getBaselinesDir().get().getAsFile().toPath().toAbsolutePath().normalize();
+    Path relative;
+    try {
+      relative = project.relativize(baselines);
+    } catch (IllegalArgumentException e) {
+      return DEFAULT_BASELINE_PREFIX;
+    }
+    if (relative.isAbsolute() || relative.startsWith("..")) {
+      return DEFAULT_BASELINE_PREFIX;
+    }
+    return relative.toString().replace(java.io.File.separatorChar, '/');
   }
 
   @TaskAction
@@ -279,21 +305,20 @@ public abstract class MinecheckScreenshotBaselines extends DefaultTask {
       "; they are regenerated on the base branch after the merge";
 
   /**
-   * Writes the baseline paths behind report-mode failures ({@code
-   * tests/baselines/<loader>/<file>}), taken from each failure's first line — the comparator starts
-   * every block with the label it is about. Anything unparseable is skipped: this list drives a
-   * comment and a regeneration, so a missing entry degrades to "not reported", never to a wrong
-   * file.
+   * Writes the baseline paths behind report-mode failures ({@code <baseline
+   * root>/<loader>/<file>}), taken from each failure's first line — the comparator starts every
+   * block with the label it is about. Anything unparseable is skipped: this list drives a comment
+   * and a regeneration, so a missing entry degrades to "not reported", never to a wrong file.
    */
   private void writeReport(List<String> failures, Path active) {
     if (getReportFile().isPresent()) {
       Path file = getReportFile().get().getAsFile().toPath();
-      List<String> paths = divergedBaselines(failures);
+      List<String> paths = divergedBaselines(failures, baselinePrefix());
       if (paths.isEmpty()
           && failures.stream().anyMatch(f -> f.startsWith("capture profile changed"))) {
         // A changed profile says every picture of this loader is stale — the failure names no
         // single file, so the whole loader's set is what the comment and the chore have to name.
-        paths = allBaselines(active);
+        paths = allBaselines(active, baselinePrefix());
       }
       try {
         Files.createDirectories(file.getParent());
@@ -306,7 +331,7 @@ public abstract class MinecheckScreenshotBaselines extends DefaultTask {
 
   /**
    * Writes the mismatch classes the determinism pass and the post-merge chore read: one JSON line
-   * per mismatch, {@code tests/baselines/<loader>/<file>.png} plus {@code addition}, {@code change}
+   * per mismatch, {@code <baseline root>/<loader>/<file>.png} plus {@code addition}, {@code change}
    * or {@code deletion}.
    *
    * <p>A missing baseline is an addition, a differing picture is a change, and a baseline no
@@ -322,18 +347,18 @@ public abstract class MinecheckScreenshotBaselines extends DefaultTask {
     java.util.Map<String, String> kinds = new java.util.TreeMap<>();
     for (String failure : result.failures()) {
       boolean addition = failure.startsWith("no baseline for ");
-      for (String path : divergedBaselines(List.of(failure))) {
+      for (String path : divergedBaselines(List.of(failure), baselinePrefix())) {
         kinds.put(path, addition ? "addition" : "change");
       }
     }
     if (kinds.isEmpty()
         && result.failures().stream().anyMatch(f -> f.startsWith("capture profile changed"))) {
-      for (String path : allBaselines(active)) {
+      for (String path : allBaselines(active, baselinePrefix())) {
         kinds.put(path, "change");
       }
     }
     for (String unused : result.unused()) {
-      kinds.put("tests/baselines/" + unused, "deletion");
+      kinds.put(baselinePrefix() + "/" + unused, "deletion");
     }
     List<String> lines = new ArrayList<>();
     for (java.util.Map.Entry<String, String> entry : kinds.entrySet()) {
@@ -377,22 +402,29 @@ public abstract class MinecheckScreenshotBaselines extends DefaultTask {
         continue;
       }
       String label = path.group(1);
-      if (label.startsWith("tests/baselines/")) {
-        label = label.substring("tests/baselines/".length());
+      for (String prefix : List.of(baselinePrefix() + "/", DEFAULT_BASELINE_PREFIX + "/")) {
+        if (label.startsWith(prefix)) {
+          label = label.substring(prefix.length());
+          break;
+        }
       }
       classes.put(label, kind.group(1));
     }
     return classes;
   }
 
-  /** Every {@code tests/baselines/<loader>/<png>} in a baseline directory, sorted. */
-  static List<String> allBaselines(Path activeDir) {
+  /**
+   * Every committed baseline in a baseline directory, sorted: {@code <root>/<loader>/<png>} where
+   * {@code root} is the tree the task compares against ({@code tests/baselines}, or a node's {@code
+   * versions/tests/<mc>/baselines}).
+   */
+  static List<String> allBaselines(Path activeDir, String root) {
     List<String> paths = new ArrayList<>();
     String loader = activeDir.getFileName().toString();
     try (java.util.stream.Stream<Path> files = Files.list(activeDir)) {
       files
           .filter(p -> p.getFileName().toString().endsWith(".png"))
-          .forEach(p -> paths.add("tests/baselines/" + loader + "/" + p.getFileName()));
+          .forEach(p -> paths.add(root + "/" + loader + "/" + p.getFileName()));
     } catch (IOException e) {
       return paths;
     }
@@ -400,8 +432,8 @@ public abstract class MinecheckScreenshotBaselines extends DefaultTask {
     return paths;
   }
 
-  /** The {@code tests/baselines/…} paths named by a comparison's failure blocks, deduplicated. */
-  static List<String> divergedBaselines(List<String> failures) {
+  /** The committed baseline paths named by a comparison's failure blocks, deduplicated. */
+  static List<String> divergedBaselines(List<String> failures, String root) {
     List<String> paths = new ArrayList<>();
     for (String failure : failures) {
       String first = failure.split("\n", 2)[0];
@@ -410,7 +442,7 @@ public abstract class MinecheckScreenshotBaselines extends DefaultTask {
       if (!token.endsWith(".png")) {
         continue;
       }
-      String path = "tests/baselines/" + token;
+      String path = root + "/" + token;
       if (!paths.contains(path)) {
         paths.add(path);
       }

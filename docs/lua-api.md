@@ -872,7 +872,7 @@ Two names can never be used twice in a run: a second capture would either overwr
 
 #### Where captures go, and the baselines that check them
 
-Captures land in the run directory: `src/<loader>/mod/run/client/screenshots/<name>.png`. The suite's committed baselines live in `tests/baselines/<loader>/<name>.png` and are compared by the loader's `test<Loader>Shots` Gradle task after `run<Loader>Shots` produced them. Local runs compare against `tests/local-baselines/<loader>/` (git-ignored) instead, because a picture rendered by a different GPU than CI's says nothing about the code:
+Captures land in the run directory: `src/<loader>/mod/run/client/screenshots/<name>.png`. The suite's committed baselines live beside the node — `tests/baselines/<loader>/<name>.png` for the 1.21.4 node, `versions/tests/<mc>/baselines/<loader>/<name>.png` for any other — and are compared by the node's `test-<node>-shots` Gradle task after `run-<node>-shots` produced them. Local runs compare against the node's `local-baselines/<loader>/` (git-ignored) instead, because a picture rendered by a different GPU than CI's says nothing about the code:
 
 The comparison is **exact bytes**: a capture passes only when every pixel is identical to its baseline. That is possible because the client pins its render delta to 1 (`ClientPlatform#pinRenderTickDelta`), the scenes are static by construction and the profile is fixed — the fraction of a tick used to be the one input left over, and it moved the lighting of the whole frame by a level. A changed pixel, a missing HUD element or a different GUI all fail; there is no allowance to hide behind.
 
