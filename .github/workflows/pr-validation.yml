@@ -122,7 +122,7 @@ jobs:
 
       - name: Take a place in the queue and wait for the grant
         id: take
-        uses: kirjorjos/ci/minecraft-mods/types/slot/run@minecraft-mods/v3
+        uses: kirjorjos/ci/mc-mods-version-branches/types/slot/run@mc-mods-version-branches/v4
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         with:
@@ -141,7 +141,7 @@ jobs:
     name: Build + tests
     needs: [slot]
     if: needs.slot.result == 'success'
-    uses: kirjorjos/ci/.github/workflows/type-matrix.yml@minecraft-mods/v3
+    uses: kirjorjos/ci/.github/workflows/type-matrix.yml@mc-mods-version-branches/v4
     with:
       checkout_ref: refs/pull/${{ github.event.pull_request.number }}/head
       compare_baselines: ${{ github.event.pull_request.base.ref }}
@@ -170,7 +170,7 @@ jobs:
           token: ${{ steps.app.outputs.token }}
 
       - name: Give the slot back
-        uses: kirjorjos/ci/minecraft-mods/types/slot/run@minecraft-mods/v3
+        uses: kirjorjos/ci/mc-mods-version-branches/types/slot/run@mc-mods-version-branches/v4
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         with:
