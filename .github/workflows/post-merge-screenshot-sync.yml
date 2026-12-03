@@ -71,7 +71,7 @@ jobs:
 
       - name: Wait for the grant
         if: steps.guard.outputs.skip == 'false'
-        uses: kirjorjos/ci/minecraft-mods/types/slot/run@minecraft-mods/v3
+        uses: kirjorjos/ci/mc-mods-version-branches/types/slot/run@mc-mods-version-branches/v4
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         with:
@@ -393,7 +393,7 @@ jobs:
           token: ${{ steps.app.outputs.token }}
 
       - name: Give the slot back
-        uses: kirjorjos/ci/minecraft-mods/types/slot/run@minecraft-mods/v3
+        uses: kirjorjos/ci/mc-mods-version-branches/types/slot/run@mc-mods-version-branches/v4
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         with:
