@@ -1,5 +1,9 @@
 import java.io.File
 import java.io.FileInputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+import java.util.zip.ZipFile
 import net.minecheck.gradle.LaunchDescriptor
 
 plugins {
@@ -65,6 +69,30 @@ repositories {
   maven("https://api.modrinth.com/maven") { content { includeGroup("maven.modrinth") } }
 }
 
+// QSL base is the one Quilt library this loader links against (its `init` entrypoint), and QFAPI
+// cannot share a runtime with plain Fabric API: both provide the same mod ids, so the loader
+// refuses the pair. Fabric API, which the mod itself compiles against, stays on the classpath; QSL
+// base is compiled against directly and ships as a nested mod (see shadowJar).
+repositories {
+  maven("https://maven.quiltmc.org/repository/release") {
+    content { includeGroup("org.quiltmc.qsl.core") }
+  }
+}
+
+val qslBaseVersion = "6.3.0+1.20.1"
+val qslBaseJarEntry = "META-INF/jars/qsl_base-$qslBaseVersion.jar"
+
+/** QSL base as the mod jar the shipped jar nests, rather than as classes it unpacks. */
+val qslBaseMod: FileCollection =
+  configurations.detachedConfiguration(
+    dependencies.create("org.quiltmc.qsl.core:qsl_base:$qslBaseVersion") { isTransitive = false }
+  )
+
+// The nested mod has to exist on the development classpath too: Quilt Loader reads `jars` out of
+// quilt.mod.json there, and a listed jar it cannot open is a hard failure. The shipped archive gets
+// it from the shadow jar instead, which drops jar files it copies.
+tasks.processResources { from(qslBaseMod) { into("META-INF/jars") } }
+
 // quilt.mod.json is templated so its Minecraft bound cannot drift from gradle.properties.
 tasks.processResources {
   // The one declaration of the flat world (also written into the dedicated server's
@@ -73,7 +101,8 @@ tasks.processResources {
   inputs.property("minecraftVersion", mcVersion)
   inputs.property("modVersion", project.version)
   filesMatching("quilt.mod.json") {
-    expand("licence" to providers.gradleProperty("licence").get(),
+    expand("qsl_base_jar" to qslBaseJarEntry,
+      "licence" to providers.gradleProperty("licence").get(),
       "version" to project.version.toString(), "minecraft_version" to mcVersion)
   }
 }
@@ -82,7 +111,36 @@ val jeiVersion = "15.20.0.106"
 val reiVersion = "12.1.785+fabric"
 val clothConfigVersion = "11.1.136+fabric"
 val architecturyVersion = "9.2.14+fabric"
+
+// Cloth Config ships its `me.shedaniel.math` library as a nested jar, and a development run does
+// not expand Jar-in-Jar for classpath mods — while REI links against those classes directly
+// (`me.shedaniel/math/Point` in `ClientInternals`). So the dev launch is handed the library as a
+// mod of its own. The Forge build of the same Cloth version has the classes merged in, so only the
+// loaders Quilt shares its dependencies with need it.
 val basicMathVersion = "0.6.1"
+val basicMathJar = layout.buildDirectory.file("minecheck/cloth-basic-math-$basicMathVersion.jar")
+val extractBasicMath =
+  tasks.register("extractBasicMath") {
+    val cloth =
+      configurations.detachedConfiguration(
+        dependencies.create("maven.modrinth:cloth-config:$clothConfigVersion") {
+          isTransitive = false
+        }
+      )
+    inputs.files(cloth)
+    outputs.file(basicMathJar)
+    doLast {
+      val out = basicMathJar.get().asFile
+      out.parentFile.mkdirs()
+      val nested = "META-INF/jars/basic-math-$basicMathVersion.jar"
+      ZipFile(cloth.singleFile).use { zip ->
+        val entry =
+          zip.getEntry(nested)
+            ?: throw GradleException("$nested is not in ${cloth.singleFile.name}")
+        zip.getInputStream(entry).use { input -> out.outputStream().use { input.copyTo(it) } }
+      }
+    }
+  }
 
 dependencies {
 
@@ -104,7 +162,12 @@ dependencies {
   // A plain library (no Minecraft classes), so it goes on the classpath rather than through
   // unimined's mod remapping; the development loader still discovers it by its fabric.mod.json.
   implementation(fabricClasses)
-  add("modImplementation", "org.quiltmc.quilted-fabric-api:quilted-fabric-api:7.7.0+0.92.2-1.20.1")
+  // A plain library (no Minecraft classes), so it goes on the classpath rather than through
+  // unimined's mod remapping; the development loader still discovers it by its quilt.mod.json.
+  implementation(files(basicMathJar).builtBy(extractBasicMath))
+  // QFAPI bundles QSL base, but a development classpath does not expand Jar-in-Jar, so the
+  // entrypoint interface is compiled against the artifact the shipped jar nests.
+  compileOnly("org.quiltmc.qsl.core:qsl_base:$qslBaseVersion")
   add("modImplementation", "maven.modrinth:emi:$emiVersion") { isTransitive = false }
 }
 
@@ -123,6 +186,42 @@ tasks.shadowJar {
   exclude("assets/emi/**")
   exclude("emi.mixins.json")
   exclude("emi-fabric.mixins.json")
+}
+
+// Shadow unpacks, or drops, every jar file it copies, and the development classpath carries the
+// nested mod it read from quilt.mod.json as a plain file. So the archive is extended after it is
+// written, with the same jar of the same name the shipped metadata lists.
+tasks.shadowJar {
+  inputs.files(qslBaseMod)
+  exclude("META-INF/jars/**")
+  doLast {
+    val jar = archiveFile.get().asFile
+    val nested = qslBaseMod.singleFile
+    val entryName = qslBaseJarEntry
+    check(nested.name == entryName.substringAfterLast('/')) {
+      "quilt.mod.json names $entryName but $nested resolved"
+    }
+    val rewritten = File(jar.parentFile, "${jar.name}.tmp")
+    ZipInputStream(jar.inputStream().buffered()).use { input ->
+      ZipOutputStream(rewritten.outputStream().buffered()).use { output ->
+        var entry = input.nextEntry
+        while (entry != null) {
+          if (entry.name != entryName) {
+            output.putNextEntry(ZipEntry(entry.name))
+            if (!entry.isDirectory) input.copyTo(output)
+            output.closeEntry()
+          }
+          input.closeEntry()
+          entry = input.nextEntry
+        }
+        output.putNextEntry(ZipEntry(entryName))
+        nested.inputStream().use { it.copyTo(output) }
+        output.closeEntry()
+      }
+    }
+    jar.delete()
+    rewritten.renameTo(jar)
+  }
 }
 
 tasks.named("jar") {

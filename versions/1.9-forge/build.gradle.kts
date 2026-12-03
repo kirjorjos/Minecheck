@@ -95,6 +95,11 @@ val lwjgl2Natives by configurations.creating
 dependencies {
   implementation("com.google.code.gson:gson:2.11.0")
   implementation("org.luaj:luaj-jse:3.0.1")
+  // Forge's 1.9 patches link against fastutil (`PlayerList#getEntityViewDistance`), but 1.9's own
+  // launcher manifest predates it: 1.9.4 added it as a library, and that is the release this line
+  // takes. Without it a dev world dies while the integrated server starts, with
+  // `NoClassDefFoundError: it/unimi/dsi/fastutil/longs/Long2ObjectMap`.
+  implementation("it.unimi.dsi:fastutil:7.0.12_mojang")
 
   testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
   // The published nightly carries x86 natives only, which a 64-bit JVM cannot load (the client
@@ -316,6 +321,8 @@ tasks.shadowJar {
   exclude("architectury.accessWidener")
   exclude("architectury.mixins.json")
   exclude("META-INF/services/dev.architectury.**")
+  // fastutil is a development dependency only: a Forge launcher already supplies it.
+  exclude("it/unimi/**")
   exclude("META-INF/jars/**")
 }
 
@@ -600,7 +607,7 @@ fun legacyClasspathFile(runTask: JavaExec?): File {
 }
 
 /**
- * Puts this module's plain libraries (currently LuaJ) on the game layer.
+ * Puts this module's plain libraries (LuaJ and fastutil) on the game layer.
  *
  * <p>Unimined only merges the mod's own classes into the module it launches; a library the mod
  * needs at construction time is on the Gradle runtime classpath but invisible to Forge's {@code
@@ -613,7 +620,7 @@ fun patchGameLayerClasspath(runTask: JavaExec? = null) {
   val file = legacyClasspathFile(runTask)
   if (!file.isFile) {
     logger.warn(
-      "Minecheck: no Forge legacy classpath file at {} — LuaJ will not be on the game layer",
+      "Minecheck: no Forge legacy classpath file at {} — LuaJ and fastutil will not be on the game layer",
       file,
     )
     return
@@ -623,7 +630,7 @@ fun patchGameLayerClasspath(runTask: JavaExec? = null) {
     configurations.runtimeClasspath
       .get()
       .files
-      .filter { !it.isDirectory && it.name.contains("luaj") }
+      .filter { !it.isDirectory && (it.name.contains("luaj") || it.name.contains("fastutil")) }
       .filter { !text.contains(it.absolutePath) }
   if (missing.isEmpty()) {
     return

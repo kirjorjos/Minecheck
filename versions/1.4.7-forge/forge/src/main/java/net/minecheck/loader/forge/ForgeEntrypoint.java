@@ -183,6 +183,11 @@ public class ForgeEntrypoint {
     dedicated = FMLCommonHandler.instance().getSide().isServer();
     client = dedicated ? null : new ForgeClientPlatform(configDir);
     clientHooks = dedicated ? null : new ForgeClientHooks();
+    if (!dedicated) {
+      // 1.4.7 loads translations by exact case, and the pinned options.txt carries the modern
+      // lowercase code; the client reads these settings right after this event.
+      ForgeClientHooks.canonicaliseLanguage();
+    }
     // Both sides have one. A dedicated server needs it to answer every server-side script action,
     // and a client needs it to query its integrated server.
     serverPlatform = new ForgeServerPlatform();

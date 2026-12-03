@@ -32,6 +32,7 @@ import net.minecraft.client.gui.GuiDisconnected;
 import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
+import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.gui.inventory.GuiEditSign;
 import net.minecraft.client.multiplayer.GuiConnecting;
@@ -2077,6 +2078,32 @@ public final class ForgeClientPlatform implements ClientPlatform {
   }
 
   /** One attempt at a capture, on the client thread. */
+  /**
+   * The GUI scale the packed profile's crop regions are measured in.
+   *
+   * <p>This node compiles against the 1.8.8 mapping, whose {@code ScaledResolution} takes the
+   * framebuffer size, but a Forge 1.8 runtime carries the original class, which sizes itself from
+   * the display and has only a one-argument constructor. Asking for whichever constructor the
+   * running class actually has keeps both working; a direct call to the mapped one dies with
+   * {@code NoSuchMethodError} the moment a script takes a screenshot.
+   */
+  private static int guiScaleFactor(Minecraft client, int width, int height) {
+    try {
+      Object resolution;
+      try {
+        resolution =
+            ScaledResolution.class
+                .getConstructor(Minecraft.class, int.class, int.class)
+                .newInstance(client, width, height);
+      } catch (NoSuchMethodException e) {
+        resolution = ScaledResolution.class.getConstructor(Minecraft.class).newInstance(client);
+      }
+      return (Integer) ScaledResolution.class.getMethod("getScaleFactor").invoke(resolution);
+    } catch (ReflectiveOperationException e) {
+      throw new IllegalStateException("could not read the client's GUI scale", e);
+    }
+  }
+
   private void captureScreenshot(ScreenshotRequest request, boolean write) {
     Minecraft client = mc();
     boolean clearChat = !request.chatVisible() && client.theWorld != null;
@@ -2118,10 +2145,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
       return;
     }
 
-    int guiScale =
-        new net.minecraft.client.gui.ScaledResolution(
-                client, Display.getWidth(), Display.getHeight())
-            .getScaleFactor();
+    int guiScale = guiScaleFactor(client, Display.getWidth(), Display.getHeight());
     int x = 0;
     int y = 0;
     int cropWidth = frameWidth;
