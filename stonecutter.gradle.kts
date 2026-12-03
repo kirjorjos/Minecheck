@@ -114,8 +114,20 @@ fun nodeLifecycle(
       )
       serverRunDir.set(file("$runRoot/run/server").absolutePath)
       worldName.set("minecheck_world")
+      // One template per node. A world another line generated is not this line's world: 1.4.7
+      // reads no `generatorName` from a newer level and falls back to generated terrain, and a
+      // level it wrote is not the chunk format a 1.21 line expects to read back.
+      serverWorldTemplate.set(file("$runRoot/build/minecheck/server-world-template").absolutePath)
       serverPort.set("25565")
       levelSeed.set("0")
+      // 1.4.7's flat generator reads `generator-settings` as its own layer string, not as the flat
+      // world's JSON declaration: given the JSON it gives up and generates the default terrain,
+      // which put the fixtures' fixed coordinates inside generated ground. Its built-in flat preset
+      // is exactly the declared layers (bedrock, two dirt, grass), so asking for no declaration is
+      // the same world.
+      if (node.startsWith("1.4.7-")) {
+        serverGeneratorSettings.set("")
+      }
     }
   }
   return taskName

@@ -151,6 +151,15 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
   public abstract Property<String> getLevelSeed();
 
   /**
+   * The {@code generator-settings} line the dedicated server is given. It defaults to the flat
+   * world's declaration ({@code tests/flat-world.json}); a line whose flat generator cannot read
+   * that declaration sets it to the empty string, which asks for that line's built-in preset.
+   */
+  @Input
+  @Optional
+  public abstract Property<String> getServerGeneratorSettings();
+
+  /**
    * Directory holding one already-generated copy of the server's world, reused instead of
    * regenerating the same seeded world for every suite.
    *
@@ -1162,10 +1171,11 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
     // so the server's surface and the client's cannot disagree. A properties value cannot span
     // lines, hence the newline strip.
     Path flatWorld = getProject().getRootProject().file("tests/flat-world.json").toPath();
+    String configured = getServerGeneratorSettings().getOrNull();
     try {
-      sb.append("generator-settings=")
-          .append(Files.readString(flatWorld).replace("\n", ""))
-          .append('\n');
+      String settings =
+          configured != null ? configured : Files.readString(flatWorld).replace("\n", "");
+      sb.append("generator-settings=").append(settings.replace("\n", "")).append('\n');
     } catch (IOException e) {
       throw new GradleException("could not read the flat world declaration " + flatWorld, e);
     }

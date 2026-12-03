@@ -419,12 +419,14 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
       player.readFromNBT(completeTag(tag, player));
       net.minecraft.nbt.NBTTagList pos = tag.getTagList("Pos");
       if (pos.tagCount() == 3) {
-        player.setLocationAndAngles(
+        // `setLocationAndAngles` moves the server player only. The client keeps the position the
+        // mutated checkpoint left it at, and its next move packet drags the server back, so a
+        // restored arena read as the mutated `Pos` again. `setPositionAndUpdate` is the teleport
+        // that tells the client (S18) as well as moving the server player.
+        player.setPositionAndUpdate(
             ((net.minecraft.nbt.NBTTagDouble) pos.tagAt(0)).data,
             ((net.minecraft.nbt.NBTTagDouble) pos.tagAt(1)).data,
-            ((net.minecraft.nbt.NBTTagDouble) pos.tagAt(2)).data,
-            player.rotationYaw,
-            player.rotationPitch);
+            ((net.minecraft.nbt.NBTTagDouble) pos.tagAt(2)).data);
       }
       return true;
     } catch (Exception e) {
