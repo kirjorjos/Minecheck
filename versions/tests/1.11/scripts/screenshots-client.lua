@@ -204,8 +204,15 @@ minecheck.expect(night.width == frameWidth, "world-night is " .. frameWidth .. "
 -- CreativeInventoryScreen and its tabs are item models: the compass and clock needles are
 -- re-derived on every frame, which measured 24-56 pixels moving on *every* consecutive frame — a
 -- picture no amount of settling makes reproducible. A block menu has no such element.
-command("setblock 1 " .. SURFACE_Y .. " 0 minecraft:crafting_table")
-local tablePos = { x = 1, y = SURFACE_Y, z = 0 }
+-- Relative to where the player stands, not to the origin: the spawn point is not the origin on
+-- every line (1.8 spawned at x=508), and a table at (1, SURFACE_Y, 0) is then hundreds of blocks
+-- from the camera, where no aim or click can reach it.
+local here = minecheck.getPlayer()
+local tableX = math.floor(here.pos.x) + 1
+local tableY = math.floor(here.pos.y)
+local tableZ = math.floor(here.pos.z)
+command("setblock " .. tableX .. " " .. tableY .. " " .. tableZ .. " minecraft:crafting_table")
+local tablePos = { x = tableX, y = tableY, z = tableZ }
 minecheck.expect(
   minecheck.waitFor(function()
     return minecheck.getBlock(tablePos) ~= nil
@@ -217,12 +224,12 @@ minecheck.expect(
 -- a ray to it grazes the edge and the click that opens the menu hits nothing. `openScreen` with a
 -- position aims and clicks in one step, so the aim is confirmed here instead and the click follows
 -- the crosshair.
-local tableCentre = { x = 1.5, y = SURFACE_Y + 0.5, z = 0.5 }
+local tableCentre = { x = tableX + 0.5, y = tableY + 0.5, z = tableZ + 0.5 }
 minecheck.expect(minecheck.lookAt(tableCentre.x, tableCentre.y, tableCentre.z), "aimed at the table")
 minecheck.expect(
   minecheck.waitFor(function()
     local hit = minecheck.getTargetBlock(minecheck.getPlayer())
-    return hit ~= nil and hit.x == 1 and hit.y == SURFACE_Y and hit.z == 0
+    return hit ~= nil and hit.x == tableX and hit.y == tableY and hit.z == tableZ
   end, 10),
   "the crosshair is on the table"
 )

@@ -199,6 +199,24 @@ public class ForgeServerPlatform implements ServerPlatform {
           if (conditional != null) {
             return conditional;
           }
+          // A client script's `/tp @s ...` names the player the client drives, but this side's
+          // sender is the console, which has no entity: `@s` resolves against the lone player
+          // before dispatch, or the command reports success and nothing moves.
+          // The six-argument teleport (position and rotation) arrives after this line: the angles
+          // are dropped here and the position still lands, which is the part the scene pins.
+          String[] parts = line.trim().split("\\s+");
+          if (parts.length == 7 && parts[0].equals("tp")) {
+            line = String.join(" ", java.util.Arrays.copyOf(parts, 5));
+          }
+          if (line.contains("@s")) {
+            java.util.List connected = s.getConfigurationManager().playerEntityList;
+            if (!connected.isEmpty()) {
+              line =
+                  line.replace(
+                      "@s",
+                      ((net.minecraft.entity.player.EntityPlayerMP) connected.get(0)).getCommandSenderName());
+            }
+          }
           return s.getCommandManager().executeCommand(s, line);
         });
   }

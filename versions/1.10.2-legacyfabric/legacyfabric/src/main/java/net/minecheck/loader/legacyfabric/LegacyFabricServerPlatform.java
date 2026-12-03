@@ -193,6 +193,20 @@ public class LegacyFabricServerPlatform implements ServerPlatform {
           // Every 1.9.4 command root returns void, so the handler answers 0 for a command that
           // succeeded; the earlier lines answered 1, and a fixture reads that count back. An
           // executed command therefore reports at least one.
+          // A client script's `/tp @s ...` names the player the client drives, but this side's
+          // sender is the console, which has no entity: `@s` resolves against the lone player
+          // before dispatch, or the command reports success and nothing moves.
+          if (line.contains("@s")) {
+            java.util.List connected = s.getPlayerManager().getPlayers();
+            if (!connected.isEmpty()) {
+              line =
+                  line.replace(
+                      "@s",
+                      ((net.minecraft.entity.player.ServerPlayerEntity) connected.get(0))
+                          .getGameProfile()
+                          .getName());
+            }
+          }
           int result = s.getCommandManager().execute(s, line);
           return Math.max(1, result);
         });

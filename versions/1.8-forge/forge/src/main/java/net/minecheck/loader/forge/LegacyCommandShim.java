@@ -473,7 +473,7 @@ final class LegacyCommandShim {
   }
 
   private static String playerName(Entity entity) {
-    return entity instanceof EntityPlayer ? ((EntityPlayer) entity).getCommandSenderName() : "";
+    return entity instanceof EntityPlayer ? ((EntityPlayer) entity).getGameProfile().getName() : "";
   }
 
   private static String stripQuotes(String value) {

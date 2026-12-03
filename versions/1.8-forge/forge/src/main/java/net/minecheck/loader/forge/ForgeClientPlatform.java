@@ -830,7 +830,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
                             text.startsWith("/")
                                 ? LegacyCommandShim.expandForLegacy(
                                     text.substring(1),
-                                    player.getCommandSenderName(),
+                                    player.getGameProfile().getName(),
                                     player.posX,
                                     feetY(player),
                                     player.posZ)
@@ -1092,7 +1092,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
     // The feet, from the bounding box: on this line {@code posY} is the eye position, a full eye
     // height above the feet.
     return new PlayerInfo(
-        player.getCommandSenderName(),
+        player.getGameProfile().getName(),
         player.posX,
         feetY(player),
         player.posZ,
@@ -1178,7 +1178,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
     // every script (the crosshair test's whole first expectation).
     if (client.thePlayer == null
         || client.theWorld == null
-        || !client.thePlayer.getCommandSenderName().equals(entityName)) {
+        || !client.thePlayer.getGameProfile().getName().equals(entityName)) {
       return null;
     }
     return getCrosshairBlock();
@@ -1277,7 +1277,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
     List<String> lines =
         LegacyCommandShim.expandForLegacy(
             LegacyCommandShim.translate(command.startsWith("/") ? command.substring(1) : command),
-            player.getCommandSenderName(),
+            player.getGameProfile().getName(),
             player.posX,
             feetY(player),
             player.posZ);
@@ -1285,7 +1285,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
     EntityPlayerMP self =
         server == null
             ? null
-            : server.getConfigurationManager().getPlayerByUsername(player.getCommandSenderName());
+            : server.getConfigurationManager().getPlayerByUsername(player.getGameProfile().getName());
     if (self == null) {
       for (String line : lines) {
         client.getNetHandler().addToSendQueue(new C01PacketChatMessage("/" + line));

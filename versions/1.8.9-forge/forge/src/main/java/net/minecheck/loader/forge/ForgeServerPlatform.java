@@ -165,6 +165,18 @@ public class ForgeServerPlatform implements ServerPlatform {
           MinecraftServer s = requireServer();
           String line =
               LegacyCommandShim.translate(command.startsWith("/") ? command.substring(1) : command);
+          // A client script's `/tp @s ...` names the player the client drives, but this side's
+          // sender is the console, which has no entity: `@s` resolves against the lone player
+          // before dispatch, or the command reports success and nothing moves.
+          if (line.contains("@s")) {
+            java.util.List connected = s.getConfigurationManager().playerEntityList;
+            if (!connected.isEmpty()) {
+              line =
+                  line.replace(
+                      "@s",
+                      ((net.minecraft.entity.player.EntityPlayerMP) connected.get(0)).getName());
+            }
+          }
           WorldServer world = s.worldServerForDimension(0);
           Integer rule = LegacyCommandShim.gameruleValue(world, line);
           if (rule != null) {

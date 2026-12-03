@@ -232,6 +232,23 @@ public class LegacyFabricServerPlatform extends ServerPlatformBase {
           if (gave != null) {
             return gave;
           }
+          // The six-argument teleport (position and rotation) arrives after this line: the angles
+          // are dropped here and the position still lands, which is the part the scene pins.
+          String[] parts = line.trim().split("\\s+");
+          if (parts.length == 7 && parts[0].equals("tp")) {
+            line = String.join(" ", java.util.Arrays.copyOf(parts, 5));
+          }
+          // A client script's `/tp @s ...` names the player the client drives, but this side's
+          // sender is the console, which has no entity: `@s` resolves against the lone player
+          // before dispatch, or the command reports success and nothing moves.
+          if (line.contains("@s")) {
+            java.util.List connected = s.getPlayerManager().players;
+            if (!connected.isEmpty()) {
+              line =
+                  line.replace(
+                      "@s", ((net.minecraft.entity.player.ServerPlayerEntity) connected.get(0)).username);
+            }
+          }
           ((net.minecraft.server.command.CommandRegistry) s.getCommandManager())
               .executeCommand(s, line);
           // This line's command API returns nothing: a command that parses and runs has
