@@ -1,4 +1,4 @@
-package net.minecheck.loader.forge;
+package net.minecheck.loader.neoforge;
 
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.util.function.Supplier;
@@ -25,7 +25,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlac
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 
-public class ForgeServerPlatform implements ServerPlatform {
+public class NeoForgeServerPlatform implements ServerPlatform {
 
   private static final java.util.logging.Logger LOG =
       java.util.logging.Logger.getLogger("Minecheck");
@@ -133,7 +133,7 @@ public class ForgeServerPlatform implements ServerPlatform {
                 pos,
                 pos,
                 new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings(),
-                level.random,
+                level.getRandom(),
                 2);
           } catch (java.io.IOException e) {
             LOG.log(java.util.logging.Level.WARNING, "Minecheck: could not read structure NBT", e);
@@ -342,6 +342,7 @@ public class ForgeServerPlatform implements ServerPlatform {
     if (s == null) {
       return null;
     }
+    // The overworld's day time, the value `time query daytime` reports.
     return onServerThread(() -> overworld().getDayTime());
   }
 

@@ -1,5 +1,11 @@
 import java.io.File
 import java.io.FileInputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.jar.Manifest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import net.minecheck.gradle.LaunchDescriptor
 
 plugins {
@@ -11,7 +17,7 @@ plugins {
 
 java { toolchain { languageVersion.set(JavaLanguageVersion.of(21)) } }
 
-// Node script for the forge nodes: the module's configuration with the Minecraft version taken
+// Node script for the neoforge nodes: the module's configuration with the Minecraft version taken
 // from the Stonecutter node and the sources vendored beside it, because the shared src/ tree is not
 // preprocessed for this Minecraft version.
 val mcVersion = stonecutter.current.version
@@ -19,11 +25,11 @@ val mcVersion = stonecutter.current.version
 val nodeRoot = layout.projectDirectory.dir(".")
 sourceSets.main.get().java.srcDir(nodeRoot.dir("common/src/main/java"))
 sourceSets.main.get().java.srcDir(nodeRoot.dir("platform-api/src/main/java"))
-sourceSets.main.get().java.srcDir(nodeRoot.dir("forge/src/main/java"))
-sourceSets.main.get().resources.srcDir(nodeRoot.dir("forge/resources"))
+sourceSets.main.get().java.srcDir(nodeRoot.dir("neoforge/src/main/java"))
+sourceSets.main.get().resources.srcDir(nodeRoot.dir("neoforge/resources"))
 
 // Release naming: MineCheck-<loader>-<mc>-<version>.jar, the order the 3.x releases used.
-base { archivesName.set("MineCheck-forge-$mcVersion") }
+base { archivesName.set("MineCheck-neoforge-$mcVersion") }
 
 group = rootProject.group
 version = providers.gradleProperty("minecheck.version").get()
@@ -36,127 +42,22 @@ val mcNext =
     if (parts.size >= 2) "${parts[0]}.${parts[1].toInt() + 1}" else mcVersion
   }
 
-// 1.21.11 publishes no Forge build of JEI, so this loader ships without a recipe viewer.
-val forgeVersion = "61.2.5"
+// 1.21.11 publishes no NeoForge build of any of the three viewers, so this loader ships without a
+// recipe viewer.
 
 unimined.minecraft {
   version(mcVersion)
   mappings { mojmap() }
-  // Spelled out, not `loader(forgeVersion)`: the packaged-boot check reads this literal.
-  minecraftForge { loader("61.2.5") }
+  // Unimined expands the bare build number with the line's Minecraft version (1.21.11 -> 21.11),
+  // so this is NeoForge 21.11.45, the newest stable build on that line.
+  neoForged { loader("45") }
   mods { modImplementation {} }
   defaultRemapJar = false
 }
 
 repositories {
   maven("https://api.modrinth.com/maven") { content { includeGroup("maven.modrinth") } }
-  maven("https://maven.blamejared.com") { content { includeGroup("mezz.jei") } }
 }
-
-/**
- * The jar unimined hands Forge 54's dev launch: Minecraft and Forge already folded into one jar.
- *
- * <p>Recognised by the FG3 marker in its name; it is the only classpath entry that carries both
- * `net/minecraft/client/main/Main` and `net/minecraftforge/common/MinecraftForge`. It is on the run
- * tasks' classpath, not on the runtime configuration.
- */
-fun mergedForgeDevJar(classpath: FileCollection): File =
-  classpath.files.firstOrNull { it.isFile && it.name.contains("MinecraftForge-FG3") }
-    ?: error("unimined produced no Forge 54 dev jar for $mcVersion")
-
-fun devRunTask(): JavaExec = tasks.named("runServer").get() as JavaExec
-
-/**
- * The jar Forge 54's dev launch expects instead of the merged one: Minecraft alone.
- *
- * <p>FML splits the dev classpath into a `minecraft` module and a `net.minecraftforge.forge` mod,
- * and finds them by name: the jar starting with `forge-<mc>-<forge>` becomes the game, and the jar
- * holding `net/minecraftforge/common/MinecraftForge.class` becomes the mod. Handed one merged jar
- * for both, FML builds the forge module out of Minecraft-only content and the client dies in
- * `ImmediateWindowHandler$DummyProvider.updateModuleReads` with `NoSuchElementException`
- * (issue #287). Stripping the forge packages and naming the result `minecraft` gives FML the two
- * jars it looks for, with the real universal jar on the classpath as the mod.
- */
-val forgeDevJarDir = layout.buildDirectory.dir("minecheck/forge-dev")
-
-val stageForgeDevMinecraftJar by
-  tasks.registering(Sync::class) {
-    group = "minecheck"
-    description = "Stages the Minecraft-only dev jar Forge 54's launch expects."
-    from({ zipTree(mergedForgeDevJar(devRunTask().classpath)) }) {
-      exclude(
-        "net/minecraftforge/**",
-        "META-INF/mods.toml",
-        "META-INF/MANIFEST.MF",
-        "META-INF/maven/**",
-      )
-    }
-    into(forgeDevJarDir.map { it.dir("minecraft") })
-    doLast {
-      val metaInf = forgeDevJarDir.get().dir("minecraft/META-INF").asFile
-      metaInf.mkdirs()
-      metaInf
-        .resolve("MANIFEST.MF")
-        .writeText("Manifest-Version: 1.0\nAutomatic-Module-Name: minecraft\n\n")
-    }
-  }
-
-val forgeDevMinecraftJar by
-  tasks.registering(Zip::class) {
-    group = "minecheck"
-    description = "Packages the Minecraft-only dev jar Forge 54's launch expects."
-    from(stageForgeDevMinecraftJar)
-    // FML locates the game jar by this prefix, so it cannot be renamed freely.
-    archiveFileName.set("forge-$mcVersion-$forgeVersion-minecheck-dev.jar")
-    destinationDirectory.set(forgeDevJarDir)
-    isPreserveFileTimestamps = false
-    isReproducibleFileOrder = true
-  }
-
-/** The real Forge jar, the mod FML builds `net.minecraftforge.forge` from. */
-val forgeUniversal: FileCollection =
-  configurations.detachedConfiguration(
-    dependencies.create("net.minecraftforge:forge:$mcVersion-$forgeVersion:universal")
-  )
-
-/**
- * The classpath a Forge 54 dev run has to start with: the Minecraft-only jar in place of the merged
- * one, and the universal jar after it for FML's mod locator to find.
- */
-/**
- * Linux/aarch64 hosts get no Minecraft natives from Mojang's metadata (it only publishes the x64
- * LWJGL jars), so those launches append the same LWJGL version's arm64 natives. They are never on
- * the shadow or remap inputs, so the published jar is unchanged.
- */
-val launchArm64Natives: List<File> =
-  if (
-    System.getProperty("os.name").lowercase().contains("linux") &&
-      System.getProperty("os.arch").lowercase() in setOf("aarch64", "arm64")
-  ) {
-    rootProject
-      .file("build/lwjgl-arm64")
-      .listFiles()
-      ?.filter { it.isFile && it.name.endsWith(".jar") }
-      ?.sortedBy { it.name }
-      .orEmpty()
-  } else emptyList()
-
-fun devRunClasspath(task: JavaExec): List<File> {
-  val merged = mergedForgeDevJar(task.classpath).absoluteFile
-  val minecraftOnly = forgeDevMinecraftJar.get().archiveFile.get().asFile
-  return task.classpath.files.map { if (it.absoluteFile == merged) minecraftOnly else it } +
-    forgeUniversal.files +
-    launchArm64Natives
-}
-
-/**
- * FML's own bootstrap; unimined picks the union relauncher instead, which cannot start Forge 54.
- */
-val forgeBootstrapMain = "net.minecraftforge.bootstrap.ForgeBootstrap"
-
-/** The run's JVM arguments without unimined's union relauncher setup. */
-fun devJvmArgs(task: JavaExec): List<String> =
-  task.jvmArgs.orEmpty().filterNot { it.startsWith("-DunionRelauncher.") }
 
 // The node compiles its own copy of the shared sources (see the source sets at the top), so the
 // sibling projects are only needed for the library dependencies they declare.
@@ -185,19 +86,41 @@ tasks.shadowJar {
   // The deobfuscated view of the shipped jar: attached to the release for reading stack traces
   // and writing mixins, never loaded by a game.
   archiveClassifier.set("deobf")
-  // Forge's mixin loader is started from this manifest attribute, not from mods.toml: it is what
+  // NeoForge's mixin loader is started from this manifest attribute, not from the mod metadata: it
+  // is what
   // tells FML to apply minecheck.mixins.json before the client constructs its window.
   manifest.attributes["MixinConfigs"] = "minecheck.mixins.json"
   exclude("com/mojang/brigadier/**")
   exclude("com/google/gson/**")
   exclude("com/google/errorprone/**")
-  exclude("net/minecraftforge/**")
+  exclude("net/neoforged/**")
+  exclude("dev/emi/**")
+  exclude("assets/emi/**")
+  exclude("emi.mixins.json")
+  exclude("emi-neoforge.mixins.json")
   exclude("mezz/jei/**")
   exclude("assets/jei/**")
   exclude("jei.mixins.json")
   exclude("jei.refmap.json")
   exclude("META-INF/accesstransformer.cfg")
   exclude("META-INF/services/mezz.jei.**")
+  // REI and the two mods it requires (Cloth Config, Architectury API) are dev-only dependencies.
+  exclude("me/shedaniel/**")
+  exclude("assets/roughlyenoughitems/**")
+  exclude("assets/cloth-config2/**")
+  exclude("dev/architectury/**")
+  // Its 1.21 data pack registers a biome-modifier codec that only its own mod class provides; the
+  // jar carries the data but not the mod, so a packaged server dies loading registries.
+  exclude("data/architectury/**")
+  exclude("rei.mixins.json")
+  exclude("rei.refmap.json")
+  exclude("roughlyenoughitems.accessWidener")
+  exclude("architectury-common-refmap.json")
+  exclude("architectury-common.mixins.json")
+  exclude("architectury-forge-refmap.json")
+  exclude("architectury.accessWidener")
+  exclude("architectury.mixins.json")
+  exclude("META-INF/services/dev.architectury.**")
   exclude("META-INF/jars/**")
 }
 
@@ -206,12 +129,12 @@ tasks.named("jar") {
   enabled = false
 }
 
-// The published jar has to be in the loader's *production* namespace. On 1.21 Forge runs on the
-// same Mojang names this module compiles against, so unimined reports an empty remap path and the
-// task only renames the shadow jar. The root `checkProductionJars` asserts no SRG names slipped in.
-// The remap stays registered against the shadow jar (unimined's own remap targets the plain `jar`,
-// which this module disables) so shadow -> remap -> the one jar this loader ships keeps working
-// unchanged on lines whose production namespace differs.
+// The published jar has to be in the loader's *production* namespace. NeoForge 20.2+ runs on the
+// Mojang names this module compiles against, so the remap has nothing to change; the task is kept
+// (and the jar checked below) so the release plumbing is the same as every other loader. unimined's
+// own remap task targets the plain `jar`, which this
+// module disables because the shadowJar is the mod, so the remap is registered against the shadow
+// jar instead: shadow -> remap -> the one jar this loader ships.
 val minecraftConfig =
   extensions
     .getByType(xyz.wagyourtail.unimined.api.UniminedExtension::class.java)
@@ -232,8 +155,9 @@ val productionJar =
 tasks.named("assemble") { dependsOn(productionJar) }
 
 
-// Forge 1.20.2+ discovers a development mod by scanning one classpath entry for both its
-// `mods.toml` and the `@Mod` class that file declares. Gradle's default split (classes under
+// NeoForge 20.2+ discovers a development mod by scanning one classpath entry for both its
+// `neoforge.mods.toml` and the `@Mod` class that file declares. Gradle's default split (classes
+// under
 // `build/classes`, resources under `build/resources`) hands FML a resource-only folder, which it
 // rejects with "constructed 0 mods" and "has mods that were not found". Writing the resources
 // beside the classes puts them back into the one entry FML scans; the shipped jar is unaffected.
@@ -243,7 +167,8 @@ tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") 
   destinationDirectory.set(layout.buildDirectory.dir("classes/java/main"))
 }
 
-// A Forge dev client loads this module as a directory on the classpath, and FML decides whether to
+// A NeoForge dev client loads this module as a directory on the classpath, and FML decides whether
+// to
 // apply minecheck.mixins.json from the mod's *filesystem* manifest — a classes directory carries
 // none unless one of its resources does. With it missing the client starts normally with every
 // mixin silently inert: the camera's idle body and Ctrl+scroll were dead that way, and a suite that
@@ -252,7 +177,7 @@ val mixinConfigName = "minecheck.mixins.json"
 val verifyMixinRegistration by
   tasks.registering {
     group = "verification"
-    description = "Fails when a Forge dev client would start without $mixinConfigName applied."
+    description = "Fails when a NeoForge dev client would start without $mixinConfigName applied."
     dependsOn(tasks.named("processResources"))
     // The resources are written beside the classes (see processResources above) — that one entry is
     // what FML scans for a development mod — so the manifest and the mixin config live there too.
@@ -262,11 +187,11 @@ val verifyMixinRegistration by
       val res = resourcesDir.get().asFile
       val manifest = res.resolve("META-INF/MANIFEST.MF")
       val fix =
-        "Add `MixinConfigs: $mixinConfigName` to forge/resources/META-INF/MANIFEST.MF " +
+        "Add `MixinConfigs: $mixinConfigName` to neoforge/resources/META-INF/MANIFEST.MF " +
           "(the shipped jar declares the same attribute)."
       if (!manifest.isFile) {
         throw GradleException(
-          "Forge dev run would load no mixin config: $manifest is missing. $fix"
+          "NeoForge dev run would load no mixin config: $manifest is missing. $fix"
         )
       }
       val declared =
@@ -280,7 +205,7 @@ val verifyMixinRegistration by
           .orEmpty()
       if (mixinConfigName !in declared) {
         throw GradleException(
-          "Forge dev run would load no mixin config: $manifest declares MixinConfigs=$declared. $fix"
+          "NeoForge dev run would load no mixin config: $manifest declares MixinConfigs=$declared. $fix"
         )
       }
       val config = res.resolve(mixinConfigName)
@@ -362,12 +287,32 @@ private fun javaExecFields(task: JavaExec): Map<String, String> {
   val props = (task as? xyz.wagyourtail.unimined.api.runs.RunConfig)?.properties ?: emptyMap()
   fun join(c: List<String>): String =
     LaunchDescriptor.joinList(c.map { resolvePlaceholders(it, props) })
+  // Linux/aarch64 hosts get no Minecraft natives from Mojang's metadata (it only publishes the
+  // x64 LWJGL jars), so a descriptor launch on this host appends the same LWJGL version's arm64
+  // natives after the x64 entries. They are only on the launch classpath, never on the shadow or
+  // remap inputs, so the published jar is unchanged.
+  val linuxArm64 =
+    System.getProperty("os.name").lowercase().contains("linux") &&
+      System.getProperty("os.arch").lowercase() in setOf("aarch64", "arm64")
+  val arm64Natives =
+    if (linuxArm64)
+      rootProject
+        .file("build/lwjgl-arm64")
+        .listFiles()
+        ?.filter { it.isFile && it.name.endsWith(".jar") }
+        ?.sortedBy { it.name }
+        ?.joinToString(File.pathSeparator) { it.absolutePath }
+        .orEmpty()
+    else ""
+  val launchClasspath =
+    if (arm64Natives.isEmpty()) task.classpath.asPath
+    else task.classpath.asPath + File.pathSeparator + arm64Natives
   return linkedMapOf(
-    "classpath" to devRunClasspath(task).joinToString(File.pathSeparator),
+    "classpath" to launchClasspath,
     "javaExecutable" to task.javaLauncher.get().executablePath.asFile.absolutePath,
-    "mainClass" to forgeBootstrapMain,
+    "mainClass" to task.mainClass.get(),
     "args" to join(task.args.orEmpty()),
-    "jvmArgs" to join(devJvmArgs(task)),
+    "jvmArgs" to join(task.jvmArgs.orEmpty()),
     "systemProperties" to
       join(
         task.systemProperties.map { (k, v) ->
@@ -422,7 +367,7 @@ fun patchGameLayerClasspath(runTask: JavaExec? = null) {
   val file = legacyClasspathFile(runTask)
   if (!file.isFile) {
     logger.warn(
-      "Minecheck: no Forge legacy classpath file at {} — LuaJ will not be on the game layer",
+      "Minecheck: no NeoForge legacy classpath file at {} — LuaJ will not be on the game layer",
       file,
     )
     return
@@ -447,54 +392,105 @@ fun patchGameLayerClasspath(runTask: JavaExec? = null) {
 
 fun ensureGameLayerRuntimeDeps(runTask: JavaExec) {
   patchGameLayerClasspath(runTask)
+  ensureMinecraftDists(runTask)
+}
+
+/**
+ * Declares `Minecraft-Dists` on the jar FML 10 takes Minecraft's resources from.
+ *
+ * <p>FancyModLoader 10 (NeoForge 1.21.9 and later) only creates the `minecraft` mod in a dev
+ * environment when the classpath root carrying `data/.mcassetsroot` — for this node, unimined's
+ * `client-extra` jar — names the distributions it holds in a `Minecraft-Dists` manifest attribute.
+ * Without it the game dies before Minecraft loads with "NeoForge dev environment Minecraft jar does
+ * not have a Minecraft-Dists attribute in its manifest", then reports that the `minecraft` mod is
+ * not installed. ModDevGradle writes the attribute while it assembles its dev jar; unimined only
+ * started doing so in 2.x (wagyourtail/unimined#227), and this tree cannot take that major version
+ * yet.
+ *
+ * <p>The jar is a build cache artifact shared by every run of the node, so the rewrite is additive
+ * and skipped once the attribute is there: both distributions are declared because the resources
+ * jar holds the client's and the server's, and FML masks nothing when a jar names both.
+ */
+fun ensureMinecraftDists(runTask: JavaExec) {
+  val attribute = "Minecraft-Dists"
+  val resourceMarkers = listOf("data/.mcassetsroot", "assets/.mcassetsroot")
+  for (jar in runTask.classpath.files.filter { it.isFile && it.name.endsWith(".jar") }) {
+    val needsAttribute =
+      try {
+        ZipFile(jar).use { zip ->
+          val carriesMinecraftResources = resourceMarkers.any { zip.getEntry(it) != null }
+          if (!carriesMinecraftResources) return@use false
+          val entry = zip.getEntry("META-INF/MANIFEST.MF")
+          val manifest =
+            entry?.let { zip.getInputStream(it).use { stream -> Manifest(stream) } } ?: Manifest()
+          manifest.mainAttributes.getValue(attribute) == null
+        }
+      } catch (e: Exception) {
+        logger.warn("Minecheck: could not read {} for $attribute: {}", jar, e.message)
+        false
+      }
+    if (!needsAttribute) {
+      continue
+    }
+    val rewritten = File(jar.parentFile, jar.name + ".minecheck-dists")
+    try {
+      ZipFile(jar).use { zip ->
+        ZipOutputStream(rewritten.outputStream().buffered()).use { out ->
+          val manifest =
+            zip.getEntry("META-INF/MANIFEST.MF")?.let { entry ->
+              zip.getInputStream(entry).use { stream -> Manifest(stream) }
+            } ?: Manifest()
+          manifest.mainAttributes.putValue(attribute, "client server")
+          if (manifest.mainAttributes.getValue("Manifest-Version") == null) {
+            manifest.mainAttributes.putValue("Manifest-Version", "1.0")
+          }
+          out.putNextEntry(ZipEntry("META-INF/MANIFEST.MF"))
+          manifest.write(out)
+          out.closeEntry()
+          for (entry in zip.entries()) {
+            if (entry.name == "META-INF/MANIFEST.MF") {
+              continue
+            }
+            val copy = ZipEntry(entry.name)
+            copy.time = entry.time
+            out.putNextEntry(copy)
+            if (!entry.isDirectory) {
+              zip.getInputStream(entry).use { it.copyTo(out) }
+            }
+            out.closeEntry()
+          }
+        }
+      }
+      Files.move(
+        rewritten.toPath(),
+        jar.toPath(),
+        StandardCopyOption.REPLACE_EXISTING,
+        StandardCopyOption.ATOMIC_MOVE,
+      )
+      logger.lifecycle("Minecheck: declared $attribute on {}", jar.name)
+    } catch (e: Exception) {
+      rewritten.delete()
+      throw GradleException(
+        "Could not declare $attribute on ${jar}, so a NeoForge 1.21.9+ dev run would fail to find " +
+          "the minecraft mod",
+        e,
+      )
+    }
+  }
 }
 
 // After every project has configured (i.e. after unimined wrote the file), and again immediately
 // before a dev run starts, so the patch belongs to the invocation that launches the game.
 gradle.projectsEvaluated { patchGameLayerClasspath() }
 
-/**
- * Turns off FML's config file watcher in the run's `config/fml.toml`.
- *
- * <p>Forge 1.21 never stops NightConfig's `FileWatcher`: the watcher's scheduled executor is a
- * non-daemon thread, so a dedicated server that ran `stop` saves every dimension and then sits in
- * the JVM for ever while the harness waits for the process to exit. The watcher only reloads a
- * config edited on disk mid-run, which no test does.
- */
-fun disableConfigWatcher(runTask: JavaExec) {
-  val configDir = (runTask.workingDir as File).resolve("config")
-  configDir.mkdirs()
-  val file = configDir.resolve("fml.toml")
-  val lines = if (file.isFile) file.readLines().toMutableList() else mutableListOf()
-  val key = "disableConfigWatcher"
-  val index = lines.indexOfFirst { it.trimStart().startsWith(key) }
-  if (index >= 0) {
-    lines[index] = "$key = true"
-  } else {
-    lines.add("$key = true")
-  }
-  file.writeText(lines.joinToString("\n", postfix = "\n"))
-  logger.lifecycle("Minecheck: turned off FML's config watcher in {}", file)
-}
-
 tasks
   .matching { it.name == "runClient" || it.name == "runServer" }
   .configureEach {
     if (this is JavaExec) {
       val exec = this
-      dependsOn(forgeDevMinecraftJar)
       doFirst {
-        // The split jar Forge 54 needs (see forgeDevMinecraftJar), started by FML's own bootstrap.
-        // unimined's union relauncher is not used: it loads the game into a null-parent
-        // classloader, where securemodules cannot see jdk.zipfs and the run dies on
-        // `ClassNotFoundException: jdk.nio.zipfs.ZipPath` before Minecraft starts.
-        exec.classpath = files(devRunClasspath(exec))
-        exec.mainClass.set(forgeBootstrapMain)
-        exec.jvmArgs = devJvmArgs(exec)
         patchGameLayerClasspath(exec)
-        if (exec.name == "runServer") {
-          disableConfigWatcher(exec)
-        }
+        ensureMinecraftDists(exec)
       }
     }
   }
@@ -526,7 +522,6 @@ tasks.register("devHelperClientLaunch") {
     tasks.named("classes"),
     configurations.runtimeClasspath,
     tasks.named("devHelperDownloadAssets"),
-    forgeDevMinecraftJar,
   )
   // Unimined's pre-run step extracts the platform natives into the run directory; a
   // descriptor launch bypasses `runClient` itself, so it must depend on this.
@@ -541,7 +536,7 @@ tasks.register("devHelperClientLaunch") {
 }
 
 tasks.register("devHelperServerLaunch") {
-  dependsOn(tasks.named("classes"), configurations.runtimeClasspath, forgeDevMinecraftJar)
+  dependsOn(tasks.named("classes"), configurations.runtimeClasspath)
   // Unimined's pre-run step extracts the platform natives into the run directory; a
   // descriptor launch bypasses `runServer` itself, so it must depend on this.
   dependsOn(tasks.named("preRunServer"))
@@ -551,21 +546,17 @@ tasks.register("devHelperServerLaunch") {
     val server = tasks.named("runServer").get() as JavaExec
     writeDescriptor(server, out.get().asFile)
     ensureGameLayerRuntimeDeps(server)
-    // The lifecycle harness launches from this descriptor rather than through `runServer`, so the
-    // config watcher has to be turned off here too: the server that hangs on `stop` is the one the
-    // descriptor starts.
-    disableConfigWatcher(server)
   }
 }
 
-// mods.toml declares the mod version; expand it from the project version so the metadata
+// neoforge.mods.toml declares the mod version; expand it from the project version so the metadata
 // tracks the release rather than a hand-maintained literal.
 tasks.processResources {
   // The one declaration of the flat world (also written into the dedicated server's
   // `generator-settings` by the lifecycle plugin), parsed by FlatWorldSettings at world creation.
   from(rootProject.file("tests/flat-world.json"))
   inputs.property("modVersion", project.version)
-  filesMatching("META-INF/mods.toml") {
+  filesMatching("META-INF/neoforge.mods.toml") {
     expand(
       "licence" to providers.gradleProperty("licence").get(),
       "version" to project.version.toString(),

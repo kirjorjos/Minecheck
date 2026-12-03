@@ -2,7 +2,7 @@ package net.minecheck.mixin.mojmap;
 
 import com.mojang.blaze3d.audio.Library;
 import net.minecheck.common.config.AudioPolicy;
-import net.minecraftforge.fml.loading.FMLPaths;
+import net.neoforged.fml.loading.FMLPaths;
 import org.lwjgl.openal.ALC10;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;

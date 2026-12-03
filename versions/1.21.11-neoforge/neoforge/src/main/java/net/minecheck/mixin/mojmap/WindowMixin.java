@@ -2,7 +2,7 @@ package net.minecheck.mixin.mojmap;
 
 import com.mojang.blaze3d.platform.Window;
 import net.minecheck.common.config.GameWindowPolicy;
-import net.minecraftforge.fml.loading.FMLPaths;
+import net.neoforged.fml.loading.FMLPaths;
 import org.lwjgl.glfw.GLFW;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * The Forge/Mojmap twin of {@code net.minecheck.mixin.yarn.WindowMixin}: creates the client's
+ * The NeoForge/Mojmap twin of {@code net.minecheck.mixin.yarn.WindowMixin}: creates the client's
  * window unmapped when {@code hideGameWindow} says so. The target is the same class in different
  * mappings, so the reasoning lives in the yarn mixin's javadoc — in short, {@code Window}'s
  * constructor resets every GLFW hint and then creates the window a few instructions later, leaving

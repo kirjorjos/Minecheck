@@ -1,4 +1,4 @@
-package net.minecheck.loader.forge;
+package net.minecheck.loader.neoforge;
 
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandler;
@@ -9,22 +9,22 @@ import java.util.logging.Logger;
 import net.minecraft.network.Connection;
 
 /**
- * Shared plumbing for the Forge low-level frame taps ({@link ForgeClientChannelTap} on a physical
- * client, {@link ForgeServerChannelTap} on a dedicated server).
+ * Shared plumbing for the NeoForge low-level frame taps ({@link NeoForgeClientChannelTap} on a
+ * physical client, {@link NeoForgeServerChannelTap} on a dedicated server).
  *
  * <p>Both taps are the same trick: a netty {@code channelRead} handler inserted <em>in front of
  * vanilla's own {@link Connection}</em> sees every already-decoded packet while still passing it on
  * untouched. Anchoring on the handler instance rather than a pipeline name keeps this working
  * across mappings and loader versions, where the handler's name is not stable.
  */
-final class ForgeChannelTaps {
+final class NeoForgeChannelTaps {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
   /** Handler name used in the pipeline; also how a repeat install is detected. */
   static final String HANDLER_NAME = "minecheck_tap";
 
-  private ForgeChannelTaps() {}
+  private NeoForgeChannelTaps() {}
 
   /**
    * Inserts {@code tap} in front of vanilla's {@link Connection} handler on {@code connection}'s

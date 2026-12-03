@@ -1,4 +1,4 @@
-package net.minecheck.loader.forge;
+package net.minecheck.loader.neoforge;
 
 import com.google.gson.Gson;
 import java.io.IOException;

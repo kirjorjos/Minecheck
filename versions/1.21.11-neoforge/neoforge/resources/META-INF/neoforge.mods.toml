@@ -1,5 +1,5 @@
 modLoader = "javafml"
-loaderVersion = "[43,)"
+loaderVersion = "[1,)"
 license = "${licence}"
 
 [[mods]]
@@ -9,15 +9,15 @@ displayName = "Minecheck"
 description = "Scripted automation of the Minecraft client and server for mod development"
 
 [[dependencies.minecheck]]
-modId = "forge"
-mandatory = true
-versionRange = "[43,)"
+modId = "neoforge"
+type = "required"
+versionRange = "[21.11.45,)"
 ordering = "NONE"
 side = "BOTH"
 
 [[dependencies.minecheck]]
 modId = "minecraft"
-mandatory = true
+type = "required"
 versionRange = "[${minecraft_version},${minecraft_next})"
 ordering = "NONE"
 side = "BOTH"

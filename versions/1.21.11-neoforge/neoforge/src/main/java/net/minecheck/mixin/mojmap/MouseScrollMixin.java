@@ -1,6 +1,6 @@
 package net.minecheck.mixin.mojmap;
 
-import net.minecheck.loader.forge.ForgeCameraPlatform;
+import net.minecheck.loader.neoforge.NeoForgeCameraPlatform;
 import net.minecraft.client.MouseHandler;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -19,7 +19,7 @@ public class MouseScrollMixin {
 
   @Inject(method = "onScroll", at = @At("HEAD"), cancellable = true, require = 0)
   private void minecheck$cameraSpeed(long window, double xOffset, double yOffset, CallbackInfo ci) {
-    if (ForgeCameraPlatform.handleScroll(yOffset)) {
+    if (NeoForgeCameraPlatform.handleScroll(yOffset)) {
       ci.cancel();
     }
   }

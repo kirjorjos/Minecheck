@@ -1,4 +1,4 @@
-package net.minecheck.loader.forge;
+package net.minecheck.loader.neoforge;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import java.nio.file.Path;
@@ -17,8 +17,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
-import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
-import net.minecraftforge.fml.loading.FMLPaths;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.fml.loading.FMLPaths;
 import org.lwjgl.glfw.GLFW;
 
 /**
@@ -32,7 +32,7 @@ import org.lwjgl.glfw.GLFW;
  * <p>The camera is installed only when {@code cameraMode} names a mode; with {@code off} no binding
  * is registered and every method is inert.
  */
-public final class ForgeCameraPlatform implements CameraPlatform {
+public final class NeoForgeCameraPlatform implements CameraPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
@@ -43,9 +43,9 @@ public final class ForgeCameraPlatform implements CameraPlatform {
   private static final double DEFAULT_SPEED = 1.0;
 
   /** The installed platform, for the scroll mixin: a wheel notch has no per-instance hook. */
-  private static volatile ForgeCameraPlatform current;
+  private static volatile NeoForgeCameraPlatform current;
 
-  private final ForgeClientPlatform owner;
+  private final NeoForgeClientPlatform owner;
   private final CameraMode mode;
   private final CameraController controller;
 
@@ -60,7 +60,7 @@ public final class ForgeCameraPlatform implements CameraPlatform {
 
   private double basePitch;
 
-  public ForgeCameraPlatform(ForgeClientPlatform owner) {
+  public NeoForgeCameraPlatform(NeoForgeClientPlatform owner) {
     this.owner = owner;
     Path configDir = FMLPaths.CONFIGDIR.get();
     this.mode = CameraPolicy.mode(configDir);
@@ -94,7 +94,7 @@ public final class ForgeCameraPlatform implements CameraPlatform {
    * this answers {@code false} and the scroll falls through to vanilla unchanged.
    */
   public static boolean handleScroll(double vertical) {
-    ForgeCameraPlatform platform = current;
+    NeoForgeCameraPlatform platform = current;
     if (platform == null || !platform.active() || !platform.humanInputAllowed()) {
       return false;
     }
@@ -144,7 +144,7 @@ public final class ForgeCameraPlatform implements CameraPlatform {
    * keep the player idle, so it must answer the same way the flight does.
    */
   public static boolean steering() {
-    ForgeCameraPlatform platform = current;
+    NeoForgeCameraPlatform platform = current;
     return platform != null
         && platform.active()
         && platform.humanInputAllowed()

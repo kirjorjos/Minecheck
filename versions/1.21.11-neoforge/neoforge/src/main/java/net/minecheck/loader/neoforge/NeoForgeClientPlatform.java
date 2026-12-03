@@ -1,4 +1,4 @@
-package net.minecheck.loader.forge;
+package net.minecheck.loader.neoforge;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import java.lang.reflect.Method;
@@ -31,12 +31,15 @@ import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPreset;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 
-public class ForgeClientPlatform implements ClientPlatform {
+public class NeoForgeClientPlatform implements ClientPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
   /** The camera this client exposes to scripts and to the client tick hook. */
-  private final ForgeCameraPlatform cameraPlatform = new ForgeCameraPlatform(this);
+  private final NeoForgeCameraPlatform cameraPlatform = new NeoForgeCameraPlatform(this);
+
+  /** The options whose rules are waiting for the integrated server to exist; see createWorld. */
+  private volatile CreateWorldOptions pendingWorldOptions;
 
   @Override
   public net.minecheck.platform.api.CameraPlatform camera() {
@@ -44,7 +47,7 @@ public class ForgeClientPlatform implements ClientPlatform {
   }
 
   /** Key bindings reach the options list through 1.19.2 Forge's registration event. */
-  void installCameraBindings(net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
+  void installCameraBindings(net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent event) {
     cameraPlatform.registerBindings(event);
   }
 
@@ -224,10 +227,14 @@ public class ForgeClientPlatform implements ClientPlatform {
    * net.minecheck.platform.api.ClientPlatform#pinClientClock()} for why the drift is invisible live
    * but not in a capture.
    *
-   * <p>Called every client tick from {@code ForgeEntrypoint}, after the level tick (where {@code
-   * ClientLevel.tickTime} advanced the day time) and before that frame is rendered. A mismatch is
-   * corrected in place; when the two already agree nothing is written, so a world the script froze
-   * is not touched.
+   * <p>Called every client tick from {@code ForgeEntrypoint}, after the level tick and before that
+   * frame is rendered. A mismatch is corrected in place; when the two already agree nothing is
+   * written, so a world the script froze is not touched.
+   *
+   * <p>1.21.11 still keys the client's day time off its own game time, and the packet handler's
+   * entry point ({@code setTimeFromServer(long, long, boolean)}) takes both, so writing the server's
+   * game time into the client's pins the two clocks together, which is the property the capture
+   * needs.
    */
   @Override
   public void pinClientClock() {
@@ -245,8 +252,8 @@ public class ForgeClientPlatform implements ClientPlatform {
     if (overworld == null) {
       return;
     }
-    long serverTime = overworld.getDayTime();
-    if (level.getDayTime() != serverTime) {
+    long serverTime = overworld.getGameTime();
+    if (level.getGameTime() != serverTime) {
       // 1.21.2 replaced setDayTime with the packet handler's own entry point.
       level.setTimeFromServer(level.getGameTime(), serverTime, false);
     }
@@ -802,9 +809,10 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void createWorld(CreateWorldOptions options) {
-    // 1.21.11 moved the rules to a registry of typed GameRule values: the value is set through
-    // set, the names are ids (spawn_mobs, advance_time, ...), and the server argument is only the
-    // listener a running world has — a world about to be created passes none.
+    // 1.21.11 still takes the rules object in the level settings, so the option-derived rules are
+    // applied to a fresh set here. applyPendingWorldRules writes them again on the first client
+    // tick, which is what the world actually runs with: the settings only seed the level.
+    pendingWorldOptions = options;
     GameRules rules = new GameRules(net.minecraft.world.flag.FeatureFlags.VANILLA_SET);
     if (!options.mobSpawning()) {
       rules.set(GameRules.SPAWN_MOBS, false, null);
@@ -858,6 +866,41 @@ public class ForgeClientPlatform implements ClientPlatform {
                           .replaceOverworldGenerator(registryAccess, flat);
                     },
                     mc.screen));
+  }
+
+  /**
+   * Writes the option-derived rules that {@link #createWorld} can no longer put in the level
+   * settings.
+   *
+   * <p>Called every client tick from {@code ForgeEntrypoint}; it does nothing until the integrated
+   * server of the world just created exists, and nothing at all for a client that joined a remote
+   * one.
+   */
+  public void applyPendingWorldRules() {
+    CreateWorldOptions options = pendingWorldOptions;
+    if (options == null) {
+      return;
+    }
+    MinecraftServer server = mc().getSingleplayerServer();
+    ServerLevel overworld = server == null ? null : server.overworld();
+    if (overworld == null) {
+      return;
+    }
+    GameRules rules = overworld.getGameRules();
+    if (!options.mobSpawning()) {
+      rules.set(GameRules.SPAWN_MOBS, false, server);
+    }
+    if (!options.daylightCycle()) {
+      rules.set(GameRules.ADVANCE_TIME, false, server);
+    }
+    if (!options.weatherCycle()) {
+      rules.set(GameRules.ADVANCE_WEATHER, false, server);
+    }
+    if (!options.insomnia()) {
+      rules.set(GameRules.SPAWN_PHANTOMS, false, server);
+    }
+    pendingWorldOptions = null;
+    LOG.info("createWorld: applied the option-derived game rules to the integrated server");
   }
 
   @Override
@@ -1267,7 +1310,7 @@ public class ForgeClientPlatform implements ClientPlatform {
           pos,
           pos,
           new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings(),
-          level.random,
+          level.getRandom(),
           2);
     } catch (java.io.IOException e) {
       LOG.log(java.util.logging.Level.WARNING, "Minecheck: could not read structure NBT", e);
@@ -1604,6 +1647,8 @@ public class ForgeClientPlatform implements ClientPlatform {
         instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> acs)) {
       return false;
     }
+    // 1.21.11 keeps the 1.21.10 spelling: the enum is ClickType and the entry point is
+    // handleInventoryMouseClick.
     mc.gameMode.handleInventoryMouseClick(
         acs.getMenu().containerId, slot, button, clickType(actionType), mc.player);
     return true;
@@ -1723,8 +1768,7 @@ public class ForgeClientPlatform implements ClientPlatform {
     }
     boolean dispatched = false;
     for (int i = 0; i < text.length(); i++) {
-      if (screen.charTyped(
-          new net.minecraft.client.input.CharacterEvent(text.charAt(i), 0))) {
+      if (screen.charTyped(new net.minecraft.client.input.CharacterEvent(text.charAt(i), 0))) {
         dispatched = true;
       }
     }

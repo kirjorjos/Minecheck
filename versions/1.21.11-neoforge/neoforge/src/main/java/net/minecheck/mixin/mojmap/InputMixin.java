@@ -1,6 +1,6 @@
 package net.minecheck.mixin.mojmap;
 
-import net.minecheck.loader.forge.ForgeCameraPlatform;
+import net.minecheck.loader.neoforge.NeoForgeCameraPlatform;
 import net.minecraft.client.player.ClientInput;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -26,7 +26,7 @@ public class InputMixin {
   // record and dropped tick's partial-tick parameter; Mixin matches the descriptor exactly.
   @Inject(method = "tick", at = @At("HEAD"), cancellable = true, require = 0)
   private void minecheck$idlePlayer(CallbackInfo ci) {
-    if (!ForgeCameraPlatform.steering()) {
+    if (!NeoForgeCameraPlatform.steering()) {
       return;
     }
     ClientInput input = (ClientInput) (Object) this;

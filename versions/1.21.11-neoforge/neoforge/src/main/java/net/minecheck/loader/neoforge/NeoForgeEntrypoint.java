@@ -1,4 +1,4 @@
-package net.minecheck.loader.forge;
+package net.minecheck.loader.neoforge;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -14,24 +14,26 @@ import net.minecheck.platform.api.RecipeViewer;
 import net.minecheck.platform.api.RecipeViewers;
 import net.minecheck.platform.api.net.NetworkPlatform;
 import net.minecraft.server.MinecraftServer;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.loading.FMLEnvironment;
-import net.minecraftforge.fml.loading.FMLPaths;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.fml.loading.FMLPaths;
+import net.neoforged.neoforge.common.NeoForge;
 
 @Mod("minecheck")
-public class ForgeEntrypoint {
+public class NeoForgeEntrypoint {
 
   private final boolean dedicated;
-  private final ForgeClientPlatform client;
-  private final ForgeServerPlatform serverPlatform;
-  private final ForgeNetworkPlatform network;
+  private final NeoForgeClientPlatform client;
+  private final NeoForgeServerPlatform serverPlatform;
+  private final NeoForgeNetworkPlatform network;
   private volatile ScriptEngine engine;
   private final AtomicBoolean serverTickRunning = new AtomicBoolean();
   private final AtomicBoolean rulesApplied = new AtomicBoolean();
 
-  public ForgeEntrypoint() {
+  public NeoForgeEntrypoint(IEventBus modBus) {
     Path configDir = FMLPaths.CONFIGDIR.get();
     // Read from the running game rather than a constant: a hardcoded version silently reports the
     // wrong one the moment this build supports another Minecraft version. Mirrors the Fabric/Quilt
@@ -42,12 +44,12 @@ public class ForgeEntrypoint {
             .map(container -> container.getModInfo().getVersion().toString())
             .orElseThrow(() -> new RuntimeException("Failed to get MC version"));
 
-    dedicated = FMLEnvironment.dist.isDedicatedServer();
-    client = dedicated ? null : new ForgeClientPlatform();
-    serverPlatform = dedicated ? new ForgeServerPlatform() : null;
-    network = new ForgeNetworkPlatform(dedicated);
+    dedicated = FMLEnvironment.getDist().isDedicatedServer();
+    client = dedicated ? null : new NeoForgeClientPlatform();
+    serverPlatform = dedicated ? new NeoForgeServerPlatform() : null;
+    network = new NeoForgeNetworkPlatform(dedicated);
 
-    // 1.21.4 publishes no Forge build of any of the three viewers, so this loader has none.
+    // 1.21.6 publishes no NeoForge build of any of the three viewers, so this loader has none.
     final List<RecipeViewer> viewers = new ArrayList<>();
 
     PlatformServices services =
@@ -103,37 +105,29 @@ public class ForgeEntrypoint {
     // can stop the world between frames and advance it by a tick count rather than by however many
     // ticks a runner managed to render. Bound before any script exists — the clock belongs to the
     // server, not to a run — and in both environments. The actions stay behind `ownTickClock`.
-    TickClock.get().bind("forge");
+    TickClock.get().bind("neoforge");
 
     MinecheckBootstrap.init(services, engine -> this.engine = engine);
     // Registered whether or not a script is configured: the client tick hook is where per-frame
     // client work lives, and a client with no script used to have no hook at all. Every handler
     // below still gates its work on the engine, so a passive client behaves as it did; camera work
     // belongs at the top of the client tick, above that gate.
-    // 1.21.6's Forge runs EventBus 7: every event carries its own bus, so a listener goes on the
-    // event it handles instead of on one MinecraftForge.EVENT_BUS. The mod-bus event (key bindings)
-    // is reached through this mod's bus group, which is also what replaced the removed
-    // FMLJavaModLoadingContext#getModEventBus.
-    // 1.21.10's Forge splits every tick into a Pre and a Post event, each with its own bus, so the
-    // phase checks the older handlers did are now the event type itself.
-    TickEvent.RenderTickEvent.Post.BUS.addListener(this::onRenderTick);
-    TickEvent.ClientTickEvent.Pre.BUS.addListener(this::onClientTickPre);
-    TickEvent.ClientTickEvent.Post.BUS.addListener(this::onClientTickPost);
-    TickEvent.ServerTickEvent.Pre.BUS.addListener(this::onServerTickPre);
-    TickEvent.ServerTickEvent.Post.BUS.addListener(this::onServerTickPost);
-    net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent.BUS.addListener(
-        this::onPlayerLogin);
+    NeoForge.EVENT_BUS.register(this);
+    // NeoForge 20.2+ registers network payloads through the mod bus; the handler list is built by
+    // the registrar, so this has to happen from the mod constructor.
+    modBus.addListener(network::register);
     if (!dedicated) {
-      // 1.19.2 Forge hands key bindings to the options list through this event instead of a
-      // registry call, so the listener has to exist before the client builds its options.
-      net.minecraftforge.client.event.RegisterKeyMappingsEvent.getBus(
-              net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModBusGroup())
-          .addListener(this::onRegisterKeyMappings);
+      // NeoForge 21.7+ takes a clientbound payload's handler from a client-only event rather than
+      // from the registrar; without it the client aborts resource loading before the title screen.
+      modBus.addListener(network::registerClientHandlers);
+      // Key bindings reach the options list through this event instead of a registry call, so the
+      // listener has to exist before the client builds its options.
+      modBus.addListener(this::onRegisterKeyMappings);
     }
   }
 
   private void onRegisterKeyMappings(
-      net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
+      net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent event) {
     client.installCameraBindings(event);
   }
 
@@ -142,13 +136,15 @@ public class ForgeEntrypoint {
    * chat, and a render tick is the only thing that says "a frame was drawn" (a client tick is not —
    * the client can tick several times between two frames).
    */
-  public void onRenderTick(TickEvent.RenderTickEvent.Post event) {
+  @SubscribeEvent
+  public void onRenderFrame(net.neoforged.neoforge.client.event.RenderFrameEvent.Post event) {
     if (client != null && engine != null) {
-      ForgeClientPlatform.notifyFrameDrawn();
+      NeoForgeClientPlatform.notifyFrameDrawn();
     }
   }
 
-  public void onClientTickPre(TickEvent.ClientTickEvent.Pre event) {
+  @SubscribeEvent
+  public void onClientTickPre(net.neoforged.neoforge.client.event.ClientTickEvent.Pre event) {
     if (client != null) {
       // The camera runs before the player does: it holds the body's rotation at the value the
       // server last saw, and doing that after the player ticked would be after the packet that
@@ -157,7 +153,8 @@ public class ForgeEntrypoint {
     }
   }
 
-  public void onClientTickPost(TickEvent.ClientTickEvent.Post event) {
+  @SubscribeEvent
+  public void onClientTickPost(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
     if (client == null) {
       return;
     }
@@ -165,6 +162,7 @@ public class ForgeEntrypoint {
     if (e == null || e.isFinished()) {
       return;
     }
+    client.applyPendingWorldRules();
     client.pinClientClock();
     client.pinRenderTickDelta();
     client.pumpViewWindow();
@@ -177,23 +175,26 @@ public class ForgeEntrypoint {
    * Installs the server-side channel tap on each player connection as it appears, so a script that
    * started watching a channel before the client joined still sees that client's payloads.
    */
+  @SubscribeEvent
   public void onPlayerLogin(
-      net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent event) {
+      net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent event) {
     if (engine == null) {
       return;
     }
     if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
-      ForgeServerChannelTap.installFor(player);
+      NeoForgeServerChannelTap.installFor(player);
     }
   }
 
-  public void onServerTickPre(TickEvent.ServerTickEvent.Pre event) {
+  @SubscribeEvent
+  public void onServerTickPre(net.neoforged.neoforge.event.tick.ServerTickEvent.Pre event) {
     // Before this tick's world work: a held clock parks the server thread here, which is what keeps
     // the world from advancing between two captures.
     TickClock.get().awaitTick();
   }
 
-  public void onServerTickPost(TickEvent.ServerTickEvent.Post event) {
+  @SubscribeEvent
+  public void onServerTickPost(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) {
     TickClock.get().countTick();
     if (serverPlatform == null) {
       return;
@@ -203,7 +204,7 @@ public class ForgeEntrypoint {
       return;
     }
     // 1.19.2's ServerTickEvent carries the server reference; 1.18.2's did not.
-    MinecraftServer s = event.server();
+    MinecraftServer s = event.getServer();
     if (s == null) {
       return;
     }

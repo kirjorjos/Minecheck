@@ -1,4 +1,4 @@
-package net.minecheck.loader.forge;
+package net.minecheck.loader.neoforge;
 
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -12,7 +12,7 @@ import net.minecraft.world.level.storage.ValueOutput;
  * <p>Its tick does nothing, on purpose: the platform moves it from the client tick hook, and no
  * vanilla system — gravity, fluid, collision, block effects — may alter where the camera is. A
  * marker type is used because the entity is never rendered and never sent to a server; everything
- * the renderer reads is written by {@link ForgeCameraPlatform}.
+ * the renderer reads is written by {@link NeoForgeCameraPlatform}.
  */
 final class MinecheckCameraEntity extends Entity {
 
