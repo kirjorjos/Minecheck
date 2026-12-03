@@ -1436,7 +1436,19 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public boolean setWorldTime(long ticks) {
-    return integratedCommand("time set " + ticks);
+    if (!integratedCommand("time set " + ticks)) {
+      return false;
+    }
+    // The command is the server's to apply, on its next tick, and `worldTime()` reads the client's
+    // own copy of the clock, which vanilla only refreshes with the next time packet (or the next
+    // `pinClientClock`). Move that copy with the command so a caller that reads the time back in
+    // the same tick — `Checkpoint.apply` does — sees the value it just set instead of the one the
+    // previous state left behind.
+    Minecraft minecraft = mc();
+    if (minecraft.level != null) {
+      minecraft.level.setDayTime(ticks);
+    }
+    return true;
   }
 
   @Override
