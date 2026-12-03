@@ -403,10 +403,26 @@ public class NeoForgeClientPlatform implements ClientPlatform {
       new java.util.concurrent.atomic.AtomicLong();
 
   /**
-   * Records that the client finished drawing a frame. Called by the entrypoint's render tick hook,
-   * which fires once per frame.
+   * The framebuffer size of the last frame the client drew. A frame count alone says a frame exists,
+   * not that it was drawn at the size a capture wants: resizing the window recreates the main
+   * framebuffer, and it stays cleared until a frame is drawn into it. A capture that read it between
+   * the resize and that frame came back uniformly black.
+   */
+  private static volatile int drawnFrameWidth;
+
+  private static volatile int drawnFrameHeight;
+
+  /**
+   * Records that the client finished drawing a frame, and at what size. Called by the entrypoint's
+   * render tick hook, which fires once per frame.
    */
   public static void notifyFrameDrawn() {
+    com.mojang.blaze3d.pipeline.RenderTarget target =
+        net.minecraft.client.Minecraft.getInstance().getMainRenderTarget();
+    if (target != null) {
+      drawnFrameWidth = target.width;
+      drawnFrameHeight = target.height;
+    }
     DRAWN_FRAMES.incrementAndGet();
   }
 
@@ -467,6 +483,12 @@ public class NeoForgeClientPlatform implements ClientPlatform {
               + "x"
               + request.frameHeight()
               + " the screenshot profile pins it to");
+      return;
+    }
+    if (drawnFrameWidth != request.frameWidth() || drawnFrameHeight != request.frameHeight()) {
+      // The window has the right size but no frame has been drawn at it yet: the resize cleared the
+      // main framebuffer, and the previous frame still in it is the old size (or nothing at all).
+      request.retry("waiting for a frame drawn at the profile's window size");
       return;
     }
 

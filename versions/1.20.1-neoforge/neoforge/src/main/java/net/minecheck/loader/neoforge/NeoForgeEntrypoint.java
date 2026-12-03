@@ -108,6 +108,14 @@ public class NeoForgeEntrypoint {
 
           @Override
           public boolean isModLoaded(String modId) {
+            // This line ships NeoForge under the `forge` mod id — the loader was still a fork of
+            // Forge at 1.20.1, with Forge's packages and mod id — so the platform's own answer for
+            // `neoforge` is false even though a NeoForge pack is what is running. Report the loader
+            // a script sees: `neoforge` is loaded here, and `forge` still is too, because the Forge
+            // API is what the line actually provides.
+            if ("neoforge".equals(modId)) {
+              return true;
+            }
             return ModList.get().isLoaded(modId);
           }
         };
