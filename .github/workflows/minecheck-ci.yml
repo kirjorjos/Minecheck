@@ -36,4 +36,4 @@ permissions:
   issues: write
 jobs:
   dispatch:
-    uses: kirjorjos/ci/.github/workflows/dispatch.yml@mc-mods-version-branches/v4
+    uses: kirjorjos/ci/.github/workflows/dispatch.yml@mc-mods-stonecutter/v1
