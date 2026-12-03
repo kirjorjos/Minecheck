@@ -3,7 +3,7 @@
 ## Branches
 
 One Stonecutter tree builds every node, so there is no longer a branch per Minecraft version:
-`development` carries the tree (`versions.json` lists all 65 version-loader nodes) and a release is a
+`development` carries the tree (`versions.json` lists every version-loader node) and a release is a
 `v<version>` tag on it. The version lives in `gradle.properties` (`minecheck.version`), and every jar
 in a release is built from that one commit.
 
