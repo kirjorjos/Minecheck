@@ -50,6 +50,7 @@
     "1.19.4-quilt:1.19.4:versions/1.19.4-quilt/build.gradle.kts",
     "1.20.1-fabric:1.20.1:versions/1.20.1-fabric/build.gradle.kts",
     "1.20.1-forge:1.20.1:versions/1.20.1-forge/build.gradle.kts",
+    "1.20.1-neoforge:1.20.1:versions/1.20.1-neoforge/build.gradle.kts",
     "1.20.1-quilt:1.20.1:versions/1.20.1-quilt/build.gradle.kts",
     "1.20.4-fabric:1.20.4:versions/1.20.4-fabric/build.gradle.kts",
     "1.20.4-forge:1.20.4:versions/1.20.4-forge/build.gradle.kts",
