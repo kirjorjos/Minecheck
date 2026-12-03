@@ -4,8 +4,8 @@ package net.minecheck.platform.api;
  * One sample of a run's progress, handed to the view window and the progress log.
  *
  * <p>The fill is computed at paint time rather than baked in: a phase declares how long it expects
- * to take, so the bar moves continuously between two events without the engine having to tick it.
- * A failed sample freezes the fraction where the failure happened.
+ * to take, so the bar moves continuously between two events without the engine having to tick it. A
+ * failed sample freezes the fraction where the failure happened.
  *
  * @param kind what the run is doing
  * @param setup true for a setup script, false for a test

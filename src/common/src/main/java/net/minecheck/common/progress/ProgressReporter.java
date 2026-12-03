@@ -54,14 +54,22 @@ public final class ProgressReporter implements ProgressListener {
         snapshot.setup()
             ? "setup " + snapshot.testName()
             : snapshot.testTotal() > 0
-                ? "test " + snapshot.testIndex() + "/" + snapshot.testTotal() + " "
+                ? "test "
+                    + snapshot.testIndex()
+                    + "/"
+                    + snapshot.testTotal()
+                    + " "
                     + snapshot.testName()
                 : "test " + snapshot.testName();
     String phase =
         snapshot.phaseName() == null
             ? ""
             : snapshot.phaseTotal() > 0
-                ? " phase " + snapshot.phaseIndex() + "/" + snapshot.phaseTotal() + " "
+                ? " phase "
+                    + snapshot.phaseIndex()
+                    + "/"
+                    + snapshot.phaseTotal()
+                    + " "
                     + snapshot.phaseName()
                 : " phase " + snapshot.phaseName();
     switch (snapshot.kind()) {

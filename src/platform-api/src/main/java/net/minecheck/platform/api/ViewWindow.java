@@ -297,11 +297,7 @@ public final class ViewWindow {
     FontMetrics headingMetrics = g.getFontMetrics(headingFont);
     FontMetrics labelMetrics = g.getFontMetrics(labelFont);
     int plateHeight =
-        pad * 2
-            + headingMetrics.getHeight()
-            + labelMetrics.getHeight()
-            + barHeight
-            + pad;
+        pad * 2 + headingMetrics.getHeight() + labelMetrics.getHeight() + barHeight + pad;
     int plateWidth = Math.max(120, width - pad * 2);
     int plateX = x + pad;
     int plateY = y + pad;
@@ -329,8 +325,7 @@ public final class ViewWindow {
     double fraction = snapshot.fraction(System.currentTimeMillis());
     int filled = (int) Math.round(barWidth * fraction);
     if (filled > 0) {
-      g.setColor(
-          snapshot.kind() == ProgressSnapshot.Kind.FAILED ? BAR_RED : BAR_GREEN);
+      g.setColor(snapshot.kind() == ProgressSnapshot.Kind.FAILED ? BAR_RED : BAR_GREEN);
       g.fillRect(textX + 1, barY + 1, Math.max(0, filled - 2), Math.max(0, barHeight - 1));
     }
     // Vanilla's bossbar shows twenty notches; they read as progress even when the fill is near a
@@ -347,7 +342,11 @@ public final class ViewWindow {
       return "Minecheck";
     }
     if (snapshot.testTotal() > 0 && snapshot.testIndex() > 0) {
-      return "Test " + snapshot.testIndex() + " of " + snapshot.testTotal() + ": "
+      return "Test "
+          + snapshot.testIndex()
+          + " of "
+          + snapshot.testTotal()
+          + ": "
           + snapshot.testName();
     }
     return "Test: " + snapshot.testName();
@@ -355,13 +354,18 @@ public final class ViewWindow {
 
   private static String label(ProgressSnapshot snapshot) {
     if (snapshot.kind() == ProgressSnapshot.Kind.FAILED) {
-      return "FAILED: " + (snapshot.phaseName() == null ? snapshot.testName() : snapshot.phaseName());
+      return "FAILED: "
+          + (snapshot.phaseName() == null ? snapshot.testName() : snapshot.phaseName());
     }
     if (snapshot.phaseName() == null) {
       return snapshot.kind() == ProgressSnapshot.Kind.DONE ? "done" : "starting";
     }
     if (snapshot.phaseTotal() > 0) {
-      return "Phase " + snapshot.phaseIndex() + " of " + snapshot.phaseTotal() + ": "
+      return "Phase "
+          + snapshot.phaseIndex()
+          + " of "
+          + snapshot.phaseTotal()
+          + ": "
           + snapshot.phaseName();
     }
     return "Phase: " + snapshot.phaseName();

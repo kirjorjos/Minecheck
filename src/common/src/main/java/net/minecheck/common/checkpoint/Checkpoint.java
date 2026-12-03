@@ -80,7 +80,9 @@ public final class Checkpoint {
     String playerNbt = player ? ops.playerNbt() : null;
     if (player && playerNbt == null) {
       throw new CheckpointException(
-          "checkpoint \"" + name + "\": player state was declared but this side has no local player"
+          "checkpoint \""
+              + name
+              + "\": player state was declared but this side has no local player"
               + " (checkpoints need a hosted world)");
     }
     Map<String, String> rules = world ? ops.gameRules() : Map.of();
@@ -130,13 +132,7 @@ public final class Checkpoint {
       for (Map.Entry<String, String> entry : gameRules.entrySet()) {
         String now = nowRules.get(entry.getKey());
         if (!Objects.equals(entry.getValue(), now)) {
-          out.add(
-              "gamerule "
-                  + entry.getKey()
-                  + " expected "
-                  + entry.getValue()
-                  + ", got "
-                  + now);
+          out.add("gamerule " + entry.getKey() + " expected " + entry.getValue() + ", got " + now);
         }
       }
       if (!Objects.equals(time, ops.worldTime())) {
@@ -151,9 +147,9 @@ public final class Checkpoint {
 
   /**
    * Restores the declared pieces and re-reads them. Returns true when the state matches afterwards,
-   * whether it already did or was repaired. A restore that cannot be performed throws
-   * {@link CheckpointException}; a restore that ran but still differs returns false with the
-   * differences available from {@link #differences(CheckpointOps)}.
+   * whether it already did or was repaired. A restore that cannot be performed throws {@link
+   * CheckpointException}; a restore that ran but still differs returns false with the differences
+   * available from {@link #differences(CheckpointOps)}.
    */
   public boolean apply(CheckpointOps ops) {
     if (matches(ops)) {
@@ -181,8 +177,7 @@ public final class Checkpoint {
             "checkpoint \"" + name + "\": world time could not be restored");
       }
       if (weather != null && !ops.setWeather(weather)) {
-        throw new CheckpointException(
-            "checkpoint \"" + name + "\": weather could not be restored");
+        throw new CheckpointException("checkpoint \"" + name + "\": weather could not be restored");
       }
       ops.settle();
       if (time != null && !ops.setWorldTime(time)) {
@@ -240,7 +235,8 @@ public final class Checkpoint {
           sorted.put(key, gameRules.get(key));
         }
         for (Map.Entry<String, String> entry : sorted.entrySet()) {
-          sha.update((entry.getKey() + "=" + entry.getValue() + "\n").getBytes(StandardCharsets.UTF_8));
+          sha.update(
+              (entry.getKey() + "=" + entry.getValue() + "\n").getBytes(StandardCharsets.UTF_8));
         }
         sha.update((String.valueOf(time) + "\n" + weather + "\n").getBytes(StandardCharsets.UTF_8));
       }

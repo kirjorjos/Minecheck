@@ -1092,8 +1092,7 @@ public class ForgeClientPlatform implements ClientPlatform {
     MinecraftServer server = mc().getSingleplayerServer();
     return server == null
         ? null
-        : server.getWorldPath(
-            net.minecraft.world.level.storage.LevelResource.ROOT);
+        : server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT);
   }
 
   @Override
@@ -1127,11 +1126,9 @@ public class ForgeClientPlatform implements ClientPlatform {
       return false;
     }
     try {
-      net.minecraft.nbt.CompoundTag tag =
-          net.minecraft.nbt.TagParser.parseTag(snbt);
+      net.minecraft.nbt.CompoundTag tag = net.minecraft.nbt.TagParser.parseTag(snbt);
       player.load(tag);
-      net.minecraft.nbt.ListTag pos =
-          tag.getList("Pos", net.minecraft.nbt.Tag.TAG_DOUBLE);
+      net.minecraft.nbt.ListTag pos = tag.getList("Pos", net.minecraft.nbt.Tag.TAG_DOUBLE);
       if (pos.size() == 3) {
         player.teleportTo(pos.getDouble(0), pos.getDouble(1), pos.getDouble(2));
       }
@@ -1149,8 +1146,7 @@ public class ForgeClientPlatform implements ClientPlatform {
       return java.util.Map.of();
     }
     java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
-    net.minecraft.nbt.CompoundTag rules =
-        server.overworld().getGameRules().createTag();
+    net.minecraft.nbt.CompoundTag rules = server.overworld().getGameRules().createTag();
     for (String key : rules.getAllKeys()) {
       out.put(key, rules.getString(key));
     }
@@ -1204,8 +1200,7 @@ public class ForgeClientPlatform implements ClientPlatform {
       net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate template =
           new net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate();
       template.load(
-          level.registryAccess()
-              .lookupOrThrow(net.minecraft.core.registries.Registries.BLOCK),
+          level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.BLOCK),
           tag);
       net.minecraft.core.BlockPos pos = new net.minecraft.core.BlockPos(x, y, z);
       return template.placeInWorld(

@@ -46,9 +46,7 @@ public class YarnServerPlatform implements ServerPlatform {
   @Override
   public java.nio.file.Path worldDirectory() {
     MinecraftServer s = server;
-    return s == null
-        ? null
-        : s.getSavePath(net.minecraft.util.WorldSavePath.ROOT);
+    return s == null ? null : s.getSavePath(net.minecraft.util.WorldSavePath.ROOT);
   }
 
   @Override
@@ -114,8 +112,7 @@ public class YarnServerPlatform implements ServerPlatform {
             net.minecraft.structure.StructureTemplate template =
                 new net.minecraft.structure.StructureTemplate();
             template.readNbt(
-                world.getRegistryManager()
-                    .getOrThrow(net.minecraft.registry.RegistryKeys.BLOCK),
+                world.getRegistryManager().getOrThrow(net.minecraft.registry.RegistryKeys.BLOCK),
                 tag);
             net.minecraft.util.math.BlockPos pos = new net.minecraft.util.math.BlockPos(x, y, z);
             return template.place(

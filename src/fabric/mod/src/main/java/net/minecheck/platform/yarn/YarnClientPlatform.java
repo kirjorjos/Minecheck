@@ -1079,9 +1079,7 @@ public class YarnClientPlatform implements ClientPlatform {
   @Override
   public java.nio.file.Path worldDirectory() {
     MinecraftServer server = mc().getServer();
-    return server == null
-        ? null
-        : server.getSavePath(net.minecraft.util.WorldSavePath.ROOT);
+    return server == null ? null : server.getSavePath(net.minecraft.util.WorldSavePath.ROOT);
   }
 
   @Override
@@ -1115,13 +1113,11 @@ public class YarnClientPlatform implements ClientPlatform {
       return false;
     }
     try {
-      net.minecraft.nbt.NbtCompound nbt =
-          net.minecraft.nbt.StringNbtReader.parse(snbt);
+      net.minecraft.nbt.NbtCompound nbt = net.minecraft.nbt.StringNbtReader.parse(snbt);
       player.readNbt(nbt);
       // readNbt restores the saved fields but does not move the server player; teleport explicitly
       // so position and rotation are part of the restored state instead of merely stored on it.
-      net.minecraft.nbt.NbtList pos =
-          nbt.getList("Pos", net.minecraft.nbt.NbtElement.DOUBLE_TYPE);
+      net.minecraft.nbt.NbtList pos = nbt.getList("Pos", net.minecraft.nbt.NbtElement.DOUBLE_TYPE);
       if (pos.size() == 3) {
         player.requestTeleport(pos.getDouble(0), pos.getDouble(1), pos.getDouble(2));
       }
@@ -1159,7 +1155,8 @@ public class YarnClientPlatform implements ClientPlatform {
       return null;
     }
     net.minecraft.server.world.ServerWorld world = server.getOverworld();
-    net.minecraft.structure.StructureTemplate template = new net.minecraft.structure.StructureTemplate();
+    net.minecraft.structure.StructureTemplate template =
+        new net.minecraft.structure.StructureTemplate();
     template.setAuthor("Minecheck");
     template.saveFromWorld(
         world,
@@ -1190,7 +1187,8 @@ public class YarnClientPlatform implements ClientPlatform {
           net.minecraft.nbt.NbtIo.readCompressed(
               new java.io.ByteArrayInputStream(structure),
               net.minecraft.nbt.NbtSizeTracker.ofUnlimitedBytes());
-      net.minecraft.structure.StructureTemplate template = new net.minecraft.structure.StructureTemplate();
+      net.minecraft.structure.StructureTemplate template =
+          new net.minecraft.structure.StructureTemplate();
       template.readNbt(
           world.getRegistryManager().getOrThrow(net.minecraft.registry.RegistryKeys.BLOCK), tag);
       net.minecraft.util.math.BlockPos pos = new net.minecraft.util.math.BlockPos(x, y, z);
@@ -1207,8 +1205,10 @@ public class YarnClientPlatform implements ClientPlatform {
     }
   }
 
-  /** Per-tick counters are not part of the ideal state; they would stop an untouched player
-   * matching between two reads. */
+  /**
+   * Per-tick counters are not part of the ideal state; they would stop an untouched player matching
+   * between two reads.
+   */
   private static final java.util.Set<String> VOLATILE_PLAYER_TAGS =
       java.util.Set.of(
           "Air",
@@ -1314,7 +1314,8 @@ public class YarnClientPlatform implements ClientPlatform {
     net.minecraft.block.entity.BlockEntity blockEntity =
         server.getOverworld().getBlockEntity(new net.minecraft.util.math.BlockPos(x, y, z));
     if (!(blockEntity instanceof net.minecraft.block.entity.StructureBlockBlockEntity structure)) {
-      LOG.warning("Minecheck: saveStructureBlock found no structure block at " + x + "," + y + "," + z);
+      LOG.warning(
+          "Minecheck: saveStructureBlock found no structure block at " + x + "," + y + "," + z);
       return false;
     }
     boolean saved = structure.saveStructure();

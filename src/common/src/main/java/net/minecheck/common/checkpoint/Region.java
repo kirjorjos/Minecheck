@@ -10,7 +10,8 @@ public record Region(int minX, int minY, int minZ, int sizeX, int sizeY, int siz
 
   public Region {
     if (sizeX < 1 || sizeY < 1 || sizeZ < 1) {
-      throw new IllegalArgumentException("a checkpoint region must be at least one block on each axis");
+      throw new IllegalArgumentException(
+          "a checkpoint region must be at least one block on each axis");
     }
     if (sizeX > MAX_SIZE || sizeY > MAX_SIZE || sizeZ > MAX_SIZE) {
       throw new IllegalArgumentException(
@@ -26,12 +27,7 @@ public record Region(int minX, int minY, int minZ, int sizeX, int sizeY, int siz
     int minY = Math.min(y1, y2);
     int minZ = Math.min(z1, z2);
     return new Region(
-        minX,
-        minY,
-        minZ,
-        Math.abs(x1 - x2) + 1,
-        Math.abs(y1 - y2) + 1,
-        Math.abs(z1 - z2) + 1);
+        minX, minY, minZ, Math.abs(x1 - x2) + 1, Math.abs(y1 - y2) + 1, Math.abs(z1 - z2) + 1);
   }
 
   /** A region from an origin and a size. */

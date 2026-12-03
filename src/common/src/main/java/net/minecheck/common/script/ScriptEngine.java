@@ -159,7 +159,8 @@ public final class ScriptEngine {
    * already had its {@code when} predicates evaluated, so this method only selects and validates.
    */
   public void setPlan(TestPlan plan) {
-    TestPlan incoming = plan == null ? new TestPlan(java.util.List.of(), java.util.List.of()) : plan;
+    TestPlan incoming =
+        plan == null ? new TestPlan(java.util.List.of(), java.util.List.of()) : plan;
     java.util.Set<String> seen = new java.util.HashSet<>();
     for (TestSpec spec : incoming.setups()) {
       if (!seen.add(spec.name())) {
@@ -254,8 +255,7 @@ public final class ScriptEngine {
     if (manifest.phases().size() > 0) {
       PhaseSpec spec = manifest.spec(name);
       if (spec == null) {
-        throw new org.luaj.vm2.LuaError(
-            "phase \"" + name + "\" is not in the script's manifest");
+        throw new org.luaj.vm2.LuaError("phase \"" + name + "\" is not in the script's manifest");
       }
       if (expected <= 0) {
         expected = spec.expectedSeconds();
@@ -276,8 +276,7 @@ public final class ScriptEngine {
   public void endPhase() {
     phases.poll();
     PhaseState parent = phases.peek();
-    notifyProgress(
-        ProgressSnapshot.Kind.RUNNING, parent == null ? null : parent.name());
+    notifyProgress(ProgressSnapshot.Kind.RUNNING, parent == null ? null : parent.name());
   }
 
   public boolean inTest() {

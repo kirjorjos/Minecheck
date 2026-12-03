@@ -79,8 +79,7 @@ final class CheckpointTest {
   void aCapturedCheckpointMatchesItselfAndRestoresEveryDeclaredPiece() {
     FakeOps ops = new FakeOps();
     Checkpoint checkpoint =
-        Checkpoint.capture(
-            "arena", Region.of(0, 60, 0, 4, 3, 4), true, true, true, ops);
+        Checkpoint.capture("arena", Region.of(0, 60, 0, 4, 3, 4), true, true, true, ops);
 
     assertTrue(checkpoint.matches(ops));
     assertEquals("arena", checkpoint.name());

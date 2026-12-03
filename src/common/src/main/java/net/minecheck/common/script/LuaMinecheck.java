@@ -6,7 +6,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.LinkedHashMap;
 import java.util.Locale;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.LongSupplier;
 import java.util.logging.Logger;
@@ -1209,8 +1208,8 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.test(name) -> boolean; one script, one bar, one entry restore. A failure is contained:
-   * the suite records it and continues with the next selected test.
+   * minecheck.test(name) -> boolean; one script, one bar, one entry restore. A failure is
+   * contained: the suite records it and continues with the next selected test.
    */
   private final class Test extends VarArgFunction {
     @Override
@@ -1222,7 +1221,8 @@ public final class LuaMinecheck {
       TestSpec spec = engine.plan().test(name);
       if (spec == null) {
         if (engine.isPlannedTest(name)) {
-          return LuaValue.TRUE; // selected out by -Pminecheck.tests; the coordinator keeps its shape
+          return LuaValue
+              .TRUE; // selected out by -Pminecheck.tests; the coordinator keeps its shape
         }
         throw new LuaError("test: \"" + name + "\" is not selected or not in the plan");
       }
@@ -1264,7 +1264,8 @@ public final class LuaMinecheck {
             return LuaValue.FALSE;
           }
         } catch (CheckpointException e) {
-          engine.failScript("checkpoint \"" + spec.entry() + "\" could not be restored: " + e.getMessage());
+          engine.failScript(
+              "checkpoint \"" + spec.entry() + "\" could not be restored: " + e.getMessage());
           return LuaValue.FALSE;
         }
       }
@@ -1312,8 +1313,7 @@ public final class LuaMinecheck {
    * waiting action inside it yields this same coroutine, and the engine notices the overrun at the
    * next tick with the phase still on its stack.
    */
-  private Varargs runPhase(
-      String name, double expectedSeconds, double seconds, LuaFunction body) {
+  private Varargs runPhase(String name, double expectedSeconds, double seconds, LuaFunction body) {
     if (seconds <= 0) {
       throw new LuaError("phase \"" + name + "\": the budget must be a positive number of seconds");
     }
@@ -1342,8 +1342,8 @@ public final class LuaMinecheck {
   /**
    * minecheck.checkpoint{ name, region, entities, player, world } -> checkpoint object
    *
-   * <p>Captures immediately and returns the object. Only the keys present are captured and restored;
-   * an unknown key is a declaration error so a typo cannot silently capture nothing.
+   * <p>Captures immediately and returns the object. Only the keys present are captured and
+   * restored; an unknown key is a declaration error so a typo cannot silently capture nothing.
    */
   private final class DeclareCheckpoint extends VarArgFunction {
     private static final java.util.Set<String> KEYS =
@@ -1361,8 +1361,7 @@ public final class LuaMinecheck {
       boolean entities = table.get("entities").toboolean();
       boolean player = table.get("player").toboolean();
       boolean world = table.get("world").toboolean();
-      Checkpoint checkpoint =
-          Checkpoint.capture(name, region, entities, player, world, ops());
+      Checkpoint checkpoint = Checkpoint.capture(name, region, entities, player, world, ops());
       Checkpoint previous = checkpoints.put(name, checkpoint);
       if (previous != null) {
         LOG.warning(
@@ -1372,8 +1371,7 @@ public final class LuaMinecheck {
                 name, checkpoint.digest()));
       }
       LOG.info(
-          String.format(
-              "Minecheck: checkpoint '%s' captured (%s)", name, checkpoint.digest()));
+          String.format("Minecheck: checkpoint '%s' captured (%s)", name, checkpoint.digest()));
       return checkpointObject(checkpoint);
     }
   }
@@ -1649,25 +1647,45 @@ public final class LuaMinecheck {
       throw new CheckpointException("could not clear the previous structure file " + file, e);
     }
     int[] block = checkpointBlockPosition(region);
-    boolean direct =
-        configureStructure(
-            block, region, name, "SAVE", !entities, false, 1);
+    boolean direct = configureStructure(block, region, name, "SAVE", !entities, false, 1);
     if (direct) {
       if (!saveStructure(block)) {
         throw new CheckpointException("the structure block refused to save " + region);
       }
     } else {
       placeStructureBlock(
-          block[0], block[1], block[2], region.sizeX(), region.sizeY(), region.sizeZ(), name,
-          "SAVE", !entities, false, 1);
+          block[0],
+          block[1],
+          block[2],
+          region.sizeX(),
+          region.sizeY(),
+          region.sizeZ(),
+          name,
+          "SAVE",
+          !entities,
+          false,
+          1);
       runCheckpointCommand(
-          "setblock " + (block[0] - 1) + " " + block[1] + " " + block[2] + " minecraft:redstone_block replace");
+          "setblock "
+              + (block[0] - 1)
+              + " "
+              + block[1]
+              + " "
+              + block[2]
+              + " minecraft:redstone_block replace");
       sleepTicks(3);
       runCheckpointCommand(
-          "setblock " + (block[0] - 1) + " " + block[1] + " " + block[2] + " minecraft:air replace");
+          "setblock "
+              + (block[0] - 1)
+              + " "
+              + block[1]
+              + " "
+              + block[2]
+              + " minecraft:air replace");
     }
     waitForStructure(file);
-    runCheckpointCommand("setblock " + block[0] + " " + block[1] + " " + block[2] + " minecraft:air replace");
+    runCheckpointCommand(
+        "setblock " + block[0] + " " + block[1] + " " + block[2] + " minecraft:air replace");
     try {
       byte[] bytes = Files.readAllBytes(file);
       Files.deleteIfExists(file);
@@ -1694,14 +1712,13 @@ public final class LuaMinecheck {
             : root.resolve("structures/minecheck_cp_" + id + ".nbt");
     try {
       Files.createDirectories(file.getParent());
-      Files.copy(new java.io.ByteArrayInputStream(structure), file, StandardCopyOption.REPLACE_EXISTING);
+      Files.copy(
+          new java.io.ByteArrayInputStream(structure), file, StandardCopyOption.REPLACE_EXISTING);
     } catch (IOException e) {
       throw new CheckpointException("could not write the structure file " + file, e);
     }
     int[] block = checkpointBlockPosition(region);
-    boolean direct =
-        configureStructure(
-            block, region, name, "LOAD", !entities, false, 1);
+    boolean direct = configureStructure(block, region, name, "LOAD", !entities, false, 1);
     if (direct) {
       if (!loadStructure(block)) {
         throw new CheckpointException("the structure block refused to load " + region);
@@ -1709,16 +1726,38 @@ public final class LuaMinecheck {
       sleepTicks(4);
     } else {
       placeStructureBlock(
-          block[0], block[1], block[2], region.sizeX(), region.sizeY(), region.sizeZ(), name,
-          "LOAD", !entities, false, 1);
+          block[0],
+          block[1],
+          block[2],
+          region.sizeX(),
+          region.sizeY(),
+          region.sizeZ(),
+          name,
+          "LOAD",
+          !entities,
+          false,
+          1);
       runCheckpointCommand(
-          "setblock " + (block[0] - 1) + " " + block[1] + " " + block[2] + " minecraft:redstone_block replace");
+          "setblock "
+              + (block[0] - 1)
+              + " "
+              + block[1]
+              + " "
+              + block[2]
+              + " minecraft:redstone_block replace");
       sleepTicks(3);
       runCheckpointCommand(
-          "setblock " + (block[0] - 1) + " " + block[1] + " " + block[2] + " minecraft:air replace");
+          "setblock "
+              + (block[0] - 1)
+              + " "
+              + block[1]
+              + " "
+              + block[2]
+              + " minecraft:air replace");
       sleepTicks(4);
     }
-    runCheckpointCommand("setblock " + block[0] + " " + block[1] + " " + block[2] + " minecraft:air replace");
+    runCheckpointCommand(
+        "setblock " + block[0] + " " + block[1] + " " + block[2] + " minecraft:air replace");
     try {
       Files.deleteIfExists(file);
     } catch (IOException e) {
@@ -1728,9 +1767,7 @@ public final class LuaMinecheck {
 
   /** A block just outside the region, with a loaded chunk to stand in. */
   private int[] checkpointBlockPosition(Region region) {
-    int[] candidates = {
-      region.minX() - 1, region.maxX() + 1, region.minZ() - 1, region.maxZ() + 1
-    };
+    int[] candidates = {region.minX() - 1, region.maxX() + 1, region.minZ() - 1, region.maxZ() + 1};
     for (int x : candidates) {
       if (chunkLoaded(x >> 4, region.minZ() >> 4)) {
         return new int[] {x, region.minY(), region.minZ()};
@@ -1745,7 +1782,13 @@ public final class LuaMinecheck {
       for (int chunkZ = region.minZ() >> 4; chunkZ <= region.maxZ() >> 4; chunkZ++) {
         if (!chunkLoaded(chunkX, chunkZ)) {
           throw new CheckpointException(
-              "checkpoint region " + region + ": chunk (" + chunkX + "," + chunkZ + ") is not loaded");
+              "checkpoint region "
+                  + region
+                  + ": chunk ("
+                  + chunkX
+                  + ","
+                  + chunkZ
+                  + ") is not loaded");
         }
       }
     }
@@ -1761,11 +1804,21 @@ public final class LuaMinecheck {
     try {
       return client != null
           ? client.captureStructure(
-              region.minX(), region.minY(), region.minZ(), region.sizeX(), region.sizeY(),
-              region.sizeZ(), !entities)
+              region.minX(),
+              region.minY(),
+              region.minZ(),
+              region.sizeX(),
+              region.sizeY(),
+              region.sizeZ(),
+              !entities)
           : server.captureStructure(
-              region.minX(), region.minY(), region.minZ(), region.sizeX(), region.sizeY(),
-              region.sizeZ(), !entities);
+              region.minX(),
+              region.minY(),
+              region.minZ(),
+              region.sizeX(),
+              region.sizeY(),
+              region.sizeZ(),
+              !entities);
     } catch (RuntimeException e) {
       LOG.log(java.util.logging.Level.WARNING, "Minecheck: direct structure capture failed", e);
       return null;
@@ -1812,11 +1865,29 @@ public final class LuaMinecheck {
       int offset) {
     return client != null
         ? client.configureStructureBlock(
-            block[0], block[1], block[2], name, region.sizeX(), region.sizeY(), region.sizeZ(),
-            offset, ignoreEntities, mode, showBoundingBox)
+            block[0],
+            block[1],
+            block[2],
+            name,
+            region.sizeX(),
+            region.sizeY(),
+            region.sizeZ(),
+            offset,
+            ignoreEntities,
+            mode,
+            showBoundingBox)
         : server.configureStructureBlock(
-            block[0], block[1], block[2], name, region.sizeX(), region.sizeY(), region.sizeZ(),
-            offset, ignoreEntities, mode, showBoundingBox);
+            block[0],
+            block[1],
+            block[2],
+            name,
+            region.sizeX(),
+            region.sizeY(),
+            region.sizeZ(),
+            offset,
+            ignoreEntities,
+            mode,
+            showBoundingBox);
   }
 
   private boolean saveStructure(int[] block) {
@@ -1877,14 +1948,24 @@ public final class LuaMinecheck {
               + nbt
               + " replace");
     } else {
-      int data = switch (mode) {
-        case "LOAD" -> 1;
-        case "CORNER" -> 2;
-        case "DATA" -> 3;
-        default -> 0;
-      };
+      int data =
+          switch (mode) {
+            case "LOAD" -> 1;
+            case "CORNER" -> 2;
+            case "DATA" -> 3;
+            default -> 0;
+          };
       runCheckpointCommand(
-          "setblock " + x + " " + y + " " + z + " minecraft:structure_block " + data + " replace " + nbt);
+          "setblock "
+              + x
+              + " "
+              + y
+              + " "
+              + z
+              + " minecraft:structure_block "
+              + data
+              + " replace "
+              + nbt);
     }
   }
 

@@ -47,10 +47,7 @@ public class NeoForgeServerPlatform implements ServerPlatform {
   @Override
   public java.nio.file.Path worldDirectory() {
     MinecraftServer s = server;
-    return s == null
-        ? null
-        : s.getWorldPath(
-            net.minecraft.world.level.storage.LevelResource.ROOT);
+    return s == null ? null : s.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT);
   }
 
   @Override
@@ -58,8 +55,7 @@ public class NeoForgeServerPlatform implements ServerPlatform {
     return onServerThread(
         () -> {
           java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
-          net.minecraft.nbt.CompoundTag rules =
-              overworld().getGameRules().createTag();
+          net.minecraft.nbt.CompoundTag rules = overworld().getGameRules().createTag();
           for (String key : rules.getAllKeys()) {
             out.put(key, rules.getString(key));
           }
@@ -115,7 +111,8 @@ public class NeoForgeServerPlatform implements ServerPlatform {
             net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate template =
                 new net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate();
             template.load(
-                level.registryAccess()
+                level
+                    .registryAccess()
                     .lookupOrThrow(net.minecraft.core.registries.Registries.BLOCK),
                 tag);
             BlockPos pos = new BlockPos(x, y, z);
@@ -123,7 +120,8 @@ public class NeoForgeServerPlatform implements ServerPlatform {
                 level,
                 pos,
                 pos,
-                new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings(),
+                new net.minecraft.world.level.levelgen.structure.templatesystem
+                    .StructurePlaceSettings(),
                 level.random,
                 2);
           } catch (java.io.IOException e) {
@@ -152,7 +150,8 @@ public class NeoForgeServerPlatform implements ServerPlatform {
           BlockPos pos = new BlockPos(x, y, z);
           net.minecraft.world.level.block.state.properties.StructureMode structureMode =
               net.minecraft.world.level.block.state.properties.StructureMode.valueOf(mode);
-          level.setBlockAndUpdate(pos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+          level.setBlockAndUpdate(
+              pos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
           level.setBlockAndUpdate(
               pos,
               net.minecraft.world.level.block.Blocks.STRUCTURE_BLOCK

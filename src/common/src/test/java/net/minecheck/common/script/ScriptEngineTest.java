@@ -4026,8 +4026,7 @@ class ScriptEngineTest {
     System.setProperty("minecheck.tests", "third, first");
     try {
       ScriptEngine engine = engine(new FakeClient(), ConfigData.defaults(), "");
-      TestSpec setup =
-          new TestSpec("setup", "setup.lua", true, false, false, null);
+      TestSpec setup = new TestSpec("setup", "setup.lua", true, false, false, null);
       TestSpec first = new TestSpec("first", "first.lua", false, false, false, "arena");
       TestSpec second = new TestSpec("second", "second.lua", false, false, false, "arena");
       TestSpec third = new TestSpec("third", "third.lua", false, false, false, "arena");
@@ -4035,7 +4034,8 @@ class ScriptEngineTest {
       engine.setPlan(
           new TestPlan(java.util.List.of(setup), java.util.List.of(first, second, third)));
 
-      assertEquals(java.util.List.of("setup"), engine.plan().setups().stream().map(TestSpec::name).toList());
+      assertEquals(
+          java.util.List.of("setup"), engine.plan().setups().stream().map(TestSpec::name).toList());
       assertEquals(
           java.util.List.of("first", "third"),
           engine.plan().tests().stream().map(TestSpec::name).toList());

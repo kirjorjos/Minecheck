@@ -655,7 +655,8 @@ public interface ClientPlatform {
 
   /**
    * Captures a region straight through the structure-template API, without placing a block. The
-   * returned bytes are a compressed modern structure NBT, the same payload a structure block writes.
+   * returned bytes are a compressed modern structure NBT, the same payload a structure block
+   * writes.
    */
   default byte[] captureStructure(
       int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
