@@ -358,7 +358,12 @@ nodeNames.forEach { node ->
         expectFailure = true,
       )
   }
-  if (has("screenshots-client.lua") && file("$testsRoot/baselines/$loader").isDirectory) {
+  // A node declares its screenshots by vendoring the script, not by owning a baseline tree. A loader
+  // whose tree does not exist yet has to run all the same: every capture then reports as an addition,
+  // and the post-merge chore writes that tree from the run - the first commit a new loader's
+  // baselines ever get. Gating on the directory left such a node without a shots task at all, so
+  // nothing reported the captures and nothing could ever create the tree they belong in.
+  if (has("screenshots-client.lua")) {
     suites += nodeShots(node, loader)
   }
 

@@ -38,3 +38,8 @@ new one naming a supported version rather than editing it back.
 A pixel change is a deliberate change: the pull request gets a comment naming every capture that
 moved, and the regenerated baselines land in the post-merge chore commit. Do not hand-edit
 `tests/baselines/` in a feature branch.
+
+A node declares its screenshots by vendoring `screenshots-client.lua`; it does not declare a baseline
+tree. A loader that has never had one still runs the suite: with nothing committed, every capture is
+reported as an addition, and the post-merge chore writes the whole set — that write is the first
+baseline commit the loader gets.

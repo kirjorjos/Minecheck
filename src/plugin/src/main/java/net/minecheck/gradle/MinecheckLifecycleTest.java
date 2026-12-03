@@ -1292,7 +1292,8 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
   private static boolean scriptStarted(Path logFile) {
     try {
       String text = Files.readString(logFile, StandardCharsets.UTF_8);
-      return text.contains("Minecheck script started") || text.contains("Minecheck script finished");
+      return text.contains("Minecheck script started")
+          || text.contains("Minecheck script finished");
     } catch (IOException e) {
       return false;
     }

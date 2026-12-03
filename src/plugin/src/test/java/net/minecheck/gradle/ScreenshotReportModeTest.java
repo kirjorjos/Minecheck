@@ -83,6 +83,26 @@ class ScreenshotReportModeTest {
         Files.readAllLines(manifest(), StandardCharsets.UTF_8));
   }
 
+  /**
+   * A loader whose committed tree does not exist yet — a new node - is the first run of the flow:
+   * the comparison must still run against the base branch's tree and report every capture as an
+   * addition, because those additions are the only record of the set the post-merge chore has to
+   * write.
+   */
+  @Test
+  void aLoaderWithNoCommittedTreeReportsEveryCaptureAsAnAddition() throws Exception {
+    capture("world-settled", png(60));
+    capture("world-night", png(40));
+
+    task(true).compareScreenshots();
+
+    assertEquals(
+        List.of(
+            "{\"path\":\"tests/baselines/fabric/world-night.png\",\"class\":\"addition\"}",
+            "{\"path\":\"tests/baselines/fabric/world-settled.png\",\"class\":\"addition\"}"),
+        Files.readAllLines(manifest(), StandardCharsets.UTF_8));
+  }
+
   @Test
   void aMismatchIsStillManifestedAsAChange() throws Exception {
     capture("world-settled", png(60));
