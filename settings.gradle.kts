@@ -43,8 +43,41 @@ val allNodes =
 val vcsNode =
   Regex("\"vcs\"\\s*:\\s*\"([^\"]+)\"").find(treeText)?.groupValues?.get(1) ?: allNodes.first().name
 
+/**
+ * Every name the `test:`/`build:` tree offers, mapped to the nodes it selects: the node itself
+ * (`1.4.7-forge`), the same node the other way round (`forge-1.4.7`), one loader and one version.
+ * A trailing `-client`/`-server` picks a side of a node and is stripped before this is asked.
+ *
+ * The names are computed here so the alias projects and the scoping below cannot disagree about
+ * what `test:forge` means: both read this one map.
+ */
+val aliasNodes: Map<String, List<String>> =
+  buildMap<String, MutableList<String>> {
+    allNodes.forEach { node ->
+      val version = node.name.substringBeforeLast('-')
+      val loader = node.name.substringAfterLast('-')
+      listOf("$loader-$version", node.name, loader, version).forEach { alias ->
+        getOrPut(alias) { mutableListOf() }.add(node.name)
+      }
+    }
+  }
+
 /** The nodes one requested task needs, or null when the task name does not name any. */
 fun nodesForTask(task: String): List<String>? {
+  if (task.startsWith("stonecutter")) {
+    // Switching rewrites the active marker in the root script; nothing here reads a node, and the
+    // conical node is always in scope.
+    return emptyList()
+  }
+
+  if (task.startsWith("test:") || task.startsWith("build:")) {
+    // The alias tree is a project-per-prefix (see aliases/): a colon is a project path, so the
+    // nodes are what the name after it selects. An unknown name selects nothing on purpose — Gradle
+    // then reports the missing task in seconds instead of configuring 93 nodes to say the same.
+    val spec = task.substringAfter(':').removeSuffix("-client").removeSuffix("-server")
+    return aliasNodes[spec] ?: emptyList()
+  }
+
   val named =
     allNodes.map { it.name }.filter { node ->
       task == node ||
@@ -81,6 +114,13 @@ val requestedNodes: List<String>? =
     if (perTask.any { it == null }) null else perTask.filterNotNull().flatten().distinct()
   }
 
+// An alias is a batch, not a task: one node's suite failing is a result the rest of the batch still
+// has to report, which is what `--continue` does. CI passes it on the per-node tasks; an alias asks
+// for it so `./gradlew test:forge` cannot stop at the first red node and call the run done.
+if (requestedTasks.any { it.startsWith("test:") || it.startsWith("build:") }) {
+  gradle.startParameter.isContinueOnFailure = true
+}
+
 // The active node is always included: the root script switches Stonecutter to it, and it is the one
 // node whose sources the working tree is edited in.
 val scopedNodes = ((requestedNodes ?: allNodes.map { it.name }) + vcsNode).distinct()
@@ -88,6 +128,11 @@ val scopedNodes = ((requestedNodes ?: allNodes.map { it.name }) + vcsNode).disti
 gradle.extensions.extraProperties.set("minecheck.nodes", scopedNodes)
 
 gradle.extensions.extraProperties.set("minecheck.allNodes", allNodes.map { it.name })
+
+gradle.extensions.extraProperties.set("minecheck.aliasNodes", aliasNodes)
+
+// The version whose sources live in the root: the form a `test:` run starts and ends in.
+gradle.extensions.extraProperties.set("minecheck.conical", vcsNode)
 
 stonecutter {
   create(rootProject) {
@@ -124,3 +169,15 @@ include(":neoforge-mod")
 project(":neoforge-mod").projectDir = file("src/neoforge/mod")
 
 includeBuild("src/plugin")
+
+// The generated `test:`/`build:` tree. These are projects, not task prefixes: a colon in a task
+// name is a project path, so `test:forge-1.4.7` can only be a task of a project named `test`. Both
+// hold nothing but task wiring. Their directories are plural because `.gitignore` drops every
+// directory called `build`.
+include(":test")
+
+project(":test").projectDir = file("aliases/tests")
+
+include(":build")
+
+project(":build").projectDir = file("aliases/builds")

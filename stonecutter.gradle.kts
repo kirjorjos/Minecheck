@@ -8,6 +8,33 @@ import net.minecheck.gradle.MinecheckScreenshotBaselines
 plugins {
   id("dev.kikugie.stonecutter")
   id("net.minecheck")
+  id("com.diffplug.spotless") version "8.10.2"
+}
+
+repositories { mavenCentral() }
+
+// The formatting gate every suite runs. The 3.x single-loader root applied spotless in
+// build.gradle.kts; in this tree that file is never evaluated (Stonecutter installs this one), so
+// the gate was silently gone and a passing run could leave unformatted sources behind. These are
+// the sources every node builds from - the plugin is its own build with its own check, and the
+// per-node build scripts are imported, not ours to reflow - so one gate per run is one gate per
+// node.
+configure<com.diffplug.gradle.spotless.SpotlessExtension> {
+  java {
+    target("src/**/*.java")
+    targetExclude("src/plugin/**")
+    googleJavaFormat("1.28.0")
+    removeUnusedImports()
+    importOrder()
+    formatAnnotations()
+    replaceRegex(
+      "collapseEmptyCatch",
+      "(catch\\s*\\([^)]*\\)[ \\t]*)\\{[ \\t]*\\r?\\n[ \\t]*\\}",
+      "$1{ }",
+    )
+    trimTrailingWhitespace()
+    endWithNewline()
+  }
 }
 
 // Settings decides which nodes this build includes (see `scopedNodes` there). Registering a suite
@@ -59,6 +86,30 @@ val nodeProfileScale =
 val nodeProfileChat =
   providers.gradleProperty("minecheck.screenshot.chat").map(String::toBoolean).orElse(false)
 
+/**
+ * Whether a run shows its frames on the machine's own display. The frames go to Minecheck's view
+ * window and the game's own window stays unmapped, so a watched run cannot be focused and cannot
+ * take the mouse. `MINECHECK_VISIBLE=true` is the local switch; `-Pminecheck.visible` is the same
+ * answer for a caller that already passes properties.
+ */
+val nodeVisible =
+  providers
+    .gradleProperty("minecheck.visible")
+    .orElse(providers.environmentVariable("MINECHECK_VISIBLE"))
+    .map { it.trim().toBoolean() }
+    .orElse(false)
+
+/** The in-script tests a run keeps (`MINECHECK_TESTS=a,b`); absent means the script's own plan. */
+val nodeTests =
+  providers
+    .gradleProperty("minecheck.tests")
+    .orElse(providers.environmentVariable("MINECHECK_TESTS"))
+
+/** The suite tasks each node's aggregate runs, split by the side they test (see [nodeLifecycle]). */
+val nodeClientSuites = mutableMapOf<String, List<String>>()
+val nodeServerSuites = mutableMapOf<String, List<String>>()
+val suiteHasServer = mutableMapOf<String, Boolean>()
+
 /** Registers one game-boot suite for [node] and returns its task name. */
 fun nodeLifecycle(
   node: String,
@@ -77,6 +128,9 @@ fun nodeLifecycle(
   tasks.register<MinecheckLifecycleTest>(taskName) {
     group = "minecheck"
     this.description = description
+    // A suite is the last chance to notice the tree is not formatted, and the first thing that
+    // compiles it: apply before, so what passes here is what a push would carry.
+    dependsOn(":spotlessApply")
 
     loaderTask.set(":$node:runClient")
     dependsOn(":$node:devHelperClientLaunch")
@@ -87,9 +141,10 @@ fun nodeLifecycle(
     providers.gradleProperty("minecheck.progressBar").orNull?.let { value ->
       getProgressBar().set(value.trim().toBoolean())
     }
-    providers.gradleProperty("minecheck.tests").orNull?.let { value ->
-      getTests().set(value)
+    if (nodeVisible.get()) {
+      getVisible().set(true)
     }
+    nodeTests.orNull?.let { value -> getTests().set(value) }
     clientLaunchFile.set(layout.projectDirectory.file("$runRoot/build/minecheck/client-launch.txt"))
 
     this.script.set(script)
@@ -130,6 +185,7 @@ fun nodeLifecycle(
       }
     }
   }
+  suiteHasServer[taskName] = serverScript != null
   return taskName
 }
 
@@ -143,6 +199,7 @@ fun nodeShots(node: String, loader: String): String {
   tasks.register<MinecheckLifecycleTest>(runTask) {
     group = "minecheck"
     description = "Captures the $loader screenshots from the $node client"
+    dependsOn(":spotlessApply")
     loaderTask.set(":$node:runClient")
     dependsOn(":$node:devHelperClientLaunch")
     clientLaunchFile.set(layout.projectDirectory.file("$runRoot/build/minecheck/client-launch.txt"))
@@ -379,20 +436,34 @@ nodeNames.forEach { node ->
     suites += nodeShots(node, loader)
   }
 
-  // The aggregate runs the same six tasks each 3.x branch's CI ran: the standard lifecycle, the
-  // fail path, the two multi-suite sessions and the screenshots. The individual per-suite tasks stay
+  // The aggregate runs the same set each 3.x branch's CI ran: the standard lifecycle, the fail
+  // path, the multi-suite sessions and the screenshots. The individual per-suite tasks stay
   // registered for debugging one scenario, but running them all here would boot the same server
   // twice for every phase.
+  //
+  // That set is also what the `test:` aliases are built from, split by the side a suite tests: one
+  // with a server script drives a dedicated server, one without runs in the client's own integrated
+  // one. Splitting by the scripts a node actually has, rather than by a list of names, is what
+  // keeps `test:<node>-client` and `test-<node>` from drifting apart.
+  val aggregateSuffixes =
+    listOf("lifecycle", "fail", "server", "client", "handoff", "checkpoint", "shots")
+  val aggregateSuites = suites.filter { suite -> aggregateSuffixes.any { suite.endsWith("-$it") } }
+  nodeClientSuites[node] = aggregateSuites.filter { suiteHasServer[it] != true }
+  nodeServerSuites[node] = aggregateSuites.filter { suiteHasServer[it] == true }
+
   val aggregate = "test-$node"
   tasks.register(aggregate) {
     group = "minecheck"
     description = "Runs every lifecycle suite for the $node node"
-    dependsOn(
-      suites.filter { it.endsWith("-lifecycle") || it.endsWith("-fail") || it.endsWith("-server") || it.endsWith("-client") || it.endsWith("-handoff") || it.endsWith("-checkpoint") || it.endsWith("-shots") }
-    )
+    dependsOn(aggregateSuites)
   }
   nodeAggregates += aggregate
 }
+
+// The alias projects turn these into `test:<node>`, `test:<loader>` and `test:<version>`.
+gradle.extensions.extraProperties.set("minecheck.nodeClientSuites", nodeClientSuites)
+
+gradle.extensions.extraProperties.set("minecheck.nodeServerSuites", nodeServerSuites)
 
 tasks.register("testNodes") {
   group = "minecheck"
