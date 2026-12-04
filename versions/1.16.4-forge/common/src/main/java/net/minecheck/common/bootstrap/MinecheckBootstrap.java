@@ -1,10 +1,10 @@
 package net.minecheck.common.bootstrap;
 
 import java.io.IOException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.Iterator;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.logging.Level;
@@ -152,20 +152,30 @@ public final class MinecheckBootstrap {
       return;
     }
     Files.createDirectories(runDir);
-    for (Iterator<Path> it = Files.walk(source).iterator(); it.hasNext(); ) {
-      Path p = it.next();
-      Path rel = source.relativize(p);
-      if (rel.getNameCount() == 0) {
-        continue;
-      }
-      Path target = runDir.resolve(rel.toString());
-      if (Files.isDirectory(p)) {
-        Files.createDirectories(target);
-      } else {
-        Files.createDirectories(target.getParent());
-        Files.copy(p, target, StandardCopyOption.REPLACE_EXISTING);
+    copyTree(source, runDir);
+    LOG.info(String.format("Minecheck: staged server run dir from %s into %s", source, runDir));
+  }
+
+  /**
+   * Copies a directory tree into the run dir.
+   *
+   * <p>Deliberately a recursive {@link DirectoryStream} walk rather than {@code Files.walk}: the
+   * 1.4.7 build is downgraded to Java 7, and jvmdg replaces every Java 8 API call with a stub — its
+   * {@code Files.walk} stub has no body, so the dedicated server threw {@code MissingStubError}
+   * while staging a handoff world, during {@code preInit}, before it could listen.
+   */
+  private static void copyTree(Path dir, Path runDir) throws IOException {
+    try (DirectoryStream<Path> children = Files.newDirectoryStream(dir)) {
+      for (Path child : children) {
+        Path target = runDir.resolve(child.getFileName().toString());
+        if (Files.isDirectory(child)) {
+          Files.createDirectories(target);
+          copyTree(child, target);
+        } else {
+          Files.createDirectories(target.getParent());
+          Files.copy(child, target, StandardCopyOption.REPLACE_EXISTING);
+        }
       }
     }
-    LOG.info(String.format("Minecheck: staged server run dir from %s into %s", source, runDir));
   }
 }
