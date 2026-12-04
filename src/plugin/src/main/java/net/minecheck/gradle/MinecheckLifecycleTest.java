@@ -542,9 +542,11 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
       stageServerStart();
       // A suite runs in one of two shapes, and this is the only place that decides which: a client
       // that hosts the world runs the client scripts on their own, while a suite with a dedicated
-      // server to launch runs the same client scripts against it and the server scripts beside them.
+      // server to launch runs the same client scripts against it and the server scripts beside
+      // them.
       // The scripts are the same either way - a client call means what it says in both - so nothing
-      // inside them has to know; `minecheck.isIntegratedServer()` exists for the rare one that asks.
+      // inside them has to know; `minecheck.isIntegratedServer()` exists for the rare one that
+      // asks.
       boolean integrated = descriptorPath(getServerLaunchFile()) == null;
       if (integrated) {
         stage(configDir, entry, getCoordinator().isPresent());
@@ -890,6 +892,9 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
     Files.deleteIfExists(serverResult);
     disableForgeConfigWatcher();
     stageNatives(serverRunDir, getServerLaunchFile());
+    // The server's own JUL lines never reach the game's latest.log, so the capture is the only copy
+    // of what it ran: the shape check reads the script start line back from it.
+    Path serverLog = runLog(getServerRunDir().get(), "server");
     Process server =
         start(
             launcherBuilder(
@@ -899,7 +904,8 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
                     : List.of("-Ddh.serverSetupDir=" + serverSetupDir),
                 descriptorPath(getServerLaunchFile()),
                 false),
-            "server");
+            "server",
+            serverLog);
 
     stage(
         clientConfigDir,
@@ -926,7 +932,8 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
     // The dedicated half is driven by the client: `server-features-server.lua` waits for a
     // `client-done:` cue before each next phase (600 s each), and `server-wait-stop.lua` and the
     // handoff script wait for the player to leave before they stop the server themselves. A client
-    // that failed sends none of those cues, so nothing is left to wait for: sitting out the server's
+    // that failed sends none of those cues, so nothing is left to wait for: sitting out the
+    // server's
     // five-minute ceiling and then its 60-second exit grace only ended the run with "server did not
     // exit cleanly (code -1)" - blaming the server for the client's failure, five minutes after the
     // client had already written down what broke. Stop it and let the client's verdict be the

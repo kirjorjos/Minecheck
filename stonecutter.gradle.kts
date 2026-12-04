@@ -3,6 +3,7 @@
 // evaluated in this tree, which is how 4.0.0 shipped without any suite running.
 
 import net.minecheck.gradle.MinecheckLifecycleTest
+import net.minecheck.gradle.MinecheckPathCheck
 import net.minecheck.gradle.MinecheckScreenshotBaselines
 
 plugins {
@@ -158,6 +159,14 @@ val nodeTests =
 val nodeClientSuites = mutableMapOf<String, List<String>>()
 val nodeServerSuites = mutableMapOf<String, List<String>>()
 val suiteHasServer = mutableMapOf<String, Boolean>()
+
+/**
+ * The per-node shape checks ([MinecheckPathCheck]), one per side the node has suites for. They are
+ * not part of a side: they read what the side's suites left in the run dirs, so a general run of
+ * both sides verifies both shapes and a `-client`/`-server` alias verifies only its own.
+ */
+val nodeClientPathChecks = mutableMapOf<String, String>()
+val nodeServerPathChecks = mutableMapOf<String, String>()
 
 /** Registers one game-boot suite for [node] and returns its task name. */
 fun nodeLifecycle(
@@ -500,11 +509,55 @@ nodeNames.forEach { node ->
   nodeClientSuites[node] = aggregateSuites.filter { suiteHasServer[it] != true }
   nodeServerSuites[node] = aggregateSuites.filter { suiteHasServer[it] == true }
 
+  // The shape each side claims is checked from the logs it just wrote: the client-side suites must
+  // have run with the client hosting the world (nothing written to the server run dir while they
+  // ran), and the server-side suites must have launched a dedicated server that ran a script. The
+  // client check is ordered into the gap between the sides - the server suites' logs come after it,
+  // and would otherwise look like a server that ran during an integrated one.
+  val clientSuites = nodeClientSuites[node].orEmpty()
+  val serverSuites = nodeServerSuites[node].orEmpty()
+  if (clientSuites.isNotEmpty()) {
+    val check = "test-$node-path-client"
+    tasks.register<MinecheckPathCheck>(check) {
+      group = "minecheck"
+      description = "Verifies the $node client suites ran with the client hosting the world"
+      dedicated.set(false)
+      clientLog.set(
+        layout.projectDirectory.file("versions/$node/run/client/logs/client-client.log")
+      )
+      serverLogs.set(layout.projectDirectory.dir("versions/$node/run/server/logs"))
+      report.set(
+        layout.projectDirectory.file("versions/$node/build/minecheck/shape-client.txt")
+      )
+      mustRunAfter(*clientSuites.toTypedArray())
+    }
+    // Gradle only has "after": the ordering is declared on the side that has to wait, so the server
+    // suites wait for the client check rather than the check racing ahead of them.
+    serverSuites.forEach { suite -> tasks.getByPath(":$suite").mustRunAfter(check) }
+    nodeClientPathChecks[node] = check
+  }
+  if (serverSuites.isNotEmpty()) {
+    val check = "test-$node-path-server"
+    tasks.register<MinecheckPathCheck>(check) {
+      group = "minecheck"
+      description = "Verifies the $node dedicated-server suites launched and scripted a server"
+      dedicated.set(true)
+      clientLog.set(layout.projectDirectory.file("versions/$node/run/client/logs/client.log"))
+      serverLogs.set(layout.projectDirectory.dir("versions/$node/run/server/logs"))
+      report.set(
+        layout.projectDirectory.file("versions/$node/build/minecheck/shape-server.txt")
+      )
+      mustRunAfter(*serverSuites.toTypedArray())
+    }
+    nodeServerPathChecks[node] = check
+  }
+
   val aggregate = "test-$node"
   tasks.register(aggregate) {
     group = "minecheck"
-    description = "Runs every lifecycle suite for the $node node"
+    description = "Runs every lifecycle suite for the $node node and verifies both shapes"
     dependsOn(aggregateSuites)
+    dependsOn(listOfNotNull(nodeClientPathChecks[node], nodeServerPathChecks[node]))
   }
   nodeAggregates += aggregate
 }
@@ -513,6 +566,10 @@ nodeNames.forEach { node ->
 gradle.extensions.extraProperties.set("minecheck.nodeClientSuites", nodeClientSuites)
 
 gradle.extensions.extraProperties.set("minecheck.nodeServerSuites", nodeServerSuites)
+
+gradle.extensions.extraProperties.set("minecheck.nodeClientPathChecks", nodeClientPathChecks)
+
+gradle.extensions.extraProperties.set("minecheck.nodeServerPathChecks", nodeServerPathChecks)
 
 tasks.register("testNodes") {
   group = "minecheck"

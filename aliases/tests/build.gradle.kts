@@ -3,6 +3,11 @@
 // integrated server) or `-server` (the suites a dedicated server hosts). No suffix runs both, client
 // first.
 //
+// Every alias also carries the shape checks of the sides it runs (see MinecheckPathCheck in the
+// plugin): they read the logs the suites left behind and assert the shape each side claims. The
+// general alias runs both sides in series, so it verifies both branches of the split; a postfix
+// alias verifies only the side it names, which is half of the same question and not a full answer.
+//
 // Nothing runs here: every task is dependsOn wiring over the node suites the root build registers.
 // The node list, the alias names and the suite split all come from settings and the root script, so
 // a name means the same thing here as it does when it is typed on a command line.
@@ -25,6 +30,14 @@ fun suites(key: String): Map<String, List<String>> =
 
 val clientSuites = suites("minecheck.nodeClientSuites")
 val serverSuites = suites("minecheck.nodeServerSuites")
+
+fun checks(key: String): Map<String, String> =
+  (extra[key] as Map<*, *>).entries.associate { entry ->
+    entry.key.toString() to entry.value.toString()
+  }
+
+val clientPathChecks = checks("minecheck.nodeClientPathChecks")
+val serverPathChecks = checks("minecheck.nodeServerPathChecks")
 
 /**
  * Sets Stonecutter's active marker, which is the one line in the root script that says which
@@ -61,6 +74,15 @@ val sides: List<Pair<String, (String) -> List<String>>> =
     "" to { node -> clientSuites[node].orEmpty() + serverSuites[node].orEmpty() },
     "-client" to { node -> clientSuites[node].orEmpty() },
     "-server" to { node -> serverSuites[node].orEmpty() },
+  )
+
+// The shape checks the same alias carries, keyed like the sides: both for the general alias (the
+// run it describes is the one that takes both branches), one for each postfix.
+val shapeChecks: Map<String, (String) -> List<String>> =
+  mapOf(
+    "" to { node -> listOfNotNull(clientPathChecks[node], serverPathChecks[node]) },
+    "-client" to { node -> listOfNotNull(clientPathChecks[node]) },
+    "-server" to { node -> listOfNotNull(serverPathChecks[node]) },
   )
 
 (extra["minecheck.aliasNodes"] as Map<*, *>).forEach { (name, nodes) ->
@@ -126,15 +148,18 @@ val sides: List<Pair<String, (String) -> List<String>>> =
       group = "test"
       description =
         when (postfix) {
-          "-client" -> "Runs the client-side suites of $what (integrated server, no dedicated one)"
-          "-server" -> "Runs the dedicated-server suites of $what"
-          else -> "Runs both sides of $what in series, client first"
+          "-client" ->
+            "Runs the client-side suites of $what (integrated server) and verifies that shape"
+          "-server" ->
+            "Runs the dedicated-server suites of $what and verifies that shape"
+          else -> "Runs both sides of $what in series, client first, and verifies both shapes"
         }
       dependsOn(mark)
       if (restores) {
         finalizedBy(restore)
       }
       dependsOn(selected.flatMap(pick).distinct().map { ":$it" })
+      dependsOn(selected.flatMap(shapeChecks.getValue(postfix)).distinct().map { ":$it" })
     }
   }
 }

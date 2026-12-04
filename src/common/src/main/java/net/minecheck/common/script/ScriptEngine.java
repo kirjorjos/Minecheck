@@ -571,7 +571,14 @@ public final class ScriptEngine {
     String source = Files.readString(scriptFile);
     LuaValue chunk = globals.load(source, "@" + scriptFile.getFileName());
     coroutine = (LuaThread) globals.get("coroutine").get("create").call(chunk);
-    LOG.info(String.format("Minecheck script started: %s", scriptFile.getFileName()));
+    // The side, not the shape: a suite's client script is the same script on an integrated and a
+    // dedicated server - that is why one script runs in both - and at this point no world has even
+    // been entered, so a client cannot yet say which of the two it will play in. The harness reads
+    // these lines back to check which shape a side actually ran (see the plugin's SuitePath).
+    LOG.info(
+        String.format(
+            "Minecheck script started: %s (%s)",
+            scriptFile.getFileName(), services.dedicatedServer() ? "dedicated server" : "client"));
   }
 
   private void finish(boolean failed) {
