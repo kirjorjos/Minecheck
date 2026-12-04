@@ -50,6 +50,42 @@ tasks.register("checkModule") {
   dependsOn("spotlessCheck", pluginBuild.task(":spotlessCheck"), pluginBuild.task(":test"))
 }
 
+val loaderModules = listOf("fabric-mod", "quilt-mod", "forge-mod", "neoforge-mod")
+
+fun loaderJarDir(module: String): File = file("src/${module.removeSuffix("-mod")}/mod/build/libs")
+
+/**
+ * The `<n>` of a `-dev-<n>` jar name built from [version], or null for anything else.
+ *
+ * Scoping on the version is what resets the counter: bump major, minor or patch and no jar matches,
+ * so the next local build starts at 1 again instead of continuing a number that belonged to the
+ * previous release.
+ */
+fun devTagOf(name: String, version: String): Int? =
+  Regex("-${Regex.escape(version)}-dev-(\\d+)\\.jar$").find(name)?.groupValues?.get(1)?.toInt()
+
+/**
+ * The tag this build's drop-in jars carry, or 0 in CI.
+ *
+ * `-dev-<n>` is local-only and auto-incrementing: CI builds unclassified so a release asset name
+ * stays stable, while a local build takes the next free number across every loader's `build/libs`,
+ * so several local builds can sit in one mods folder at once and one build pairs all three of its
+ * jars under the same tag. The 3.x root computed this in build.gradle.kts, which this tree never
+ * evaluates, so every module's `productionJar` - which reads it while being created, and which any
+ * task listing creates - failed on the missing key.
+ */
+val localDevTag: Int =
+  if (providers.environmentVariable("CI").orNull?.isNotBlank() == true) 0
+  else
+    (loaderModules
+      .map(::loaderJarDir)
+      .filter { it.isDirectory }
+      .flatMap { dir -> dir.listFiles()?.toList().orEmpty() }
+      .mapNotNull { devTagOf(it.name, project.version.toString()) }
+      .maxOrNull() ?: 0) + 1
+
+extra["localDevTag"] = localDevTag
+
 // Settings decides which nodes this build includes (see `scopedNodes` there). Registering a suite
 // for a node outside that list would make the build resolve a project that does not exist, and
 // registering all 65 is what made every build configure the whole tree.

@@ -106,7 +106,13 @@ fun nodesForTask(task: String): List<String>? {
   return null
 }
 
-val requestedTasks = gradle.startParameter.taskNames.map { it.removePrefix(":") }
+// Gradle hands option-looking arguments back in `taskNames` - `./gradlew tasks --all` arrives as
+// `[tasks, --all]` - and `--all` names no node, so the fallback below put every node back in scope.
+// That is what the shared CI's packaged-jar guard spent its 45-minute step on: it asks whether this
+// tree registers one root task, and the listing configured 93 nodes to answer. Options are not
+// tasks, so they do not get a say in what is scoped.
+val requestedTasks =
+  gradle.startParameter.taskNames.map { it.removePrefix(":") }.filterNot { it.startsWith("-") }
 val requestedNodes: List<String>? =
   if (requestedTasks.isEmpty()) null
   else {
