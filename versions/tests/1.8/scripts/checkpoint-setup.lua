@@ -57,7 +57,7 @@ minecheck.phase{
     minecheck.runCommand(
       "summon minecraft:pig "
         .. (o.x + 1.5) .. " " .. (o.y + 1) .. " " .. (o.z + 2.5)
-        .. " {NoAI:1b,NoGravity:1b,Silent:1b,CustomName:'\"arena-pig\"'}"
+        .. " {NoAI:1b,NoGravity:1b,Silent:1b,CustomName:\"arena-pig\"}"
     )
     minecheck.expect(
       minecheck.waitFor(function()

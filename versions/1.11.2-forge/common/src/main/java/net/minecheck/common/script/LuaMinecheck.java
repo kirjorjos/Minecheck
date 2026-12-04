@@ -1774,25 +1774,24 @@ public final class LuaMinecheck {
 
   private boolean placeRegionDirect(Region region, byte[] structure) {
     try {
-      // A structure payload omits air, so without clearing first a block a test added would survive
-      // the restore. Air is part of the ideal state.
-      if (atLeast113(services.minecraftVersion())) {
-        runCheckpointCommand(
-            "fill "
-                + region.minX()
-                + " "
-                + region.minY()
-                + " "
-                + region.minZ()
-                + " "
-                + region.maxX()
-                + " "
-                + region.maxY()
-                + " "
-                + region.maxZ()
-                + " minecraft:air");
-        sleepTicks(1);
-      }
+      // A structure payload omits air - this line captures through a vanilla structure template,
+      // which drops it - so without clearing first a block a test added would survive the restore.
+      // Air is part of the ideal state.
+      runCheckpointCommand(
+          "fill "
+              + region.minX()
+              + " "
+              + region.minY()
+              + " "
+              + region.minZ()
+              + " "
+              + region.maxX()
+              + " "
+              + region.maxY()
+              + " "
+              + region.maxZ()
+              + " minecraft:air");
+      sleepTicks(1);
       return client != null
           ? client.placeStructure(region.minX(), region.minY(), region.minZ(), structure)
           : server.placeStructure(region.minX(), region.minY(), region.minZ(), structure);
