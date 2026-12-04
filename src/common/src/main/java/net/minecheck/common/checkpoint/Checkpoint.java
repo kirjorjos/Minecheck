@@ -135,7 +135,10 @@ public final class Checkpoint {
           out.add("gamerule " + entry.getKey() + " expected " + entry.getValue() + ", got " + now);
         }
       }
-      if (!Objects.equals(time, ops.worldTime())) {
+      // A world's clock ticks between the capture and the read-back - a restore settles for a few
+      // ticks before the comparison - so a second of drift is the clock moving, not a difference.
+      // A script that moves the time ("time set 18000") moves it far further than that.
+      if (!closeInTime(time, ops.worldTime())) {
         out.add("time expected " + time + ", got " + ops.worldTime());
       }
       if (!Objects.equals(weather, ops.weather())) {
@@ -194,6 +197,27 @@ public final class Checkpoint {
   public String differenceSummary(CheckpointOps ops) {
     List<String> diffs = differences(ops);
     return diffs.isEmpty() ? null : String.join("; ", diffs.subList(0, Math.min(3, diffs.size())));
+  }
+
+
+  /** How far the world clock may drift between a capture and a read-back: one second of ticks. */
+  private static final long TIME_DRIFT_TICKS = 20;
+
+  /**
+   * Whether the world clock is where the checkpoint left it, allowing the ticks a read-back costs.
+   *
+   * <p>Compared modulo the day only when both readings are day times: a node that reports raw world
+   * time would otherwise have two readings a day apart look like the clock moving a few ticks.
+   */
+  private static boolean closeInTime(Long expected, Long now) {
+    if (expected == null || now == null) {
+      return Objects.equals(expected, now);
+    }
+    long delta = Math.abs(expected - now);
+    if (expected >= 0 && expected < 24000 && now >= 0 && now < 24000) {
+      delta = Math.min(delta, 24000 - delta);
+    }
+    return delta <= TIME_DRIFT_TICKS;
   }
 
   /** A short window around the first differing character, for a useful log line. */
