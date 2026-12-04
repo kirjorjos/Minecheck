@@ -144,6 +144,7 @@ public final class LuaMinecheck {
     minecheck.set("waitForChunk", new WaitForChunk());
     minecheck.set("worldGenSettled", new WorldGenSettled());
     minecheck.set("side", new Side());
+    minecheck.set("isIntegratedServer", new IsIntegratedServer());
     minecheck.set("playerName", new PlayerName());
     minecheck.set("minecraftVersion", new MinecraftVersion());
     minecheck.set("isModLoaded", new IsModLoaded());
@@ -4629,6 +4630,24 @@ public final class LuaMinecheck {
     @Override
     public Varargs invoke(Varargs args) {
       return LuaValue.valueOf(services.dedicatedServer() ? "server" : "client");
+    }
+  }
+
+  /**
+   * minecheck.isIntegratedServer() -> boolean
+   *
+   * <p>True when this client owns the world it is in - a local world whose integrated server this
+   * process runs. False on a dedicated server, on a client joined to a remote one, and outside a
+   * world.
+   *
+   * <p>A suite runs unchanged in both setups, so this is for a script that has a reason of its own
+   * to differ: {@code side()} says which process a script is in, and this says which of the two
+   * shapes a client is playing in.
+   */
+  private final class IsIntegratedServer extends VarArgFunction {
+    @Override
+    public Varargs invoke(Varargs args) {
+      return LuaValue.valueOf(client != null && client.isIntegratedServer());
     }
   }
 

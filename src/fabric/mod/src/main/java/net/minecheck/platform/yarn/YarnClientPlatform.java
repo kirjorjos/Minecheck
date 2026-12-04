@@ -1623,6 +1623,11 @@ public class YarnClientPlatform implements ClientPlatform {
   }
 
   @Override
+  public boolean isIntegratedServer() {
+    return mc().getServer() != null;
+  }
+
+  @Override
   public boolean typeText(String text, String target) {
     MinecraftClient mc = mc();
     String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);

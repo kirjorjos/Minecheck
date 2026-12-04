@@ -36,6 +36,7 @@ class ScriptEngineTest {
 
   /** Fake client: a join completes after {@code joinTicks} isInWorld() calls. */
   static final class FakeClient implements ClientPlatform {
+    boolean integratedServer;
     Integer groundY = 64;
     String groundArgs;
 
@@ -253,6 +254,11 @@ class ScriptEngineTest {
     @Override
     public void runCommand(String command) {
       clientCommands.add(command);
+    }
+
+    @Override
+    public boolean isIntegratedServer() {
+      return integratedServer;
     }
 
     @Override
@@ -2760,6 +2766,41 @@ class ScriptEngineTest {
     assertFalse(engine.isFailed());
     assertEquals(
         java.util.List.of("fill ~ ~ ~1 ~8 ~ ~8 minecraft:iron_block"), client.clientCommands);
+  }
+
+  @Test
+  void isIntegratedServerReportsWhetherTheClientHostsTheWorld() throws Exception {
+    FakeClient hosted = new FakeClient();
+    hosted.integratedServer = true;
+    ScriptEngine local =
+        engine(
+            hosted,
+            ConfigData.defaults(),
+            "assert(minecheck.isIntegratedServer(), 'a client hosting its own world says so')\n");
+    runUntilFinished(local, 10);
+    assertTrue(local.isFinished());
+    assertFalse(local.isFailed());
+
+    FakeClient remote = new FakeClient();
+    ScriptEngine joined =
+        engine(
+            remote,
+            ConfigData.defaults(),
+            "assert(not minecheck.isIntegratedServer(), 'a client on a remote server says no')\n");
+    runUntilFinished(joined, 10);
+    assertTrue(joined.isFinished());
+    assertFalse(joined.isFailed());
+
+    FakeServer server = new FakeServer();
+    ScriptEngine dedicated =
+        serverEngine(
+            server,
+            ConfigData.defaults(),
+            "assert(not minecheck.isIntegratedServer(), 'a dedicated server runs no integrated one')\n",
+            new java.util.concurrent.atomic.AtomicLong(0));
+    runUntilFinished(dedicated, 10);
+    assertTrue(dedicated.isFinished());
+    assertFalse(dedicated.isFailed());
   }
 
   @Test

@@ -540,7 +540,16 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
       stageClientOptions(runDir);
       stageVoiceChatConfig(runDir);
       stageServerStart();
-      if (getServerScript().isPresent()) {
+      // A suite runs in one of two shapes, and this is the only place that decides which: a client
+      // that hosts the world runs the client scripts on their own, while a suite with a dedicated
+      // server to launch runs the same client scripts against it and the server scripts beside them.
+      // The scripts are the same either way - a client call means what it says in both - so nothing
+      // inside them has to know; `minecheck.isIntegratedServer()` exists for the rare one that asks.
+      boolean integrated = descriptorPath(getServerLaunchFile()) == null;
+      if (integrated) {
+        stage(configDir, entry, getCoordinator().isPresent());
+        runClientOnce(configDir, "client");
+      } else {
         Path setupDir = null;
         if (getWorldGeneratorScript().isPresent()) {
           stage(configDir, getWorldGeneratorScript().get(), false);
@@ -548,9 +557,6 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
           setupDir = stageGeneratedWorld(runDir);
         }
         runParallel(configDir, setupDir);
-      } else {
-        stage(configDir, entry, getCoordinator().isPresent());
-        runClientOnce(configDir, "client");
       }
     } catch (IOException e) {
       throw new GradleException("Minecheck lifecycle test failed to orchestrate the game run", e);

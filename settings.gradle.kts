@@ -78,6 +78,13 @@ fun nodesForTask(task: String): List<String>? {
     return aliasNodes[spec] ?: emptyList()
   }
 
+  // The root's own module projects hold the shared sources rather than a node's build: a task in one
+  // of them reads no node at all. Without this, `./gradlew :common:test` named nothing the tree
+  // recognises and configured every node's Minecraft just to run the shared unit tests.
+  if (task.substringBefore(':') in
+      setOf("common", "platform-api", "fabric-mod", "quilt-mod", "forge-mod", "neoforge-mod"))
+    return emptyList()
+
   val named =
     allNodes.map { it.name }.filter { node ->
       task == node ||
@@ -106,13 +113,24 @@ fun nodesForTask(task: String): List<String>? {
   return null
 }
 
-// Gradle hands option-looking arguments back in `taskNames` - `./gradlew tasks --all` arrives as
-// `[tasks, --all]` - and `--all` names no node, so the fallback below put every node back in scope.
-// That is what the shared CI's packaged-jar guard spent its 45-minute step on: it asks whether this
-// tree registers one root task, and the listing configured 93 nodes to answer. Options are not
-// tasks, so they do not get a say in what is scoped.
+// Gradle hands options back in `taskNames`, and for an option that takes a value, the value too:
+// `./gradlew tasks --all` arrives as `[tasks, --all]` and `./gradlew :common:test --tests Foo` as
+// `[:common:test, --tests, Foo]`. Those are not tasks, and a stray value names no node - which put
+// every node back in scope, and is what the shared CI's packaged-jar guard spent its 45-minute step
+// on (it asks whether this tree registers one root task) and what made a single module's unit test
+// configure 93 nodes to run it.
+val optionsWithAValue = setOf("--tests", "-x", "--exclude-task", "-p", "--project-dir")
 val requestedTasks =
-  gradle.startParameter.taskNames.map { it.removePrefix(":") }.filterNot { it.startsWith("-") }
+  buildList {
+    var skipValue = false
+    for (raw in gradle.startParameter.taskNames) {
+      when {
+        skipValue -> skipValue = false
+        raw.startsWith("-") -> skipValue = raw in optionsWithAValue
+        else -> add(raw.removePrefix(":"))
+      }
+    }
+  }
 val requestedNodes: List<String>? =
   if (requestedTasks.isEmpty()) null
   else {

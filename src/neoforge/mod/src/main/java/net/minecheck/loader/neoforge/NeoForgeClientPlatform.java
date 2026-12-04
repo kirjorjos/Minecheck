@@ -1632,6 +1632,11 @@ public class NeoForgeClientPlatform implements ClientPlatform {
   }
 
   @Override
+  public boolean isIntegratedServer() {
+    return mc().getSingleplayerServer() != null;
+  }
+
+  @Override
   public boolean typeText(String text, String target) {
     Minecraft mc = mc();
     String kind = target == null ? "" : target.toLowerCase(java.util.Locale.ROOT);

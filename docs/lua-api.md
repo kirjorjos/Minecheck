@@ -1475,6 +1475,20 @@ Returns `"client"` or `"server"` depending on which side the script is running o
 
 ---
 
+### `minecheck.isIntegratedServer() → boolean`
+
+True when the client owns the world it is in — a local world whose integrated server this process runs. False on a dedicated server, on a client joined to a remote one, and outside a world.
+
+A suite is written to run unchanged in both setups: the coordinator and its client-side calls are the same script either way, the dedicated half is the optional server calls (or a second coordinator), and the two sides talk over the Minecheck packet channel. Nothing in the harness branches on this — it is there for a script that has a reason of its own to differ, and for one that reports which shape it ran against.
+
+```lua
+if minecheck.side() == "client" and not minecheck.isIntegratedServer() then
+  minecheck.log("playing against a dedicated server")
+end
+```
+
+---
+
 ### `minecheck.playerName() → string | nil`
 
 The player name the build pinned for this run — the lifecycle task's `playerName` property, passed to
