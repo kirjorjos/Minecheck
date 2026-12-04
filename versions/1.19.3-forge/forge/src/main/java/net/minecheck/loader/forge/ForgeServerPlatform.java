@@ -245,7 +245,7 @@ public class ForgeServerPlatform implements ServerPlatform {
               level,
               new BlockPos(x, y, z),
               new net.minecraft.core.Vec3i(sizeX, sizeY, sizeZ),
-              ignoreEntities,
+              !ignoreEntities,
               net.minecraft.world.level.block.Blocks.AIR);
           net.minecraft.nbt.CompoundTag tag = template.save(new net.minecraft.nbt.CompoundTag());
           java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();

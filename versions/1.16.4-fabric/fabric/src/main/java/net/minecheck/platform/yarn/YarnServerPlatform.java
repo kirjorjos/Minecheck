@@ -249,7 +249,7 @@ public class YarnServerPlatform implements ServerPlatform {
               world,
               new net.minecraft.util.math.BlockPos(x, y, z),
               new net.minecraft.util.math.BlockPos(sizeX, sizeY, sizeZ),
-              ignoreEntities,
+              !ignoreEntities,
               net.minecraft.block.Blocks.AIR);
           net.minecraft.nbt.CompoundTag tag = template.toTag(new net.minecraft.nbt.CompoundTag());
           java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();

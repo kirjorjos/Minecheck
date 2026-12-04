@@ -1010,7 +1010,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
         world,
         new net.minecraft.util.math.BlockPos(x, y, z),
         new net.minecraft.util.math.BlockPos(sizeX, sizeY, sizeZ),
-        ignoreEntities,
+        !ignoreEntities,
         net.minecraft.init.Blocks.AIR);
     net.minecraft.nbt.NBTTagCompound tag = new net.minecraft.nbt.NBTTagCompound();
     template.write(tag);

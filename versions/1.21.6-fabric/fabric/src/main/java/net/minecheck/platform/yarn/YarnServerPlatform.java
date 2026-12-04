@@ -83,7 +83,7 @@ public class YarnServerPlatform implements ServerPlatform {
               world,
               new net.minecraft.util.math.BlockPos(x, y, z),
               new net.minecraft.util.math.Vec3i(sizeX, sizeY, sizeZ),
-              ignoreEntities,
+              !ignoreEntities,
               java.util.List.of(net.minecraft.block.Blocks.AIR));
           net.minecraft.nbt.NbtCompound tag =
               template.writeNbt(new net.minecraft.nbt.NbtCompound());

@@ -24,6 +24,7 @@ public final class Checkpoint {
   private final boolean player;
   private final boolean world;
   private final byte[] structure;
+  private final byte[] compareStructure;
   private final String playerNbt;
   private final Map<String, String> gameRules;
   private final Long time;
@@ -37,6 +38,7 @@ public final class Checkpoint {
       boolean player,
       boolean world,
       byte[] structure,
+      byte[] compareStructure,
       String playerNbt,
       Map<String, String> gameRules,
       Long time,
@@ -47,6 +49,7 @@ public final class Checkpoint {
     this.player = player;
     this.world = world;
     this.structure = structure;
+    this.compareStructure = compareStructure;
     this.playerNbt = playerNbt;
     this.gameRules = Map.copyOf(gameRules);
     this.time = time;
@@ -70,9 +73,18 @@ public final class Checkpoint {
           "checkpoint \"" + name + "\": declare at least one of region, player or world");
     }
     byte[] structure = null;
+    byte[] compareStructure = null;
     if (region != null) {
       structure = ops.captureRegion(region, entities);
       if (structure == null || structure.length == 0) {
+        throw new CheckpointException(
+            "checkpoint \"" + name + "\": the structure block produced no data for " + region);
+      }
+      // The entity half of the payload ticks on its own - a mob's air and hurt time, a dropped
+      // item's motion and age - so it is kept for the restore but left out of the equality check:
+      // two captures of an arena nobody touched would otherwise differ over an entity at rest.
+      compareStructure = entities ? ops.captureRegion(region, false) : structure;
+      if (compareStructure == null || compareStructure.length == 0) {
         throw new CheckpointException(
             "checkpoint \"" + name + "\": the structure block produced no data for " + region);
       }
@@ -93,7 +105,17 @@ public final class Checkpoint {
           "checkpoint \"" + name + "\": world state was declared but there is no world to read");
     }
     return new Checkpoint(
-        name, region, entities, player, world, structure, playerNbt, rules, time, weather);
+        name,
+        region,
+        entities,
+        player,
+        world,
+        structure,
+        compareStructure,
+        playerNbt,
+        rules,
+        time,
+        weather);
   }
 
   public String name() {
@@ -116,8 +138,8 @@ public final class Checkpoint {
   public List<String> differences(CheckpointOps ops) {
     List<String> out = new ArrayList<>();
     if (region != null) {
-      byte[] now = ops.captureRegion(region, entities);
-      if (!java.util.Arrays.equals(structure, now)) {
+      byte[] now = ops.captureRegion(region, false);
+      if (!java.util.Arrays.equals(compareStructure, now)) {
         out.add("region " + region + " differs from the captured blocks");
       }
     }
