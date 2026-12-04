@@ -102,7 +102,10 @@ val shapeChecks: Map<String, (String) -> List<String>> =
   val server = selected.flatMap { serverSuites[it].orEmpty() }.distinct()
   if (client.isNotEmpty() && server.isNotEmpty()) {
     val clientPaths = client.map { ":$it" }
-    server.forEach { task -> tasks.getByPath(":$task").setMustRunAfter(clientPaths) }
+    // Additive, not `setMustRunAfter`: the server suites already carry the ordering that keeps the
+    // client-side shape check ahead of them (it reads the client log before a server suite's launch
+    // would rewrite it), and replacing the list here threw that away.
+    server.forEach { task -> tasks.getByPath(":$task").mustRunAfter(clientPaths) }
   }
 
   // One node runs in its own form; several cannot share a single active marker, so they run in the
