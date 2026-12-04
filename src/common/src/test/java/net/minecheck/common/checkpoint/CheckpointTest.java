@@ -99,6 +99,21 @@ final class CheckpointTest {
   }
 
   @Test
+  void theWorldClockMayTickBetweenACaptureAndItsReadBack() {
+    FakeOps ops = new FakeOps();
+    Checkpoint checkpoint = Checkpoint.capture("arena", null, false, false, true, ops);
+
+    // A read-back a tick later is the clock moving, not a difference: the world keeps running while
+    // the state is read, and a restore settles for a few ticks before it is compared.
+    ops.time = 6001L;
+    assertTrue(checkpoint.matches(ops), checkpoint.differenceSummary(ops));
+
+    // A script's own time change still differs by hours and is still noticed.
+    ops.time = 18000L;
+    assertFalse(checkpoint.matches(ops));
+  }
+
+  @Test
   void applyingAnAlreadyMatchingCheckpointIsANoOp() {
     FakeOps ops = new FakeOps();
     Checkpoint checkpoint =

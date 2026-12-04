@@ -199,7 +199,6 @@ public final class Checkpoint {
     return diffs.isEmpty() ? null : String.join("; ", diffs.subList(0, Math.min(3, diffs.size())));
   }
 
-
   /** How far the world clock may drift between a capture and a read-back: one second of ticks. */
   private static final long TIME_DRIFT_TICKS = 20;
 
