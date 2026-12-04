@@ -917,6 +917,23 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
     int clientExit = waitExit(client, Duration.ofSeconds(60));
     getLogger().lifecycle("Minecheck: [server] client exited (code {})", clientExit);
 
+    // The dedicated half is driven by the client: `server-features-server.lua` waits for a
+    // `client-done:` cue before each next phase (600 s each), and `server-wait-stop.lua` and the
+    // handoff script wait for the player to leave before they stop the server themselves. A client
+    // that failed sends none of those cues, so nothing is left to wait for: sitting out the server's
+    // five-minute ceiling and then its 60-second exit grace only ended the run with "server did not
+    // exit cleanly (code -1)" - blaming the server for the client's failure, five minutes after the
+    // client had already written down what broke. Stop it and let the client's verdict be the
+    // failure.
+    boolean clientFailed =
+        clientExit != 0
+            || RunVerdict.of(clientVerdict, getExpectFailure().getOrElse(false)).isFailure();
+    if (clientFailed) {
+      stopLaunch(server);
+      requireCleanExit(clientExit, "client");
+      requirePassed(clientVerdict, "client");
+    }
+
     RunResultDto serverVerdict = awaitVerdict(serverResult, Duration.ofMinutes(5), server);
     int serverExit = waitExit(server, Duration.ofSeconds(60));
     getLogger().lifecycle("Minecheck: [server] server exited (code {})", serverExit);
@@ -1312,6 +1329,27 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
           || text.contains("Minecheck script finished");
     } catch (IOException e) {
       return false;
+    }
+  }
+
+  /**
+   * Stops a launch that will not stop itself: a normal shutdown first, so logs are flushed and a
+   * save gets its chance, then a forced one. Used when the run is already over and the process is
+   * only holding the task open.
+   */
+  private static void stopLaunch(Process p) {
+    if (p == null || !p.isAlive()) {
+      return;
+    }
+    p.destroy();
+    try {
+      if (!p.waitFor(30, TimeUnit.SECONDS)) {
+        p.destroyForcibly();
+        p.waitFor(10, TimeUnit.SECONDS);
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      p.destroyForcibly();
     }
   }
 

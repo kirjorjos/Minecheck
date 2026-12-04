@@ -90,21 +90,36 @@ val sides: List<Pair<String, (String) -> List<String>>> =
   // being configured.
   val mark = activeMark(target)
   val restore = activeMark(conical)
+  // An alias that runs the conical node marks and restores the same version, and `activeMark`
+  // returns one task per version: a single task cannot both precede a suite and be ordered after it
+  // (`dependsOn` plus `mustRunAfter`), which Gradle refuses as a circular dependency. There is
+  // nothing to restore in that case - a run of the conical form ends where it already is - so the
+  // suites only take the mark and the restore stays out of that graph.
+  val restores = target != conical
 
   // The marker hangs off the suites, not off the alias: an alias whose suite fails is skipped, and
   // a skipped task does not restore anything - which would leave the tree switched exactly when a
   // run went wrong. A finalizer of a suite runs whether that suite passed or failed, and
   // `mustRunAfter` every suite keeps the restore until the last one is done.
   val suitesRun = selected.flatMap { clientSuites[it].orEmpty() + serverSuites[it].orEmpty() }.distinct()
-  suitesRun.forEach { suite ->
-    tasks.getByPath(":$suite").apply {
-      dependsOn(mark)
-      finalizedBy(restore)
+  // Only an alias that leaves a different form behind wires the marker onto its suites. A multi-node
+  // alias runs in the conical form, so its suites have nothing to mark: `activeMark(conical)` is the
+  // same task their siblings elsewhere restore to, and having one suite depend on it while another
+  // finalizes it is the circular dependency Gradle refused.
+  if (restores) {
+    suitesRun.forEach { suite ->
+      tasks.getByPath(":$suite").apply {
+        dependsOn(mark)
+        finalizedBy(restore)
+      }
     }
   }
-  if (suitesRun.isNotEmpty()) {
-    restore.configure { mustRunAfter(suitesRun.map { ":$it" }) }
-  }
+  // No `mustRunAfter` on the restore: it is a finalizer of every suite in `suitesRun`, and Gradle
+  // runs a finalizer once, after the last task that finalizes it. Ordering it explicitly was a
+  // global edge on a task every alias shares (the conical mark), so one alias's ordering reached
+  // into another's graph - `test:fabric` depends on the conical mark for every node it covers,
+  // while `test:1.14.4-fabric` ordered that same mark after its own suites - and Gradle reported
+  // that pair as a circular dependency.
 
   sides.forEach { (postfix, pick) ->
     tasks.register(alias + postfix) {
@@ -116,7 +131,9 @@ val sides: List<Pair<String, (String) -> List<String>>> =
           else -> "Runs both sides of $what in series, client first"
         }
       dependsOn(mark)
-      finalizedBy(restore)
+      if (restores) {
+        finalizedBy(restore)
+      }
       dependsOn(selected.flatMap(pick).distinct().map { ":$it" })
     }
   }
