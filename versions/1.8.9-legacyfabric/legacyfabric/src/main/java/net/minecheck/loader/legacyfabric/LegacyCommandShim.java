@@ -498,7 +498,10 @@ final class LegacyCommandShim {
       }
       if (!types.isEmpty()) {
         String name = EntityType.getEntityName(entity);
-        if (name == null || !types.contains(LegacyFabricNbt.modernEntityId(name))) {
+        // The line reaching the shim has already been translated (`minecraft:cow` -> `Cow`), so a
+        // selector can arrive spelled either way and both are this entity's type.
+        if (name == null
+            || !(types.contains(name) || types.contains(LegacyFabricNbt.modernEntityId(name)))) {
           continue;
         }
       }
