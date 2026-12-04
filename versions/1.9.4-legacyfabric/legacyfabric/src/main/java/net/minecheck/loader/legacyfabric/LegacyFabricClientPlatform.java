@@ -263,6 +263,12 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   @Override
   public Long worldTime() {
+    // The world this line's own clock runs is the client's copy, which arrives a packet behind: a
+    // checkpoint reads the world its restore wrote to.
+    ServerWorld level = integratedWorld();
+    if (level != null) {
+      return level.getTimeOfDay();
+    }
     MinecraftClient client = mc();
     return client.world == null ? null : client.world.getTimeOfDay();
   }
@@ -1021,7 +1027,11 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   @Override
   public List<EntityInfo> findNearbyEntities(String type) {
     MinecraftClient client = mc();
-    ClientWorld level = client.world;
+    // The same rule as getBlock: the world this run owns is the one a restore spawns into.
+    net.minecraft.world.World level = integratedWorld();
+    if (level == null) {
+      level = client.world;
+    }
     if (level == null) {
       return java.util.Collections.emptyList();
     }
@@ -1541,7 +1551,13 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   @Override
   public BlockInfo getBlock(BlockPosition pos) {
     MinecraftClient client = mc();
-    if (client.world == null) {
+    // A run that owns a world is read from that world: a restore writes it directly and the
+    // client's copy arrives a packet later, so a script asking what is there would race it.
+    net.minecraft.world.World level = integratedWorld();
+    if (level == null) {
+      level = client.world;
+    }
+    if (level == null) {
       throw new IllegalStateException("not in a world");
     }
     BlockPos blockPos = new BlockPos(pos.x(), pos.y(), pos.z());
@@ -1550,8 +1566,8 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     }
     // No block states here: the block, placed with its metadata, is what the newer lines' state
     // resolves to, and the id a script reads is the block's own.
-    Block block = client.world.getBlockState(blockPos).getBlock();
-    BlockEntity blockEntity = client.world.getBlockEntity(blockPos);
+    Block block = level.getBlockState(blockPos).getBlock();
+    BlockEntity blockEntity = level.getBlockEntity(blockPos);
     Object rawBlockId = Block.REGISTRY.getIdentifier(block);
     String blockId = rawBlockId == null ? null : rawBlockId.toString();
     NbtCompound blockEntityTag = new NbtCompound();

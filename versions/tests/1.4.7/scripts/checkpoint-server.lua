@@ -56,7 +56,7 @@ minecheck.phase{
     set(2, 1, 2, "minecraft:oak_sign")
     minecheck.runCommand(
       "summon minecraft:pig " .. (origin.x + 1.5) .. " " .. (origin.y + 1) .. " " .. (origin.z + 2.5)
-        .. " {NoAI:1b,NoGravity:1b,Silent:1b,CustomName:'\"arena-pig\"'}"
+        .. " {NoAI:1b,NoGravity:1b,Silent:1b,CustomName:\"arena-pig\"}"
     )
     minecheck.expect(
       minecheck.waitFor(function()

@@ -252,6 +252,12 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   @Override
   public Long worldTime() {
+    // The world this line's own clock runs is the client's copy, which arrives a packet behind: a
+    // checkpoint reads the world its restore wrote to.
+    net.minecraft.server.world.ServerWorld level = checkpointWorld();
+    if (level != null) {
+      return level.getTimeOfDay();
+    }
     MinecraftClient client = mc();
     return client.world == null ? null : client.world.getTimeOfDay();
   }
@@ -290,6 +296,229 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     }
     server.submit(() -> server.getCommandManager().execute(server, command));
     return true;
+  }
+
+  // ------------------------------------------------------------ checkpoints
+
+  /** The integrated server's overworld, or null before a world is hosted. */
+  private static net.minecraft.server.world.ServerWorld checkpointWorld() {
+    IntegratedServer server = mc().getServer();
+    return server == null ? null : server.getWorld(0);
+  }
+
+  @Override
+  public Path worldDirectory() {
+    net.minecraft.server.world.ServerWorld level = checkpointWorld();
+    return level == null ? null : level.getSaveHandler().getWorldFolder().toPath();
+  }
+
+  @Override
+  public String playerNbt() {
+    MinecraftClient client = mc();
+    IntegratedServer server = client.getServer();
+    if (server == null || client.player == null) {
+      return null;
+    }
+    ServerPlayerEntity player = server.getPlayerManager().getPlayer(client.player.getUuid());
+    if (player == null) {
+      return null;
+    }
+    NbtCompound tag = new NbtCompound();
+    player.saveSelfToNbt(tag);
+    stripVolatile(tag);
+    return tag.toString();
+  }
+
+  @Override
+  public boolean restorePlayerNbt(String snbt) {
+    MinecraftClient client = mc();
+    IntegratedServer server = client.getServer();
+    if (server == null || client.player == null || snbt == null) {
+      return false;
+    }
+    ServerPlayerEntity player = server.getPlayerManager().getPlayer(client.player.getUuid());
+    if (player == null) {
+      return false;
+    }
+    try {
+      NbtCompound tag = net.minecraft.nbt.StringNbtReader.parse(snbt);
+      player.fromNbt(tag);
+      net.minecraft.nbt.NbtList pos = tag.getList("Pos", 6);
+      if (pos.size() == 3) {
+        player.networkHandler.requestTeleport(
+            pos.getDouble(0), pos.getDouble(1), pos.getDouble(2), player.yaw, player.pitch);
+      }
+      return true;
+    } catch (Exception e) {
+      LOG.log(Level.WARNING, "Minecheck: could not restore player NBT", e);
+      return false;
+    }
+  }
+
+  @Override
+  public java.util.Map<String, String> gameRules() {
+    net.minecraft.server.world.ServerWorld level = checkpointWorld();
+    if (level == null) {
+      return java.util.Collections.emptyMap();
+    }
+    java.util.Map<String, String> out = new java.util.LinkedHashMap<String, String>();
+    NbtCompound rules = level.getGameRules().getNbt();
+    for (String key : rules.getKeys()) {
+      out.put(key, rules.getString(key));
+    }
+    return out;
+  }
+
+  @Override
+  public boolean setGameRule(String name, String value) {
+    net.minecraft.server.world.ServerWorld level = checkpointWorld();
+    if (level == null) {
+      return false;
+    }
+    level.getGameRules().setGameRule(name, value);
+    return true;
+  }
+
+  @Override
+  public byte[] captureStructure(
+      int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
+    net.minecraft.server.world.ServerWorld level = checkpointWorld();
+    if (level == null) {
+      return null;
+    }
+    net.minecraft.structure.Structure structure = new net.minecraft.structure.Structure();
+    structure.saveFromWorld(
+        level,
+        new net.minecraft.util.math.BlockPos(x, y, z),
+        new net.minecraft.util.math.BlockPos(sizeX, sizeY, sizeZ),
+        !ignoreEntities,
+        net.minecraft.block.Blocks.AIR);
+    NbtCompound tag = structure.method_11891(new NbtCompound());
+    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+    try {
+      net.minecraft.nbt.NbtIo.writeCompressed(tag, out);
+      return out.toByteArray();
+    } catch (java.io.IOException e) {
+      LOG.log(Level.WARNING, "Minecheck: could not write structure NBT", e);
+      return null;
+    }
+  }
+
+  @Override
+  public boolean placeStructure(int x, int y, int z, byte[] structure) {
+    net.minecraft.server.world.ServerWorld level = checkpointWorld();
+    if (level == null || structure == null) {
+      return false;
+    }
+    try {
+      NbtCompound tag =
+          net.minecraft.nbt.NbtIo.readCompressed(new java.io.ByteArrayInputStream(structure));
+      net.minecraft.structure.Structure template = new net.minecraft.structure.Structure();
+      template.method_11897(tag);
+      template.method_11882(
+          level,
+          new net.minecraft.util.math.BlockPos(x, y, z),
+          new net.minecraft.structure.StructurePlacementData());
+      return true;
+    } catch (java.io.IOException e) {
+      LOG.log(Level.WARNING, "Minecheck: could not read structure NBT", e);
+      return false;
+    }
+  }
+
+  @Override
+  public boolean configureStructureBlock(
+      int x,
+      int y,
+      int z,
+      String name,
+      int sizeX,
+      int sizeY,
+      int sizeZ,
+      int offsetX,
+      boolean ignoreEntities,
+      String mode,
+      boolean showBoundingBox) {
+    net.minecraft.server.world.ServerWorld level = checkpointWorld();
+    if (level == null) {
+      return false;
+    }
+    net.minecraft.util.math.BlockPos pos = new net.minecraft.util.math.BlockPos(x, y, z);
+    net.minecraft.block.entity.StructureBlockEntity.class_2739 structureMode =
+        net.minecraft.block.entity.StructureBlockEntity.class_2739.valueOf(mode);
+    level.setBlockState(pos, net.minecraft.block.Blocks.AIR.getDefaultState(), 3);
+    level.setBlockState(
+        pos,
+        net.minecraft.block.Blocks.STRUCTURE_BLOCK
+            .getDefaultState()
+            .with(net.minecraft.block.StructureBlock.field_12799, structureMode),
+        3);
+    net.minecraft.block.entity.BlockEntity tile = level.getBlockEntity(pos);
+    if (!(tile instanceof net.minecraft.block.entity.StructureBlockEntity)) {
+      return false;
+    }
+    net.minecraft.block.entity.StructureBlockEntity structure =
+        (net.minecraft.block.entity.StructureBlockEntity) tile;
+    structure.method_11673(name);
+    structure.method_11677(new net.minecraft.util.math.BlockPos(offsetX, 0, 0));
+    structure.method_11679(new net.minecraft.util.math.BlockPos(sizeX, sizeY, sizeZ));
+    structure.method_11675(ignoreEntities);
+    structure.method_13349(showBoundingBox);
+    structure.method_11669(structureMode);
+    structure.markDirty();
+    return true;
+  }
+
+  @Override
+  public boolean saveStructureBlock(int x, int y, int z) {
+    net.minecraft.server.world.ServerWorld level = checkpointWorld();
+    if (level == null) {
+      return false;
+    }
+    net.minecraft.block.entity.BlockEntity tile =
+        level.getBlockEntity(new net.minecraft.util.math.BlockPos(x, y, z));
+    if (!(tile instanceof net.minecraft.block.entity.StructureBlockEntity)) {
+      return false;
+    }
+    ((net.minecraft.block.entity.StructureBlockEntity) tile).method_13332();
+    return true;
+  }
+
+  @Override
+  public boolean loadStructureBlock(int x, int y, int z) {
+    net.minecraft.server.world.ServerWorld level = checkpointWorld();
+    if (level == null) {
+      return false;
+    }
+    net.minecraft.block.entity.BlockEntity tile =
+        level.getBlockEntity(new net.minecraft.util.math.BlockPos(x, y, z));
+    return tile instanceof net.minecraft.block.entity.StructureBlockEntity
+        && ((net.minecraft.block.entity.StructureBlockEntity) tile).method_13333();
+  }
+
+  private static final java.util.Set<String> VOLATILE_PLAYER_TAGS =
+      new java.util.HashSet<String>(
+          java.util.Arrays.asList(
+              "Air", "Motion", "XpSeed", "foodTickTimer", "foodExhaustionLevel", "HurtTime",
+              "DeathTime", "FallDistance", "Fire", "OnGround", "PortalCooldown", "Score",
+              "warning_level", "ticks_since_last_warning", "last_warning"));
+
+  private static void stripVolatile(NbtCompound tag) {
+    for (String key : new java.util.ArrayList<String>(tag.getKeys())) {
+      if (VOLATILE_PLAYER_TAGS.contains(key)) {
+        tag.remove(key);
+        continue;
+      }
+      net.minecraft.nbt.NbtElement value = tag.get(key);
+      if (value instanceof NbtCompound) {
+        stripVolatile((NbtCompound) value);
+      } else if (value instanceof net.minecraft.nbt.NbtList) {
+        net.minecraft.nbt.NbtList list = (net.minecraft.nbt.NbtList) value;
+        for (int i = 0; i < list.size(); i++) {
+          stripVolatile(list.getCompound(i));
+        }
+      }
+    }
   }
 
   @Override
@@ -823,7 +1052,11 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   @Override
   public List<EntityInfo> findNearbyEntities(String type) {
     MinecraftClient client = mc();
-    ClientWorld level = client.world;
+    // The same rule as getBlock: the world this run owns is the one a restore spawns into.
+    net.minecraft.world.World level = checkpointWorld();
+    if (level == null) {
+      level = client.world;
+    }
     if (level == null) {
       return java.util.Collections.emptyList();
     }
@@ -1342,7 +1575,13 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   @Override
   public BlockInfo getBlock(BlockPosition pos) {
     MinecraftClient client = mc();
-    if (client.world == null) {
+    // A run that owns a world is read from that world: a restore writes it directly and the
+    // client's copy arrives a packet later, so a script asking what is there would race it.
+    net.minecraft.world.World level = checkpointWorld();
+    if (level == null) {
+      level = client.world;
+    }
+    if (level == null) {
       throw new IllegalStateException("not in a world");
     }
     BlockPos blockPos = new BlockPos(pos.x(), pos.y(), pos.z());
@@ -1351,8 +1590,8 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     }
     // No block states here: the block, placed with its metadata, is what the newer lines' state
     // resolves to, and the id a script reads is the block's own.
-    Block block = client.world.getBlockState(blockPos).getBlock();
-    BlockEntity blockEntity = client.world.getBlockEntity(blockPos);
+    Block block = level.getBlockState(blockPos).getBlock();
+    BlockEntity blockEntity = level.getBlockEntity(blockPos);
     Object rawBlockId = Block.REGISTRY.getIdentifier(block);
     String blockId = rawBlockId == null ? null : rawBlockId.toString();
     NbtCompound blockEntityTag = new NbtCompound();
