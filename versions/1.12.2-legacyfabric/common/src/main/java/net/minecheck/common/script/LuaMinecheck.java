@@ -3701,7 +3701,21 @@ public final class LuaMinecheck {
       LuaTable t = new LuaTable();
       try {
         if (server != null) {
-          t.set("result", LuaValue.valueOf(server.runCommand(cmd)));
+          try {
+            t.set("result", LuaValue.valueOf(server.runCommand(cmd)));
+          } catch (IllegalStateException e) {
+            // A client publishes a server platform too - it answers its integrated server's queries
+            // and gives a command a result count - so `server != null` alone does not mean a
+            // console exists. On a client joined to somebody else's server there is no
+            // MinecraftServer at all and the console call throws "MinecraftServer not available
+            // yet": the script died there, so the command is sent as the player instead, the same
+            // way a client with no server platform at all sends it. That path has no result count.
+            if (client == null) {
+              throw e;
+            }
+            onClientThread(() -> client.runCommand(cmd));
+            t.set("result", LuaValue.valueOf(0));
+          }
         } else {
           onClientThread(() -> client.runCommand(cmd));
           t.set("result", LuaValue.valueOf(0));
