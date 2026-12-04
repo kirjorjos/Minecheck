@@ -491,9 +491,23 @@ fun copyWithoutTweakClass(source: File, target: File) {
   }
 }
 
-/** The server's stand-in for [entry] when the game jar declares a tweak class. */
-fun serverGameJarFor(entry: File): File =
-  if (declaresTweakClass(entry)) File(serverGameDir.get().asFile, entry.name) else entry
+/**
+ * The server's stand-in for [entry] when the game jar declares a tweak class.
+ *
+ * <p>The copy is written here rather than only by [prepareServerGameJars]: the launch descriptor
+ * is built from the patched classpath at configuration time, so the jar has to exist by then or
+ * the server starts with a classpath entry that is not there ("ClassNotFoundException:
+ * FMLServerTweaker"). The task still keeps the directory in the build's output bookkeeping.
+ */
+fun serverGameJarFor(entry: File): File {
+  if (!declaresTweakClass(entry)) return entry
+  val target = File(serverGameDir.get().asFile, entry.name)
+  if (!target.isFile) {
+    target.parentFile.mkdirs()
+    copyWithoutTweakClass(entry, target)
+  }
+  return target
+}
 
 /**
  * The classpath file Forge's game module layer is built from.
@@ -825,6 +839,12 @@ val prepareServerGameJars =
     description = "Copies the dev game jars the server must not read a tweak class from"
     inputs.files(providers.provider { serverGameJarSources })
     outputs.dir(serverGameDir)
+    // The list is only filled when `runServer` is realized, which can happen after Gradle has
+    // already decided this task is up to date on an empty input list. The copy is then never
+    // written, the server's classpath still names the missing jar, and the launch dies with
+    // "ClassNotFoundException: FMLServerTweaker". Re-run every time and copy what the list holds
+    // by then.
+    outputs.upToDateWhen { false }
     doLast {
       val out = serverGameDir.get().asFile
       out.mkdirs()
