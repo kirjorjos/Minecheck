@@ -37,6 +37,19 @@ configure<com.diffplug.gradle.spotless.SpotlessExtension> {
   }
 }
 
+// The shared node matrix's module job asks the root for one task - `checkModule` unless
+// `.github/metadata.json` renames it - and this tree cannot answer that from the file the 3.x root
+// kept it in, because Stonecutter installs this script and never evaluates that one. The plugin is
+// an included build rather than a subproject, so its formatting and its tests are reached through
+// it.
+val pluginBuild = gradle.includedBuilds.first { it.projectDir.name == "plugin" }
+
+tasks.register("checkModule") {
+  group = "minecheck"
+  description = "Runs the formatting gate and the Gradle plugin's own tests"
+  dependsOn("spotlessCheck", pluginBuild.task(":spotlessCheck"), pluginBuild.task(":test"))
+}
+
 // Settings decides which nodes this build includes (see `scopedNodes` there). Registering a suite
 // for a node outside that list would make the build resolve a project that does not exist, and
 // registering all 65 is what made every build configure the whole tree.
