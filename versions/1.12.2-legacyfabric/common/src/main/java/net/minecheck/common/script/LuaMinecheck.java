@@ -1772,6 +1772,29 @@ public final class LuaMinecheck {
     }
   }
 
+  /**
+   * Whether every block in {@code region} reads back as air. Only the client side can read blocks,
+   * so a server-side restore (where the command runs on the world's own thread anyway) answers true
+   * and keeps its single tick.
+   */
+  private boolean regionIsClear(Region region) {
+    if (client == null) {
+      return true;
+    }
+    for (int x = region.minX(); x <= region.maxX(); x++) {
+      for (int y = region.minY(); y <= region.maxY(); y++) {
+        for (int z = region.minZ(); z <= region.maxZ(); z++) {
+          net.minecheck.platform.api.BlockInfo info =
+              client.getBlock(new net.minecheck.platform.api.BlockPosition(x, y, z));
+          if (info == null || !"minecraft:air".equals(info.id())) {
+            return false;
+          }
+        }
+      }
+    }
+    return true;
+  }
+
   private boolean placeRegionDirect(Region region, byte[] structure) {
     try {
       // A structure payload omits air - this line captures through a vanilla structure template,
@@ -1791,7 +1814,12 @@ public final class LuaMinecheck {
               + " "
               + region.maxZ()
               + " minecraft:air");
-      sleepTicks(1);
+      // The clear is a command, so it runs on the world's own thread and can land *after* the
+      // template below - wiping the blocks it just restored. Wait until it is visible; the bound
+      // keeps a region the world refuses to clear from hanging the script.
+      for (int attempt = 0; attempt < 40 && !regionIsClear(region); attempt++) {
+        sleepTicks(1);
+      }
       return client != null
           ? client.placeStructure(region.minX(), region.minY(), region.minZ(), structure)
           : server.placeStructure(region.minX(), region.minY(), region.minZ(), structure);
