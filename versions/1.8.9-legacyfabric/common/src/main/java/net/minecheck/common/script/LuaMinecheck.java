@@ -599,7 +599,7 @@ public final class LuaMinecheck {
           if (!first) {
             sb.append(',');
           }
-          sb.append(snbtQuote(n.arg1().checkjstring())).append(':').append(toSnbt(n.arg(2)));
+          sb.append(snbtKey(n.arg1().checkjstring())).append(':').append(toSnbt(n.arg(2)));
           first = false;
           n = t.next(n.arg1());
         }
@@ -634,6 +634,32 @@ public final class LuaMinecheck {
       return snbtQuote(v.tojstring());
     }
     throw new LuaError("unsupported NBT value type: " + v.typename());
+  }
+
+  /**
+   * An NBT key, written bare whenever SNBT can read it that way.
+   *
+   * <p>A quoted key is not the key it looks like on every line: 1.11's {@code JsonToNBT} reads a
+   * quoted name without removing the quotes, so {@code {"NoAI":1b}} stores a tag called {@code
+   * "NoAI"} - with the quote characters in the name - and the game's own {@code getBoolean("NoAI")}
+   * finds nothing. Every NBT a script passed was silently ignored there because of it: a target
+   * spawned with {@code NoAI} still flew, and the knockback resistance meant to hold it still was
+   * never applied. These are the keys SNBT reads bare; anything else still needs the quotes.
+   */
+  private static String snbtKey(String s) {
+    boolean bare = !s.isEmpty();
+    for (int i = 0; bare && i < s.length(); i++) {
+      char c = s.charAt(i);
+      bare =
+          (c >= 'a' && c <= 'z')
+              || (c >= 'A' && c <= 'Z')
+              || (c >= '0' && c <= '9')
+              || c == '_'
+              || c == '-'
+              || c == '.'
+              || c == '+';
+    }
+    return bare ? s : snbtQuote(s);
   }
 
   private static String snbtQuote(String s) {
