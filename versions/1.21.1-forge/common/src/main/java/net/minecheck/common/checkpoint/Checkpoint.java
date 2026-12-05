@@ -217,6 +217,19 @@ public final class Checkpoint {
             "checkpoint \"" + name + "\": world time could not be restored");
       }
     }
+    // A client reads a world its own server wrote: the restore lands on the server's world and the
+    // client's copy of it arrives a packet later, so the first read after a restore can still show
+    // the state that was restored away. Give that copy a bounded number of ticks to catch up -
+    // each round rewrites the clock, because the ticks a round costs advance it.
+    for (int attempt = 0; attempt < 20; attempt++) {
+      if (matches(ops)) {
+        return true;
+      }
+      ops.settle();
+      if (world && time != null) {
+        ops.setWorldTime(time);
+      }
+    }
     return matches(ops);
   }
 
