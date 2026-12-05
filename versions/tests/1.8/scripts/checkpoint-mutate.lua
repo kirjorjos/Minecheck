@@ -48,10 +48,17 @@ minecheck.phase{
       end, 10),
       "the chest came back"
     )
-    local leftover = minecheck.getBlock({ x = o.x, y = o.y + 1, z = o.z })
-    minecheck.expect(leftover ~= nil and leftover.id == "minecraft:air", "the added block was removed")
     minecheck.expect(
-      #minecheck.findNearbyEntities("minecraft:pig") > 0,
+      minecheck.waitFor(function()
+        local leftover = minecheck.getBlock({ x = o.x, y = o.y + 1, z = o.z })
+        return leftover ~= nil and leftover.id == "minecraft:air"
+      end, 30),
+      "the added block was removed"
+    )
+    minecheck.expect(
+      minecheck.waitFor(function()
+        return #minecheck.findNearbyEntities("minecraft:pig") > 0
+      end, 30),
       "the arena pig came back"
     )
     -- The clock the client reads is the copy the server's packet carries, so it is waited for.

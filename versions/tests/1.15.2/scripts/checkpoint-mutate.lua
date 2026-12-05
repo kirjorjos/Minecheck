@@ -39,12 +39,26 @@ minecheck.phase{
   timeout = 90,
   body = function()
     minecheck.expect(arena:apply(), "apply() restored the arena")
-    local chest = minecheck.getBlock({ x = o.x + 1, y = o.y + 1, z = o.z + 1 })
-    minecheck.expect(chest ~= nil and chest.id == "minecraft:chest", "the chest came back")
-    local leftover = minecheck.getBlock({ x = o.x, y = o.y + 1, z = o.z })
-    minecheck.expect(leftover ~= nil and leftover.id == "minecraft:air", "the added block was removed")
+    -- apply() writes the world this client hosts and reads it back there, but the client's own
+    -- copy of that world arrives a packet later: wait for it rather than reading in the same tick.
     minecheck.expect(
-      #minecheck.findNearbyEntities("minecraft:pig") > 0,
+      minecheck.waitFor(function()
+        local chest = minecheck.getBlock({ x = o.x + 1, y = o.y + 1, z = o.z + 1 })
+        return chest ~= nil and chest.id == "minecraft:chest"
+      end, 30),
+      "the chest came back"
+    )
+    minecheck.expect(
+      minecheck.waitFor(function()
+        local leftover = minecheck.getBlock({ x = o.x, y = o.y + 1, z = o.z })
+        return leftover ~= nil and leftover.id == "minecraft:air"
+      end, 30),
+      "the added block was removed"
+    )
+    minecheck.expect(
+      minecheck.waitFor(function()
+        return #minecheck.findNearbyEntities("minecraft:pig") > 0
+      end, 30),
       "the arena pig came back"
     )
     minecheck.expect(minecheck.getWorldTime() == 6000, "world time was restored")
