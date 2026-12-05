@@ -1,21 +1,13 @@
 {
-  "entries": [
-    {
-      "compare": "development",
-      "enqueued_at": "2026-12-05T16:40:24Z",
-      "fork": false,
-      "head_repo": "kirjorjos/Minecheck",
-      "id": "e-17",
-      "kind": "pr",
-      "overtaken": 0,
-      "pr": "403",
-      "seq": 17,
-      "sha": "f9e5ec0bb431aad7ed4ec3ffb8d27c9089f5978e",
-      "target": "development",
-      "tier": 0
-    }
-  ],
-  "holder": null,
+  "entries": [],
+  "holder": {
+    "granted_at": "2026-12-05T16:40:27Z",
+    "id": "e-17",
+    "kind": "pr",
+    "lease_until": "2026-12-05T18:10:27Z",
+    "pr": "403",
+    "sha": "f9e5ec0bb431aad7ed4ec3ffb8d27c9089f5978e"
+  },
   "last_runs": {
     "403": {
       "at": "2026-12-05T16:40:02Z",
