@@ -52,7 +52,15 @@ public class LegacyFabricServerPlatform extends ServerPlatformBase {
   /** Calls made off the server thread, drained at the end of the next server tick. */
   private final ConcurrentLinkedQueue<Runnable> pending = new ConcurrentLinkedQueue<>();
 
+  /** The process's server platform, so the client platform can hand it server-thread work. */
+  private static volatile LegacyFabricServerPlatform current;
+
+  public static LegacyFabricServerPlatform current() {
+    return current;
+  }
+
   public void setServer(MinecraftServer server) {
+    current = this;
     this.server = server;
     if (server == null) {
       return;
@@ -78,7 +86,7 @@ public class LegacyFabricServerPlatform extends ServerPlatformBase {
     return s;
   }
 
-  private <T> T onServerThread(Supplier<T> action) {
+  public <T> T onServerThread(Supplier<T> action) {
     requireServer();
     Thread thread = serverThread;
     // Before the first tick there is no server thread to hand work to, and nothing else is running
@@ -174,7 +182,7 @@ public class LegacyFabricServerPlatform extends ServerPlatformBase {
           LegacyCommandShim.Summon summon = LegacyCommandShim.parseSummon(command);
           if (summon != null) {
             int spawned =
-                    spawnEntityOnServerThread(summon.id, summon.x, summon.y, summon.z, summon.nbt);
+                spawnEntityOnServerThread(summon.id, summon.x, summon.y, summon.z, summon.nbt);
             if (spawned < 0) {
               LOG.warning("Minecheck: the summon of " + summon.id + " spawned nothing");
             }
@@ -246,7 +254,8 @@ public class LegacyFabricServerPlatform extends ServerPlatformBase {
             if (!connected.isEmpty()) {
               line =
                   line.replace(
-                      "@s", ((net.minecraft.entity.player.ServerPlayerEntity) connected.get(0)).username);
+                      "@s",
+                      ((net.minecraft.entity.player.ServerPlayerEntity) connected.get(0)).username);
             }
           }
           ((net.minecraft.server.command.CommandRegistry) s.getCommandManager())
@@ -477,8 +486,7 @@ public class LegacyFabricServerPlatform extends ServerPlatformBase {
             return net.minecheck.loader.legacyfabric.structure.LegacyStructureNbt.place(
                 overworld(), x, y, z, tag);
           } catch (Exception e) {
-            LOG.log(
-                java.util.logging.Level.WARNING, "Minecheck: could not read structure NBT", e);
+            LOG.log(java.util.logging.Level.WARNING, "Minecheck: could not read structure NBT", e);
             return false;
           }
         });
@@ -510,7 +518,8 @@ public class LegacyFabricServerPlatform extends ServerPlatformBase {
               net.minecheck.loader.legacyfabric.structure.MinecheckStructureCompat.BLOCK_ID,
               3);
           net.minecheck.loader.legacyfabric.structure.LegacyStructureBlockEntity tile =
-              net.minecheck.loader.legacyfabric.structure.MinecheckStructureCompat.at(level, x, y, z);
+              net.minecheck.loader.legacyfabric.structure.MinecheckStructureCompat.at(
+                  level, x, y, z);
           if (tile == null) {
             return false;
           }
@@ -617,7 +626,10 @@ public class LegacyFabricServerPlatform extends ServerPlatformBase {
           ServerWorld level = overworld();
           level.setTimeOfDay(ticks);
           LOG.info(
-              "Minecheck: the world time is set to " + ticks + " and reads " + level.getTimeOfDay());
+              "Minecheck: the world time is set to "
+                  + ticks
+                  + " and reads "
+                  + level.getTimeOfDay());
           return true;
         });
   }

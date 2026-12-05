@@ -74,6 +74,23 @@ public class YarnClientPlatform implements ClientPlatform {
     onClientThread(action);
   }
 
+  /**
+   * Runs {@code action} on the integrated server's thread — inline when already on it.
+   *
+   * <p>The world a client hosts is server state: its chunks, its block-change broadcasts, the
+   * entities the server ticks and the player it moves. A checkpoint capture or restore touches all
+   * of them, and that bookkeeping is plain maps the server thread updates as it ticks, so doing the
+   * same work from the client thread races that tick: a restore lands in the world yet its block
+   * updates are dropped, and the distance manager can see a chunk mid-update.
+   */
+  private <T> T onServerThread(java.util.function.Supplier<T> action) {
+    MinecraftServer server = mc().getServer();
+    if (server == null || server.isOnThread()) {
+      return action.get();
+    }
+    return server.submit(action).join();
+  }
+
   private volatile java.util.concurrent.CompletableFuture<Void> resourceReload;
   private volatile boolean reloadRequested;
 
@@ -1107,11 +1124,17 @@ public class YarnClientPlatform implements ClientPlatform {
   @Override
   public java.nio.file.Path worldDirectory() {
     MinecraftServer server = mc().getServer();
-    return server == null ? null : server.getLevelStorage().getSavesDirectory().resolve(server.getLevelName());
+    return server == null
+        ? null
+        : server.getLevelStorage().getSavesDirectory().resolve(server.getLevelName());
   }
 
   @Override
   public String playerNbt() {
+    return onServerThread(this::playerNbtNow);
+  }
+
+  private String playerNbtNow() {
     MinecraftClient mc = mc();
     MinecraftServer server = mc.getServer();
     if (server == null || mc.player == null) {
@@ -1130,6 +1153,10 @@ public class YarnClientPlatform implements ClientPlatform {
 
   @Override
   public boolean restorePlayerNbt(String snbt) {
+    return onServerThread(() -> restorePlayerNbtNow(snbt));
+  }
+
+  private boolean restorePlayerNbtNow(String snbt) {
     MinecraftClient mc = mc();
     MinecraftServer server = mc.getServer();
     if (server == null || mc.player == null || snbt == null) {
@@ -1143,8 +1170,7 @@ public class YarnClientPlatform implements ClientPlatform {
     try {
       net.minecraft.nbt.CompoundTag nbt = net.minecraft.nbt.StringNbtReader.parse(snbt);
       player.fromTag(nbt);
-      net.minecraft.nbt.ListTag pos =
-          nbt.getList("Pos", 6);
+      net.minecraft.nbt.ListTag pos = nbt.getList("Pos", 6);
       if (pos.size() == 3) {
         player.requestTeleport(pos.getDouble(0), pos.getDouble(1), pos.getDouble(2));
       }
@@ -1158,11 +1184,16 @@ public class YarnClientPlatform implements ClientPlatform {
   @Override
   public java.util.Map<String, String> gameRules() {
     MinecraftServer server = mc().getServer();
-    if (server == null || server.getWorld(net.minecraft.world.dimension.DimensionType.OVERWORLD) == null) {
+    if (server == null
+        || server.getWorld(net.minecraft.world.dimension.DimensionType.OVERWORLD) == null) {
       return java.util.Map.of();
     }
     java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
-    net.minecraft.nbt.CompoundTag rules = server.getWorld(net.minecraft.world.dimension.DimensionType.OVERWORLD).getGameRules().toNbt();
+    net.minecraft.nbt.CompoundTag rules =
+        server
+            .getWorld(net.minecraft.world.dimension.DimensionType.OVERWORLD)
+            .getGameRules()
+            .toNbt();
     for (String key : rules.getKeys()) {
       out.put(key, rules.getString(key));
     }
@@ -1177,13 +1208,18 @@ public class YarnClientPlatform implements ClientPlatform {
   @Override
   public byte[] captureStructure(
       int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
+    return onServerThread(() -> captureStructureNow(x, y, z, sizeX, sizeY, sizeZ, ignoreEntities));
+  }
+
+  private byte[] captureStructureNow(
+      int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
     MinecraftServer server = mc().getServer();
     if (server == null) {
       return null;
     }
-    net.minecraft.server.world.ServerWorld world = server.getWorld(net.minecraft.world.dimension.DimensionType.OVERWORLD);
-    net.minecraft.structure.Structure template =
-        new net.minecraft.structure.Structure();
+    net.minecraft.server.world.ServerWorld world =
+        server.getWorld(net.minecraft.world.dimension.DimensionType.OVERWORLD);
+    net.minecraft.structure.Structure template = new net.minecraft.structure.Structure();
     template.setAuthor("Minecheck");
     template.method_15174(
         world,
@@ -1204,16 +1240,20 @@ public class YarnClientPlatform implements ClientPlatform {
 
   @Override
   public boolean placeStructure(int x, int y, int z, byte[] structure) {
+    return onServerThread(() -> placeStructureNow(x, y, z, structure));
+  }
+
+  private boolean placeStructureNow(int x, int y, int z, byte[] structure) {
     MinecraftServer server = mc().getServer();
     if (server == null || structure == null) {
       return false;
     }
-    net.minecraft.server.world.ServerWorld world = server.getWorld(net.minecraft.world.dimension.DimensionType.OVERWORLD);
+    net.minecraft.server.world.ServerWorld world =
+        server.getWorld(net.minecraft.world.dimension.DimensionType.OVERWORLD);
     try {
       net.minecraft.nbt.CompoundTag tag =
           net.minecraft.nbt.NbtIo.readCompressed(new java.io.ByteArrayInputStream(structure));
-      net.minecraft.structure.Structure template =
-          new net.minecraft.structure.Structure();
+      net.minecraft.structure.Structure template = new net.minecraft.structure.Structure();
       template.fromTag(tag);
       net.minecraft.util.math.BlockPos pos = new net.minecraft.util.math.BlockPos(x, y, z);
       template.place(world, pos, new net.minecraft.structure.StructurePlacementData());
@@ -1280,7 +1320,8 @@ public class YarnClientPlatform implements ClientPlatform {
     if (server == null) {
       return false;
     }
-    net.minecraft.server.world.ServerWorld world = server.getWorld(net.minecraft.world.dimension.DimensionType.OVERWORLD);
+    net.minecraft.server.world.ServerWorld world =
+        server.getWorld(net.minecraft.world.dimension.DimensionType.OVERWORLD);
     net.minecraft.util.math.BlockPos pos = new net.minecraft.util.math.BlockPos(x, y, z);
     net.minecraft.block.enums.StructureBlockMode structureMode =
         net.minecraft.block.enums.StructureBlockMode.valueOf(mode);
@@ -1312,7 +1353,9 @@ public class YarnClientPlatform implements ClientPlatform {
       return false;
     }
     net.minecraft.block.entity.BlockEntity blockEntity =
-        server.getWorld(net.minecraft.world.dimension.DimensionType.OVERWORLD).getBlockEntity(new net.minecraft.util.math.BlockPos(x, y, z));
+        server
+            .getWorld(net.minecraft.world.dimension.DimensionType.OVERWORLD)
+            .getBlockEntity(new net.minecraft.util.math.BlockPos(x, y, z));
     return blockEntity instanceof net.minecraft.block.entity.StructureBlockBlockEntity structure
         && structure.saveStructure();
   }
@@ -1323,7 +1366,8 @@ public class YarnClientPlatform implements ClientPlatform {
     if (server == null) {
       return false;
     }
-    net.minecraft.server.world.ServerWorld world = server.getWorld(net.minecraft.world.dimension.DimensionType.OVERWORLD);
+    net.minecraft.server.world.ServerWorld world =
+        server.getWorld(net.minecraft.world.dimension.DimensionType.OVERWORLD);
     net.minecraft.block.entity.BlockEntity blockEntity =
         world.getBlockEntity(new net.minecraft.util.math.BlockPos(x, y, z));
     return blockEntity instanceof net.minecraft.block.entity.StructureBlockBlockEntity structure

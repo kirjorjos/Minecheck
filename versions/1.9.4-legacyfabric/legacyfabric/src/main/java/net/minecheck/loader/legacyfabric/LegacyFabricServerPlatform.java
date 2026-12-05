@@ -15,22 +15,20 @@ import java.util.logging.Logger;
 import net.minecheck.platform.api.EntityInfo;
 import net.minecheck.platform.api.ServerPlatform;
 import net.minecraft.block.Block;
+import net.minecraft.block.Blocks;
+import net.minecraft.block.StructureBlock;
 import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.block.entity.StructureBlockEntity;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtList;
-import net.minecraft.nbt.StringNbtReader;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.StringNbtReader;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.world.ServerWorld;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.StructureBlock;
-import net.minecraft.block.entity.StructureBlockEntity;
-import net.minecraft.nbt.NbtIo;
 import net.minecraft.structure.Structure;
 import net.minecraft.structure.StructurePlacementData;
 import net.minecraft.util.math.BlockPos;
@@ -63,7 +61,15 @@ public class LegacyFabricServerPlatform implements ServerPlatform {
   /** Calls made off the server thread, drained at the end of the next server tick. */
   private final ConcurrentLinkedQueue<Runnable> pending = new ConcurrentLinkedQueue<>();
 
+  /** The process's server platform, so the client platform can hand it server-thread work. */
+  private static volatile LegacyFabricServerPlatform current;
+
+  public static LegacyFabricServerPlatform current() {
+    return current;
+  }
+
   public void setServer(MinecraftServer server) {
+    current = this;
     this.server = server;
     if (server == null) {
       return;
@@ -89,7 +95,7 @@ public class LegacyFabricServerPlatform implements ServerPlatform {
     return s;
   }
 
-  private <T> T onServerThread(Supplier<T> action) {
+  public <T> T onServerThread(Supplier<T> action) {
     requireServer();
     Thread thread = serverThread;
     // Before the first tick there is no server thread to hand work to, and nothing else is running
@@ -408,8 +414,7 @@ public class LegacyFabricServerPlatform implements ServerPlatform {
             NbtCompound tag = NbtIo.readCompressed(new java.io.ByteArrayInputStream(structure));
             Structure template = new Structure();
             template.method_11897(tag);
-            template.method_11882(
-                overworld(), new BlockPos(x, y, z), new StructurePlacementData());
+            template.method_11882(overworld(), new BlockPos(x, y, z), new StructurePlacementData());
             return true;
           } catch (java.io.IOException e) {
             LOG.log(java.util.logging.Level.WARNING, "Minecheck: could not read structure NBT", e);
@@ -457,7 +462,7 @@ public class LegacyFabricServerPlatform implements ServerPlatform {
           structure.method_11677(new BlockPos(offsetX, 0, 0));
           structure.method_11679(new BlockPos(sizeX, sizeY, sizeZ));
           structure.method_11675(ignoreEntities);
-                structure.method_11669(structureMode);
+          structure.method_11669(structureMode);
           structure.markDirty();
           return true;
         });

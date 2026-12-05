@@ -139,8 +139,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
     this.cameraPlatform = new ForgeCameraPlatform(this);
     // The backport block's screen; registered here so a dedicated server never loads a GuiScreen.
     cpw.mods.fml.common.network.NetworkRegistry.INSTANCE.registerGuiHandler(
-        mod,
-        new net.minecheck.loader.forge.structure.LegacyStructureGuiHandler());
+        mod, new net.minecheck.loader.forge.structure.LegacyStructureGuiHandler());
   }
 
   /** The running client, or {@code null} before one exists. */
@@ -272,15 +271,38 @@ public final class ForgeClientPlatform implements ClientPlatform {
     return level == null ? null : level.getSaveHandler().getWorldDirectory().toPath();
   }
 
+  /**
+   * Hands {@code action} to the server thread, where the hosted world lives.
+   *
+   * <p>A checkpoint capture or restore reads and writes world state the server thread owns: chunks,
+   * block updates, entities, and in the same tick the player the server moves. Done from the client
+   * thread it races that tick - a restore lands in the world while its block updates are dropped,
+   * and the distance manager can be mid-move of the player's section. These servers have no
+   * executor to hop with, so this reuses the hand-off the server platform already has.
+   */
+  private <T> T onServerThread(java.util.function.Supplier<T> action) {
+    ForgeServerPlatform platform = ForgeServerPlatform.current();
+    if (platform == null || mc().getIntegratedServer() == null) {
+      return action.get();
+    }
+    return platform.onServerThread(action);
+  }
+
   @Override
   public String playerNbt() {
+    return onServerThread(() -> playerNbtNow());
+  }
+
+  private String playerNbtNow() {
     Minecraft client = mc();
     IntegratedServer server = client.getIntegratedServer();
     if (server == null || client.thePlayer == null) {
       return null;
     }
     EntityPlayerMP player =
-        server.getConfigurationManager().getPlayerByUsername(client.thePlayer.getCommandSenderName());
+        server
+            .getConfigurationManager()
+            .getPlayerByUsername(client.thePlayer.getCommandSenderName());
     if (player == null) {
       return null;
     }
@@ -292,13 +314,19 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public boolean restorePlayerNbt(String snbt) {
+    return onServerThread(() -> restorePlayerNbtNow(snbt));
+  }
+
+  private boolean restorePlayerNbtNow(String snbt) {
     Minecraft client = mc();
     IntegratedServer server = client.getIntegratedServer();
     if (server == null || client.thePlayer == null || snbt == null) {
       return false;
     }
     EntityPlayerMP player =
-        server.getConfigurationManager().getPlayerByUsername(client.thePlayer.getCommandSenderName());
+        server
+            .getConfigurationManager()
+            .getPlayerByUsername(client.thePlayer.getCommandSenderName());
     if (player == null) {
       return false;
     }
@@ -343,6 +371,11 @@ public final class ForgeClientPlatform implements ClientPlatform {
   @Override
   public byte[] captureStructure(
       int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
+    return onServerThread(() -> captureStructureNow(x, y, z, sizeX, sizeY, sizeZ, ignoreEntities));
+  }
+
+  private byte[] captureStructureNow(
+      int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
     net.minecraft.world.WorldServer level = checkpointWorld();
     if (level == null) {
       return null;
@@ -362,6 +395,10 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public boolean placeStructure(int x, int y, int z, byte[] structure) {
+    return onServerThread(() -> placeStructureNow(x, y, z, structure));
+  }
+
+  private boolean placeStructureNow(int x, int y, int z, byte[] structure) {
     net.minecraft.world.WorldServer level = checkpointWorld();
     if (level == null || structure == null) {
       return false;
@@ -430,9 +467,21 @@ public final class ForgeClientPlatform implements ClientPlatform {
   private static final java.util.Set<String> VOLATILE_PLAYER_TAGS =
       new java.util.HashSet<String>(
           java.util.Arrays.asList(
-              "Air", "Motion", "XpSeed", "foodTickTimer", "foodExhaustionLevel", "HurtTime",
-              "DeathTime", "FallDistance", "Fire", "OnGround", "PortalCooldown", "Score",
-              "warning_level", "ticks_since_last_warning", "last_warning"));
+              "Air",
+              "Motion",
+              "XpSeed",
+              "foodTickTimer",
+              "foodExhaustionLevel",
+              "HurtTime",
+              "DeathTime",
+              "FallDistance",
+              "Fire",
+              "OnGround",
+              "PortalCooldown",
+              "Score",
+              "warning_level",
+              "ticks_since_last_warning",
+              "last_warning"));
 
   private static void stripVolatile(NBTTagCompound tag) {
     for (Object rawKey : new java.util.ArrayList<Object>(tag.getKeySet())) {

@@ -25,8 +25,11 @@ import net.minecheck.platform.api.ScreenshotRequest;
 import net.minecheck.platform.api.SlotInfo;
 import net.minecheck.platform.api.ViewWindow;
 import net.minecraft.block.Block;
+import net.minecraft.block.Blocks;
+import net.minecraft.block.StructureBlock;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.entity.SignBlockEntity;
+import net.minecraft.block.entity.StructureBlockEntity;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.Framebuffer;
 import net.minecraft.client.gui.screen.ChatScreen;
@@ -50,24 +53,19 @@ import net.minecraft.inventory.slot.Slot;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtList;
 import net.minecraft.nbt.StringNbtReader;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.packet.c2s.play.ChatMessageC2SPacket;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.integrated.IntegratedServer;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.structure.Structure;
+import net.minecraft.structure.StructurePlacementData;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.StructureBlock;
-import net.minecraft.block.entity.StructureBlockEntity;
-import net.minecraft.nbt.NbtIo;
-import net.minecraft.structure.Structure;
-import net.minecraft.structure.StructurePlacementData;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.Difficulty;
@@ -765,8 +763,29 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     return world == null ? null : world.getSaveHandler().getWorldFolder().toPath();
   }
 
+  /**
+   * Hands {@code action} to the server thread, where the hosted world lives.
+   *
+   * <p>A checkpoint capture or restore reads and writes world state the server thread owns: chunks,
+   * block updates, entities, and in the same tick the player the server moves. Done from the client
+   * thread it races that tick - a restore lands in the world while its block updates are dropped,
+   * and the distance manager can be mid-move of the player's section. These servers have no
+   * executor to hop with, so this reuses the hand-off the server platform already has.
+   */
+  private <T> T onServerThread(java.util.function.Supplier<T> action) {
+    LegacyFabricServerPlatform platform = LegacyFabricServerPlatform.current();
+    if (platform == null || mc().getServer() == null) {
+      return action.get();
+    }
+    return platform.onServerThread(action);
+  }
+
   @Override
   public String playerNbt() {
+    return onServerThread(() -> playerNbtNow());
+  }
+
+  private String playerNbtNow() {
     MinecraftClient client = mc();
     MinecraftServer server = client.getServer();
     if (server == null || client.player == null) {
@@ -784,6 +803,10 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   @Override
   public boolean restorePlayerNbt(String snbt) {
+    return onServerThread(() -> restorePlayerNbtNow(snbt));
+  }
+
+  private boolean restorePlayerNbtNow(String snbt) {
     MinecraftClient client = mc();
     MinecraftServer server = client.getServer();
     if (server == null || client.player == null || snbt == null) {
@@ -810,10 +833,23 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   private static final java.util.Set<String> VOLATILE_PLAYER_TAGS =
       java.util.Set.of(
-          "Air", "Motion", "XpSeed", "foodTickTimer", "foodExhaustionLevel", "HurtTime",
-          "DeathTime", "FallDistance", "Fire", "OnGround", "PortalCooldown", "Score",
-          "LastDeathLocation", "enteredNetherPosition", "warning_level",
-          "ticks_since_last_warning", "last_warning");
+          "Air",
+          "Motion",
+          "XpSeed",
+          "foodTickTimer",
+          "foodExhaustionLevel",
+          "HurtTime",
+          "DeathTime",
+          "FallDistance",
+          "Fire",
+          "OnGround",
+          "PortalCooldown",
+          "Score",
+          "LastDeathLocation",
+          "enteredNetherPosition",
+          "warning_level",
+          "ticks_since_last_warning",
+          "last_warning");
 
   private static void stripVolatile(NbtCompound tag) {
     for (String key : new java.util.ArrayList<>(tag.getKeys())) {
@@ -863,6 +899,11 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   @Override
   public byte[] captureStructure(
       int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
+    return onServerThread(() -> captureStructureNow(x, y, z, sizeX, sizeY, sizeZ, ignoreEntities));
+  }
+
+  private byte[] captureStructureNow(
+      int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
     ServerWorld world = integratedWorld();
     if (world == null) {
       return null;
@@ -887,13 +928,16 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   @Override
   public boolean placeStructure(int x, int y, int z, byte[] structure) {
+    return onServerThread(() -> placeStructureNow(x, y, z, structure));
+  }
+
+  private boolean placeStructureNow(int x, int y, int z, byte[] structure) {
     ServerWorld world = integratedWorld();
     if (world == null || structure == null) {
       return false;
     }
     try {
-      NbtCompound tag =
-          NbtIo.readCompressed(new java.io.ByteArrayInputStream(structure));
+      NbtCompound tag = NbtIo.readCompressed(new java.io.ByteArrayInputStream(structure));
       Structure template = new Structure();
       template.method_11897(tag);
       template.method_11882(world, new BlockPos(x, y, z), new StructurePlacementData());
@@ -922,14 +966,11 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
       return false;
     }
     BlockPos pos = new BlockPos(x, y, z);
-    StructureBlockEntity.class_2739 structureMode =
-        StructureBlockEntity.class_2739.valueOf(mode);
+    StructureBlockEntity.class_2739 structureMode = StructureBlockEntity.class_2739.valueOf(mode);
     world.setBlockState(pos, Blocks.AIR.getDefaultState(), 3);
     world.setBlockState(
         pos,
-        Blocks.STRUCTURE_BLOCK
-            .getDefaultState()
-            .with(StructureBlock.field_12799, structureMode),
+        Blocks.STRUCTURE_BLOCK.getDefaultState().with(StructureBlock.field_12799, structureMode),
         3);
     BlockEntity tile = world.getBlockEntity(pos);
     if (!(tile instanceof StructureBlockEntity)) {

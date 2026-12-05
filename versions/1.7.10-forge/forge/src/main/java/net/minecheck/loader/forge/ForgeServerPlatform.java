@@ -56,7 +56,15 @@ public class ForgeServerPlatform implements ServerPlatform {
   /** Calls made off the server thread, drained at the end of the next server tick. */
   private final ConcurrentLinkedQueue<Runnable> pending = new ConcurrentLinkedQueue<>();
 
+  /** The process's server platform, so the client platform can hand it server-thread work. */
+  private static volatile ForgeServerPlatform current;
+
+  public static ForgeServerPlatform current() {
+    return current;
+  }
+
   public void setServer(MinecraftServer server) {
+    current = this;
     this.server = server;
     if (server == null) {
       return;
@@ -82,7 +90,7 @@ public class ForgeServerPlatform implements ServerPlatform {
     return s;
   }
 
-  private <T> T onServerThread(Supplier<T> action) {
+  public <T> T onServerThread(Supplier<T> action) {
     requireServer();
     Thread thread = serverThread;
     // Before the first tick there is no server thread to hand work to, and nothing else is running
@@ -214,7 +222,8 @@ public class ForgeServerPlatform implements ServerPlatform {
               line =
                   line.replace(
                       "@s",
-                      ((net.minecraft.entity.player.EntityPlayerMP) connected.get(0)).getCommandSenderName());
+                      ((net.minecraft.entity.player.EntityPlayerMP) connected.get(0))
+                          .getCommandSenderName());
             }
           }
           return s.getCommandManager().executeCommand(s, line);
@@ -427,8 +436,7 @@ public class ForgeServerPlatform implements ServerPlatform {
             return net.minecheck.loader.forge.structure.LegacyStructureNbt.place(
                 overworld(), x, y, z, tag);
           } catch (java.io.IOException e) {
-            LOG.log(
-                java.util.logging.Level.WARNING, "Minecheck: could not read structure NBT", e);
+            LOG.log(java.util.logging.Level.WARNING, "Minecheck: could not read structure NBT", e);
             return false;
           }
         });

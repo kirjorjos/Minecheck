@@ -263,8 +263,29 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     return level == null ? null : level.getSaveHandler().getWorldFolder().toPath();
   }
 
+  /**
+   * Hands {@code action} to the server thread, where the hosted world lives.
+   *
+   * <p>A checkpoint capture or restore reads and writes world state the server thread owns: chunks,
+   * block updates, entities, and in the same tick the player the server moves. Done from the client
+   * thread it races that tick - a restore lands in the world while its block updates are dropped,
+   * and the distance manager can be mid-move of the player's section. These servers have no
+   * executor to hop with, so this reuses the hand-off the server platform already has.
+   */
+  private <T> T onServerThread(java.util.function.Supplier<T> action) {
+    LegacyFabricServerPlatform platform = LegacyFabricServerPlatform.current();
+    if (platform == null || mc().getServer() == null) {
+      return action.get();
+    }
+    return platform.onServerThread(action);
+  }
+
   @Override
   public String playerNbt() {
+    return onServerThread(() -> playerNbtNow());
+  }
+
+  private String playerNbtNow() {
     MinecraftClient client = mc();
     IntegratedServer server = client.getServer();
     if (server == null || client.player == null) {
@@ -283,6 +304,10 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   @Override
   public boolean restorePlayerNbt(String snbt) {
+    return onServerThread(() -> restorePlayerNbtNow(snbt));
+  }
+
+  private boolean restorePlayerNbtNow(String snbt) {
     MinecraftClient client = mc();
     IntegratedServer server = client.getServer();
     if (server == null || client.player == null || snbt == null) {
@@ -330,6 +355,11 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   @Override
   public byte[] captureStructure(
       int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
+    return onServerThread(() -> captureStructureNow(x, y, z, sizeX, sizeY, sizeZ, ignoreEntities));
+  }
+
+  private byte[] captureStructureNow(
+      int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
     net.minecraft.server.world.ServerWorld level = checkpointWorld();
     if (level == null) {
       return null;
@@ -354,6 +384,10 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   @Override
   public boolean placeStructure(int x, int y, int z, byte[] structure) {
+    return onServerThread(() -> placeStructureNow(x, y, z, structure));
+  }
+
+  private boolean placeStructureNow(int x, int y, int z, byte[] structure) {
     net.minecraft.server.world.ServerWorld level = checkpointWorld();
     if (level == null || structure == null) {
       return false;
@@ -388,7 +422,10 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     }
     net.minecraft.util.math.BlockPos pos = new net.minecraft.util.math.BlockPos(x, y, z);
     level.setBlockState(
-        pos, net.minecheck.loader.legacyfabric.structure.MinecheckStructureCompat.BLOCK.getDefaultState(), 3);
+        pos,
+        net.minecheck.loader.legacyfabric.structure.MinecheckStructureCompat.BLOCK
+            .getDefaultState(),
+        3);
     // This line's world never creates the block entity on its own: `getBlockEntity`
     // only looks one up, so the placement writes the entity the block is for.
     if (level.getBlockEntity(pos) == null) {
@@ -431,9 +468,21 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   private static final java.util.Set<String> VOLATILE_PLAYER_TAGS =
       new java.util.HashSet<String>(
           java.util.Arrays.asList(
-              "Air", "Motion", "XpSeed", "foodTickTimer", "foodExhaustionLevel", "HurtTime",
-              "DeathTime", "FallDistance", "Fire", "OnGround", "PortalCooldown", "Score",
-              "warning_level", "ticks_since_last_warning", "last_warning"));
+              "Air",
+              "Motion",
+              "XpSeed",
+              "foodTickTimer",
+              "foodExhaustionLevel",
+              "HurtTime",
+              "DeathTime",
+              "FallDistance",
+              "Fire",
+              "OnGround",
+              "PortalCooldown",
+              "Score",
+              "warning_level",
+              "ticks_since_last_warning",
+              "last_warning"));
 
   private static void stripVolatile(NbtCompound tag) {
     for (Object rawKey : new java.util.ArrayList<Object>(tag.getKeys())) {

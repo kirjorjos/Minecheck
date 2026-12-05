@@ -76,6 +76,23 @@ public class YarnClientPlatform implements ClientPlatform {
     onClientThread(action);
   }
 
+  /**
+   * Runs {@code action} on the integrated server's thread — inline when already on it.
+   *
+   * <p>The world a client hosts is server state: its chunks, its block-change broadcasts, the
+   * entities the server ticks and the player it moves. A checkpoint capture or restore touches all
+   * of them, and that bookkeeping is plain maps the server thread updates as it ticks, so doing the
+   * same work from the client thread races that tick: a restore lands in the world yet its block
+   * updates are dropped, and the distance manager can see a chunk mid-update.
+   */
+  private <T> T onServerThread(java.util.function.Supplier<T> action) {
+    MinecraftServer server = mc().getServer();
+    if (server == null || server.isOnThread()) {
+      return action.get();
+    }
+    return server.submit(action).join();
+  }
+
   private volatile java.util.concurrent.CompletableFuture<Void> resourceReload;
   private volatile boolean reloadRequested;
 
@@ -1051,6 +1068,10 @@ public class YarnClientPlatform implements ClientPlatform {
 
   @Override
   public String playerNbt() {
+    return onServerThread(this::playerNbtNow);
+  }
+
+  private String playerNbtNow() {
     MinecraftClient mc = mc();
     MinecraftServer server = mc.getServer();
     if (server == null || mc.player == null) {
@@ -1069,6 +1090,10 @@ public class YarnClientPlatform implements ClientPlatform {
 
   @Override
   public boolean restorePlayerNbt(String snbt) {
+    return onServerThread(() -> restorePlayerNbtNow(snbt));
+  }
+
+  private boolean restorePlayerNbtNow(String snbt) {
     MinecraftClient mc = mc();
     MinecraftServer server = mc.getServer();
     if (server == null || mc.player == null || snbt == null) {
@@ -1082,8 +1107,7 @@ public class YarnClientPlatform implements ClientPlatform {
     try {
       net.minecraft.nbt.NbtCompound nbt = net.minecraft.nbt.StringNbtReader.parse(snbt);
       player.readNbt(nbt);
-      net.minecraft.nbt.NbtList pos =
-          nbt.getList("Pos", net.minecraft.nbt.NbtElement.DOUBLE_TYPE);
+      net.minecraft.nbt.NbtList pos = nbt.getList("Pos", net.minecraft.nbt.NbtElement.DOUBLE_TYPE);
       if (pos.size() == 3) {
         player.requestTeleport(pos.getDouble(0), pos.getDouble(1), pos.getDouble(2));
       }
@@ -1116,6 +1140,11 @@ public class YarnClientPlatform implements ClientPlatform {
   @Override
   public byte[] captureStructure(
       int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
+    return onServerThread(() -> captureStructureNow(x, y, z, sizeX, sizeY, sizeZ, ignoreEntities));
+  }
+
+  private byte[] captureStructureNow(
+      int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
     MinecraftServer server = mc().getServer();
     if (server == null) {
       return null;
@@ -1143,6 +1172,10 @@ public class YarnClientPlatform implements ClientPlatform {
 
   @Override
   public boolean placeStructure(int x, int y, int z, byte[] structure) {
+    return onServerThread(() -> placeStructureNow(x, y, z, structure));
+  }
+
+  private boolean placeStructureNow(int x, int y, int z, byte[] structure) {
     MinecraftServer server = mc().getServer();
     if (server == null || structure == null) {
       return false;
@@ -1154,7 +1187,8 @@ public class YarnClientPlatform implements ClientPlatform {
       net.minecraft.structure.StructureTemplate template =
           new net.minecraft.structure.StructureTemplate();
       template.readNbt(
-          world.getRegistryManager()
+          world
+              .getRegistryManager()
               .get(net.minecraft.registry.RegistryKeys.BLOCK)
               .getReadOnlyWrapper(),
           tag);

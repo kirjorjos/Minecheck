@@ -75,6 +75,32 @@ public class ForgeClientPlatform implements ClientPlatform {
     onClientThread(action);
   }
 
+  /**
+   * Runs {@code action} on the integrated server's thread — inline when already on it.
+   *
+   * <p>The world a client hosts is server state: its chunks, its block-change broadcasts, the
+   * entities the server ticks and the player it moves. A checkpoint capture or restore touches all
+   * of them, and that bookkeeping is plain maps the server thread updates as it ticks, so doing the
+   * same work from the client thread races that tick: a restore lands in the world yet its block
+   * updates are dropped, and the distance manager can see a chunk mid-update.
+   */
+  private <T> T onServerThread(java.util.function.Supplier<T> action) {
+    MinecraftServer server = mc().getSingleplayerServer();
+    if (server == null || server.isSameThread()) {
+      return action.get();
+    }
+    java.util.concurrent.CompletableFuture<T> done = new java.util.concurrent.CompletableFuture<>();
+    server.execute(
+        () -> {
+          try {
+            done.complete(action.get());
+          } catch (Throwable t) {
+            done.completeExceptionally(t);
+          }
+        });
+    return done.join();
+  }
+
   private volatile java.util.concurrent.CompletableFuture<Void> resourceReload;
   private volatile boolean reloadRequested;
 
@@ -1063,12 +1089,15 @@ public class ForgeClientPlatform implements ClientPlatform {
     MinecraftServer server = mc().getSingleplayerServer();
     return server == null
         ? null
-        : server.getWorldPath(
-            net.minecraft.world.level.storage.LevelResource.ROOT);
+        : server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT);
   }
 
   @Override
   public String playerNbt() {
+    return onServerThread(this::playerNbtNow);
+  }
+
+  private String playerNbtNow() {
     Minecraft mc = mc();
     MinecraftServer server = mc.getSingleplayerServer();
     if (server == null || mc.player == null) {
@@ -1087,6 +1116,10 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public boolean restorePlayerNbt(String snbt) {
+    return onServerThread(() -> restorePlayerNbtNow(snbt));
+  }
+
+  private boolean restorePlayerNbtNow(String snbt) {
     Minecraft mc = mc();
     MinecraftServer server = mc.getSingleplayerServer();
     if (server == null || mc.player == null || snbt == null) {
@@ -1098,11 +1131,9 @@ public class ForgeClientPlatform implements ClientPlatform {
       return false;
     }
     try {
-      net.minecraft.nbt.CompoundTag tag =
-          net.minecraft.nbt.TagParser.parseTag(snbt);
+      net.minecraft.nbt.CompoundTag tag = net.minecraft.nbt.TagParser.parseTag(snbt);
       player.load(tag);
-      net.minecraft.nbt.ListTag pos =
-          tag.getList("Pos", net.minecraft.nbt.Tag.TAG_DOUBLE);
+      net.minecraft.nbt.ListTag pos = tag.getList("Pos", net.minecraft.nbt.Tag.TAG_DOUBLE);
       if (pos.size() == 3) {
         player.teleportTo(pos.getDouble(0), pos.getDouble(1), pos.getDouble(2));
       }
@@ -1120,8 +1151,7 @@ public class ForgeClientPlatform implements ClientPlatform {
       return java.util.Map.of();
     }
     java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
-    net.minecraft.nbt.CompoundTag rules =
-        server.overworld().getGameRules().createTag();
+    net.minecraft.nbt.CompoundTag rules = server.overworld().getGameRules().createTag();
     for (String key : rules.getAllKeys()) {
       out.put(key, rules.getString(key));
     }
@@ -1135,6 +1165,11 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public byte[] captureStructure(
+      int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
+    return onServerThread(() -> captureStructureNow(x, y, z, sizeX, sizeY, sizeZ, ignoreEntities));
+  }
+
+  private byte[] captureStructureNow(
       int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
     MinecraftServer server = mc().getSingleplayerServer();
     if (server == null) {
@@ -1162,6 +1197,10 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public boolean placeStructure(int x, int y, int z, byte[] structure) {
+    return onServerThread(() -> placeStructureNow(x, y, z, structure));
+  }
+
+  private boolean placeStructureNow(int x, int y, int z, byte[] structure) {
     MinecraftServer server = mc().getSingleplayerServer();
     if (server == null || structure == null) {
       return false;
@@ -1175,8 +1214,7 @@ public class ForgeClientPlatform implements ClientPlatform {
       net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate template =
           new net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate();
       template.load(
-          level.registryAccess()
-              .lookupOrThrow(net.minecraft.core.registries.Registries.BLOCK),
+          level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.BLOCK),
           tag);
       net.minecraft.core.BlockPos pos = new net.minecraft.core.BlockPos(x, y, z);
       return template.placeInWorld(

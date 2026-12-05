@@ -935,12 +935,34 @@ public final class ForgeClientPlatform implements ClientPlatform {
     if (server == null) {
       return null;
     }
-    net.minecraft.world.WorldServer world = (net.minecraft.world.WorldServer) server.getEntityWorld();
+    net.minecraft.world.WorldServer world =
+        (net.minecraft.world.WorldServer) server.getEntityWorld();
     return world == null ? null : world.getSaveHandler().getWorldDirectory().toPath();
+  }
+
+  /**
+   * Hands {@code action} to the server thread, where the hosted world lives.
+   *
+   * <p>A checkpoint capture or restore reads and writes world state the server thread owns: chunks,
+   * block updates, entities, and in the same tick the player the server moves. Done from the client
+   * thread it races that tick - a restore lands in the world while its block updates are dropped,
+   * and the distance manager can be mid-move of the player's section. These servers have no
+   * executor to hop with, so this reuses the hand-off the server platform already has.
+   */
+  private <T> T onServerThread(java.util.function.Supplier<T> action) {
+    ForgeServerPlatform platform = ForgeServerPlatform.current();
+    if (platform == null || mc().getIntegratedServer() == null) {
+      return action.get();
+    }
+    return platform.onServerThread(action);
   }
 
   @Override
   public String playerNbt() {
+    return onServerThread(() -> playerNbtNow());
+  }
+
+  private String playerNbtNow() {
     net.minecraft.client.Minecraft mc = mc();
     net.minecraft.server.MinecraftServer server = mc.getIntegratedServer();
     if (server == null || mc.thePlayer == null) {
@@ -959,6 +981,10 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public boolean restorePlayerNbt(String snbt) {
+    return onServerThread(() -> restorePlayerNbtNow(snbt));
+  }
+
+  private boolean restorePlayerNbtNow(String snbt) {
     net.minecraft.client.Minecraft mc = mc();
     net.minecraft.server.MinecraftServer server = mc.getIntegratedServer();
     if (server == null || mc.thePlayer == null || snbt == null) {
@@ -970,8 +996,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
       return false;
     }
     try {
-      net.minecraft.nbt.NBTTagCompound tag =
-          net.minecraft.nbt.JsonToNBT.getTagFromJson(snbt);
+      net.minecraft.nbt.NBTTagCompound tag = net.minecraft.nbt.JsonToNBT.getTagFromJson(snbt);
       player.readEntityFromNBT(tag);
       net.minecraft.nbt.NBTTagList pos = tag.getTagList("Pos", 6);
       if (pos.tagCount() == 3) {
@@ -1006,11 +1031,17 @@ public final class ForgeClientPlatform implements ClientPlatform {
   @Override
   public byte[] captureStructure(
       int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
+    return onServerThread(() -> captureStructureNow(x, y, z, sizeX, sizeY, sizeZ, ignoreEntities));
+  }
+
+  private byte[] captureStructureNow(
+      int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
     net.minecraft.server.MinecraftServer server = mc().getIntegratedServer();
     if (server == null || server.getEntityWorld() == null) {
       return null;
     }
-    net.minecraft.world.WorldServer world = (net.minecraft.world.WorldServer) server.getEntityWorld();
+    net.minecraft.world.WorldServer world =
+        (net.minecraft.world.WorldServer) server.getEntityWorld();
     net.minecraft.world.gen.structure.template.Template template =
         new net.minecraft.world.gen.structure.template.Template();
     template.takeBlocksFromWorld(
@@ -1033,11 +1064,16 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public boolean placeStructure(int x, int y, int z, byte[] structure) {
+    return onServerThread(() -> placeStructureNow(x, y, z, structure));
+  }
+
+  private boolean placeStructureNow(int x, int y, int z, byte[] structure) {
     net.minecraft.server.MinecraftServer server = mc().getIntegratedServer();
     if (server == null || structure == null || server.getEntityWorld() == null) {
       return false;
     }
-    net.minecraft.world.WorldServer world = (net.minecraft.world.WorldServer) server.getEntityWorld();
+    net.minecraft.world.WorldServer world =
+        (net.minecraft.world.WorldServer) server.getEntityWorld();
     try {
       net.minecraft.nbt.NBTTagCompound tag =
           net.minecraft.nbt.CompressedStreamTools.readCompressed(
@@ -1058,10 +1094,23 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   private static final java.util.Set<String> VOLATILE_PLAYER_TAGS =
       java.util.Set.of(
-          "Air", "Motion", "XpSeed", "foodTickTimer", "foodExhaustionLevel", "HurtTime",
-          "DeathTime", "FallDistance", "Fire", "OnGround", "PortalCooldown", "Score",
-          "LastDeathLocation", "enteredNetherPosition", "warning_level",
-          "ticks_since_last_warning", "last_warning");
+          "Air",
+          "Motion",
+          "XpSeed",
+          "foodTickTimer",
+          "foodExhaustionLevel",
+          "HurtTime",
+          "DeathTime",
+          "FallDistance",
+          "Fire",
+          "OnGround",
+          "PortalCooldown",
+          "Score",
+          "LastDeathLocation",
+          "enteredNetherPosition",
+          "warning_level",
+          "ticks_since_last_warning",
+          "last_warning");
 
   private static void stripVolatile(net.minecraft.nbt.NBTTagCompound tag) {
     for (String key : new java.util.ArrayList<>(tag.getKeySet())) {
@@ -1084,13 +1133,23 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public boolean configureStructureBlock(
-      int x, int y, int z, String name, int sizeX, int sizeY, int sizeZ, int offsetX,
-      boolean ignoreEntities, String mode, boolean showBoundingBox) {
+      int x,
+      int y,
+      int z,
+      String name,
+      int sizeX,
+      int sizeY,
+      int sizeZ,
+      int offsetX,
+      boolean ignoreEntities,
+      String mode,
+      boolean showBoundingBox) {
     net.minecraft.server.MinecraftServer server = mc().getIntegratedServer();
     if (server == null || server.getEntityWorld() == null) {
       return false;
     }
-    net.minecraft.world.WorldServer world = (net.minecraft.world.WorldServer) server.getEntityWorld();
+    net.minecraft.world.WorldServer world =
+        (net.minecraft.world.WorldServer) server.getEntityWorld();
     net.minecraft.util.math.BlockPos pos = new net.minecraft.util.math.BlockPos(x, y, z);
     net.minecraft.tileentity.TileEntityStructure.Mode structureMode =
         net.minecraft.tileentity.TileEntityStructure.Mode.valueOf(mode);
@@ -1137,6 +1196,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
     return tile instanceof net.minecraft.tileentity.TileEntityStructure structure
         && structure.load();
   }
+
   @Override
   public void setLook(float pitch, float yaw) {
     onClientThread(

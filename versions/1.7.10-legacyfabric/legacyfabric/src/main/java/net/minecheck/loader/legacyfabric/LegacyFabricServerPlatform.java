@@ -55,7 +55,15 @@ public class LegacyFabricServerPlatform implements ServerPlatform {
   /** Calls made off the server thread, drained at the end of the next server tick. */
   private final ConcurrentLinkedQueue<Runnable> pending = new ConcurrentLinkedQueue<>();
 
+  /** The process's server platform, so the client platform can hand it server-thread work. */
+  private static volatile LegacyFabricServerPlatform current;
+
+  public static LegacyFabricServerPlatform current() {
+    return current;
+  }
+
   public void setServer(MinecraftServer server) {
+    current = this;
     this.server = server;
     if (server == null) {
       return;
@@ -81,7 +89,7 @@ public class LegacyFabricServerPlatform implements ServerPlatform {
     return s;
   }
 
-  private <T> T onServerThread(Supplier<T> action) {
+  public <T> T onServerThread(Supplier<T> action) {
     requireServer();
     Thread thread = serverThread;
     // Before the first tick there is no server thread to hand work to, and nothing else is running
@@ -403,8 +411,7 @@ public class LegacyFabricServerPlatform implements ServerPlatform {
             return net.minecheck.loader.legacyfabric.structure.LegacyStructureNbt.place(
                 overworld(), x, y, z, tag);
           } catch (Exception e) {
-            LOG.log(
-                java.util.logging.Level.WARNING, "Minecheck: could not read structure NBT", e);
+            LOG.log(java.util.logging.Level.WARNING, "Minecheck: could not read structure NBT", e);
             return false;
           }
         });
@@ -438,7 +445,8 @@ public class LegacyFabricServerPlatform implements ServerPlatform {
               0,
               3);
           net.minecheck.loader.legacyfabric.structure.LegacyStructureBlockEntity tile =
-              net.minecheck.loader.legacyfabric.structure.MinecheckStructureCompat.at(level, x, y, z);
+              net.minecheck.loader.legacyfabric.structure.MinecheckStructureCompat.at(
+                  level, x, y, z);
           if (tile == null) {
             return false;
           }

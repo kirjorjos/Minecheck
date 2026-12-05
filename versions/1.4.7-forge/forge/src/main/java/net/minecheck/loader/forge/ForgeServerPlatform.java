@@ -54,7 +54,15 @@ public class ForgeServerPlatform extends ServerPlatformBase {
   /** Calls made off the server thread, drained at the end of the next server tick. */
   private final ConcurrentLinkedQueue<Runnable> pending = new ConcurrentLinkedQueue<>();
 
+  /** The process's server platform, so the client platform can hand it server-thread work. */
+  private static volatile ForgeServerPlatform current;
+
+  public static ForgeServerPlatform current() {
+    return current;
+  }
+
   public void setServer(MinecraftServer server) {
+    current = this;
     this.server = server;
     if (server == null) {
       return;
@@ -80,7 +88,7 @@ public class ForgeServerPlatform extends ServerPlatformBase {
     return s;
   }
 
-  private <T> T onServerThread(Supplier<T> action) {
+  public <T> T onServerThread(Supplier<T> action) {
     requireServer();
     Thread thread = serverThread;
     // Before the first tick there is no server thread to hand work to, and nothing else is running
@@ -215,24 +223,25 @@ public class ForgeServerPlatform extends ServerPlatformBase {
               // count;
               // reaching here means the command was dispatched, which is the success this API
               // reports.
-          // The six-argument teleport (position and rotation) arrives after this line: the angles
-          // are dropped here and the position still lands, which is the part the scene pins.
-          String[] parts = line.trim().split("\\s+");
-          if (parts.length == 7 && parts[0].equals("tp")) {
-            line = String.join(" ", java.util.Arrays.copyOf(parts, 5));
-          }
-          // A client script's `/tp @s ...` names the player the client drives, but this side's
-          // sender is the console, which has no entity: `@s` resolves against the lone player
-          // before dispatch, or the command reports success and nothing moves.
-          if (line.contains("@s")) {
-            java.util.List connected = s.getConfigurationManager().playerEntityList;
-            if (!connected.isEmpty()) {
-              line =
-                  line.replace(
-                      "@s",
-                      ((net.minecraft.entity.player.EntityPlayerMP) connected.get(0)).username);
-            }
-          }
+              // The six-argument teleport (position and rotation) arrives after this line: the
+              // angles
+              // are dropped here and the position still lands, which is the part the scene pins.
+              String[] parts = line.trim().split("\\s+");
+              if (parts.length == 7 && parts[0].equals("tp")) {
+                line = String.join(" ", java.util.Arrays.copyOf(parts, 5));
+              }
+              // A client script's `/tp @s ...` names the player the client drives, but this side's
+              // sender is the console, which has no entity: `@s` resolves against the lone player
+              // before dispatch, or the command reports success and nothing moves.
+              if (line.contains("@s")) {
+                java.util.List connected = s.getConfigurationManager().playerEntityList;
+                if (!connected.isEmpty()) {
+                  line =
+                      line.replace(
+                          "@s",
+                          ((net.minecraft.entity.player.EntityPlayerMP) connected.get(0)).username);
+                }
+              }
               s.getCommandManager().executeCommand(s, line);
               return 1;
             });
@@ -362,7 +371,10 @@ public class ForgeServerPlatform extends ServerPlatformBase {
           WorldServer level = overworld();
           level.setWorldTime(ticks);
           LOG.info(
-              "Minecheck: the world time is set to " + ticks + " and reads " + level.getWorldTime());
+              "Minecheck: the world time is set to "
+                  + ticks
+                  + " and reads "
+                  + level.getWorldTime());
           return true;
         });
   }
@@ -503,8 +515,7 @@ public class ForgeServerPlatform extends ServerPlatformBase {
             return net.minecheck.loader.forge.structure.LegacyStructureNbt.place(
                 overworld(), x, y, z, tag);
           } catch (Exception e) {
-            LOG.log(
-                java.util.logging.Level.WARNING, "Minecheck: could not read structure NBT", e);
+            LOG.log(java.util.logging.Level.WARNING, "Minecheck: could not read structure NBT", e);
             return false;
           }
         });
@@ -530,11 +541,7 @@ public class ForgeServerPlatform extends ServerPlatformBase {
         () -> {
           WorldServer level = overworld();
           level.setBlockAndMetadata(
-              x,
-              y,
-              z,
-              net.minecheck.loader.forge.structure.MinecheckStructureCompat.BLOCK_ID,
-              3);
+              x, y, z, net.minecheck.loader.forge.structure.MinecheckStructureCompat.BLOCK_ID, 3);
           net.minecheck.loader.forge.structure.TileEntityLegacyStructure tile =
               net.minecheck.loader.forge.structure.MinecheckStructureCompat.at(level, x, y, z);
           if (tile == null) {

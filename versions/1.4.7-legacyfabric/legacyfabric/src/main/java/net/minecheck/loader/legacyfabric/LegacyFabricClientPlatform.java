@@ -390,8 +390,29 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
     return dir == null ? null : dir.toPath();
   }
 
+  /**
+   * Hands {@code action} to the server thread, where the hosted world lives.
+   *
+   * <p>A checkpoint capture or restore reads and writes world state the server thread owns: chunks,
+   * block updates, entities, and in the same tick the player the server moves. Done from the client
+   * thread it races that tick - a restore lands in the world while its block updates are dropped,
+   * and the distance manager can be mid-move of the player's section. These servers have no
+   * executor to hop with, so this reuses the hand-off the server platform already has.
+   */
+  private <T> T onServerThread(java.util.function.Supplier<T> action) {
+    LegacyFabricServerPlatform platform = LegacyFabricServerPlatform.current();
+    if (platform == null || mc().getServer() == null) {
+      return action.get();
+    }
+    return platform.onServerThread(action);
+  }
+
   @Override
   public String playerNbt() {
+    return onServerThread(() -> playerNbtNow());
+  }
+
+  private String playerNbtNow() {
     ServerPlayerEntity player = serverPlayer();
     if (player == null) {
       return null;
@@ -400,7 +421,6 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
     player.saveToNbt(tag);
     return encodeNbt(tag);
   }
-
 
   /**
    * The lists 1.4.7 reads through its first element without checking: a tag that carries none is
@@ -463,6 +483,10 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
 
   @Override
   public boolean restorePlayerNbt(String snbt) {
+    return onServerThread(() -> restorePlayerNbtNow(snbt));
+  }
+
+  private boolean restorePlayerNbtNow(String snbt) {
     ServerPlayerEntity player = serverPlayer();
     if (player == null || snbt == null) {
       return false;
@@ -493,10 +517,7 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
     if (level == null || client.playerEntity == null) {
       return null;
     }
-    return level
-        .getServer()
-        .getPlayerManager()
-        .getPlayer(client.playerEntity.username);
+    return level.getServer().getPlayerManager().getPlayer(client.playerEntity.username);
   }
 
   @Override
@@ -521,6 +542,11 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
   @Override
   public byte[] captureStructure(
       int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
+    return onServerThread(() -> captureStructureNow(x, y, z, sizeX, sizeY, sizeZ, ignoreEntities));
+  }
+
+  private byte[] captureStructureNow(
+      int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
     net.minecraft.server.world.ServerWorld level = checkpointWorld();
     if (level == null) {
       return null;
@@ -540,6 +566,10 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
 
   @Override
   public boolean placeStructure(int x, int y, int z, byte[] structure) {
+    return onServerThread(() -> placeStructureNow(x, y, z, structure));
+  }
+
+  private boolean placeStructureNow(int x, int y, int z, byte[] structure) {
     net.minecraft.server.world.ServerWorld level = checkpointWorld();
     if (level == null || structure == null) {
       return false;

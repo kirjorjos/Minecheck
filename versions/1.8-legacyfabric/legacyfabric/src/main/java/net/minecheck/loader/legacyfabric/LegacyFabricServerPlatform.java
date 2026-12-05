@@ -25,8 +25,8 @@ import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.StringNbtReader;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.world.ServerWorld;
-import net.minecraft.world.level.LevelProperties;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.level.LevelProperties;
 
 /**
  * The server-side half of the Legacy Fabric platform.
@@ -56,7 +56,15 @@ public class LegacyFabricServerPlatform implements ServerPlatform {
   /** Calls made off the server thread, drained at the end of the next server tick. */
   private final ConcurrentLinkedQueue<Runnable> pending = new ConcurrentLinkedQueue<>();
 
+  /** The process's server platform, so the client platform can hand it server-thread work. */
+  private static volatile LegacyFabricServerPlatform current;
+
+  public static LegacyFabricServerPlatform current() {
+    return current;
+  }
+
   public void setServer(MinecraftServer server) {
+    current = this;
     this.server = server;
     if (server == null) {
       return;
@@ -82,7 +90,7 @@ public class LegacyFabricServerPlatform implements ServerPlatform {
     return s;
   }
 
-  private <T> T onServerThread(Supplier<T> action) {
+  public <T> T onServerThread(Supplier<T> action) {
     requireServer();
     Thread thread = serverThread;
     // Before the first tick there is no server thread to hand work to, and nothing else is running
@@ -390,8 +398,7 @@ public class LegacyFabricServerPlatform implements ServerPlatform {
             return net.minecheck.loader.legacyfabric.structure.LegacyStructureNbt.place(
                 overworld(), new net.minecraft.util.math.BlockPos(x, y, z), tag);
           } catch (Exception e) {
-            LOG.log(
-                java.util.logging.Level.WARNING, "Minecheck: could not read structure NBT", e);
+            LOG.log(java.util.logging.Level.WARNING, "Minecheck: could not read structure NBT", e);
             return false;
           }
         });
@@ -420,7 +427,8 @@ public class LegacyFabricServerPlatform implements ServerPlatform {
           ServerWorld level = overworld();
           level.setBlockState(
               pos,
-              net.minecheck.loader.legacyfabric.structure.MinecheckStructureCompat.BLOCK.getDefaultState(),
+              net.minecheck.loader.legacyfabric.structure.MinecheckStructureCompat.BLOCK
+                  .getDefaultState(),
               3);
           // This line's world never creates the block entity on its own: `getBlockEntity`
           // only looks one up, so the placement writes the entity the block is for.

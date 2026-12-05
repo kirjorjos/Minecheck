@@ -43,7 +43,15 @@ public class LegacyFabricServerPlatform implements ServerPlatform {
 
   private volatile MinecraftServer server;
 
+  /** The process's server platform, so the client platform can hand it server-thread work. */
+  private static volatile LegacyFabricServerPlatform current;
+
+  public static LegacyFabricServerPlatform current() {
+    return current;
+  }
+
   public void setServer(MinecraftServer server) {
+    current = this;
     this.server = server;
   }
 
@@ -55,7 +63,7 @@ public class LegacyFabricServerPlatform implements ServerPlatform {
     return s;
   }
 
-  private <T> T onServerThread(Supplier<T> action) {
+  public <T> T onServerThread(Supplier<T> action) {
     MinecraftServer s = requireServer();
     if (s.isOnThread()) {
       return action.get();
@@ -534,8 +542,7 @@ public class LegacyFabricServerPlatform implements ServerPlatform {
             NbtCompound tag = NbtIo.readCompressed(new java.io.ByteArrayInputStream(structure));
             Structure template = new Structure();
             template.method_11897(tag);
-            template.method_11882(
-                overworld(), new BlockPos(x, y, z), new StructurePlacementData());
+            template.method_11882(overworld(), new BlockPos(x, y, z), new StructurePlacementData());
             return true;
           } catch (java.io.IOException e) {
             LOG.log(java.util.logging.Level.WARNING, "Minecheck: could not read structure NBT", e);

@@ -59,7 +59,15 @@ public class ForgeServerPlatform implements ServerPlatform {
   /** Calls made off the server thread, drained at the end of the next server tick. */
   private final ConcurrentLinkedQueue<Runnable> pending = new ConcurrentLinkedQueue<>();
 
+  /** The process's server platform, so the client platform can hand it server-thread work. */
+  private static volatile ForgeServerPlatform current;
+
+  public static ForgeServerPlatform current() {
+    return current;
+  }
+
   public void setServer(MinecraftServer server) {
+    current = this;
     this.server = server;
     if (server == null) {
       return;
@@ -85,7 +93,7 @@ public class ForgeServerPlatform implements ServerPlatform {
     return s;
   }
 
-  private <T> T onServerThread(Supplier<T> action) {
+  public <T> T onServerThread(Supplier<T> action) {
     requireServer();
     Thread thread = serverThread;
     // Before the first tick there is no server thread to hand work to, and nothing else is running
@@ -415,8 +423,17 @@ public class ForgeServerPlatform implements ServerPlatform {
 
   @Override
   public boolean configureStructureBlock(
-      int x, int y, int z, String name, int sizeX, int sizeY, int sizeZ, int offsetX,
-      boolean ignoreEntities, String mode, boolean showBoundingBox) {
+      int x,
+      int y,
+      int z,
+      String name,
+      int sizeX,
+      int sizeY,
+      int sizeZ,
+      int offsetX,
+      boolean ignoreEntities,
+      String mode,
+      boolean showBoundingBox) {
     net.minecraft.server.MinecraftServer s = server;
     if (s == null || s.getEntityWorld() == null) {
       return false;
@@ -469,6 +486,7 @@ public class ForgeServerPlatform implements ServerPlatform {
     return tile instanceof net.minecraft.tileentity.TileEntityStructure structure
         && structure.load();
   }
+
   @Override
   public Integer groundHeight(int x, int z) {
     return onServerThread(
