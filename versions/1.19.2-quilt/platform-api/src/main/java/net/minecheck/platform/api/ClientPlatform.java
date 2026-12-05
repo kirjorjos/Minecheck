@@ -586,6 +586,88 @@ public interface ClientPlatform {
   }
 
   /**
+   * The directory of the world this client currently hosts, or {@code null} when it is not in a
+   * local world. This is the root a structure block's saved {@code .nbt} file lives under; a client
+   * playing on somebody else's server answers {@code null} because the file is on that server.
+   */
+  default java.nio.file.Path worldDirectory() {
+    return null;
+  }
+
+  /**
+   * The local player's full NBT as SNBT, or {@code null} when there is no local world to read it
+   * from. Used by checkpoints; a remote server owns its players and is not readable here.
+   */
+  default String playerNbt() {
+    return null;
+  }
+
+  /**
+   * Merges the given SNBT back onto the local player. Returns {@code false} when this client does
+   * not own a local player (no integrated server) or the NBT could not be parsed.
+   */
+  default boolean restorePlayerNbt(String snbt) {
+    return false;
+  }
+
+  /**
+   * The gamerules that make a test deterministic, as name to textual value. Empty when this client
+   * does not host the world.
+   */
+  default java.util.Map<String, String> gameRules() {
+    return java.util.Map.of();
+  }
+
+  /** Sets one gamerule on the hosted world; {@code false} when this client does not own it. */
+  default boolean setGameRule(String name, String value) {
+    return false;
+  }
+
+  /**
+   * Places a structure block at {@code (x,y,z)} and configures it directly, without a command. The
+   * checkpoint layer uses this where the block entity exists (1.9+); legacy nodes fall back to the
+   * compat layer.
+   */
+  default boolean configureStructureBlock(
+      int x,
+      int y,
+      int z,
+      String name,
+      int sizeX,
+      int sizeY,
+      int sizeZ,
+      int offsetX,
+      boolean ignoreEntities,
+      String mode,
+      boolean showBoundingBox) {
+    return false;
+  }
+
+  /** Triggers SAVE on the structure block at that position; false when there is no block entity. */
+  default boolean saveStructureBlock(int x, int y, int z) {
+    return false;
+  }
+
+  /** Triggers LOAD on the structure block at that position; false when there is no block entity. */
+  default boolean loadStructureBlock(int x, int y, int z) {
+    return false;
+  }
+
+  /**
+   * Captures a region straight through the structure-template API, without placing a block. The
+   * returned bytes are a compressed modern structure NBT, the same payload a structure block writes.
+   */
+  default byte[] captureStructure(
+      int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
+    return null;
+  }
+
+  /** Places a captured structure payload at {@code (x,y,z)}. */
+  default boolean placeStructure(int x, int y, int z, byte[] structure) {
+    return false;
+  }
+
+  /**
    * True when a screen matching {@code screenId} is currently open. {@code screenId} selects which
    * screen must be open: {@code null}/{@code ""} accepts any container/handled screen, a known id
    * ({@code "inventory"}, {@code "beacon"}, {@code "chest"}, {@code "crafting"}, {@code "furnace"},

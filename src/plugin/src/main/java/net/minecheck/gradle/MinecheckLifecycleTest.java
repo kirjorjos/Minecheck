@@ -151,6 +151,15 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
   public abstract Property<String> getLevelSeed();
 
   /**
+   * The {@code generator-settings} line the dedicated server is given. It defaults to the flat
+   * world's declaration ({@code tests/flat-world.json}); a line whose flat generator cannot read
+   * that declaration sets it to the empty string, which asks for that line's built-in preset.
+   */
+  @Input
+  @Optional
+  public abstract Property<String> getServerGeneratorSettings();
+
+  /**
    * Directory holding one already-generated copy of the server's world, reused instead of
    * regenerating the same seeded world for every suite.
    *
@@ -299,6 +308,33 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
   @Input
   @Optional
   public abstract Property<Boolean> getScreenshotChatVisible();
+
+  /** Whether the run opens the view window (default {@code false}). */
+  @Input
+  @Optional
+  public abstract Property<Boolean> getViewWindow();
+
+  /** Whether that window paints the progress bossbar (default {@code true}). */
+  @Input
+  @Optional
+  public abstract Property<Boolean> getProgressBar();
+
+  /**
+   * Whether the run shows its frames on the machine's own display instead of a headless Xvfb one
+   * (default {@code false}).
+   *
+   * <p>The frames go to Minecheck's own view window and the game's window is never mapped, so a run
+   * that is being watched cannot be focused and cannot take the mouse: the viewer draws what the
+   * client already produced and asks the desk for nothing.
+   */
+  @Input
+  @Optional
+  public abstract Property<Boolean> getVisible();
+
+  /** Comma-separated test names to run after setup; empty means every test in the plan. */
+  @Input
+  @Optional
+  public abstract Property<String> getTests();
 
   /**
    * How long the harness waits for a run's verdict, in minutes (default {@code 20}).
@@ -504,7 +540,18 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
       stageClientOptions(runDir);
       stageVoiceChatConfig(runDir);
       stageServerStart();
-      if (getServerScript().isPresent()) {
+      // A suite runs in one of two shapes, and this is the only place that decides which: a client
+      // that hosts the world runs the client scripts on their own, while a suite with a dedicated
+      // server to launch runs the same client scripts against it and the server scripts beside
+      // them.
+      // The scripts are the same either way - a client call means what it says in both - so nothing
+      // inside them has to know; `minecheck.isIntegratedServer()` exists for the rare one that
+      // asks.
+      boolean integrated = descriptorPath(getServerLaunchFile()) == null;
+      if (integrated) {
+        stage(configDir, entry, getCoordinator().isPresent());
+        runClientOnce(configDir, "client");
+      } else {
         Path setupDir = null;
         if (getWorldGeneratorScript().isPresent()) {
           stage(configDir, getWorldGeneratorScript().get(), false);
@@ -512,9 +559,6 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
           setupDir = stageGeneratedWorld(runDir);
         }
         runParallel(configDir, setupDir);
-      } else {
-        stage(configDir, entry, getCoordinator().isPresent());
-        runClientOnce(configDir, "client");
       }
     } catch (IOException e) {
       throw new GradleException("Minecheck lifecycle test failed to orchestrate the game run", e);
@@ -534,10 +578,7 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
     Process p =
         start(
             launcherBuilder(
-                getLoaderTask().get(),
-                List.of(),
-                descriptorPath(getClientLaunchFile()),
-                getXvfbRun().getOrElse(true)),
+                getLoaderTask().get(), List.of(), descriptorPath(getClientLaunchFile()), true),
             "client-" + phase,
             logFile);
 
@@ -548,7 +589,7 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
             ? driveLive(getLiveDriverFile().get().getAsFile().toPath(), logFile, p)
             : List.of();
 
-    RunResultDto result = awaitVerdict(resultFile, verdictTimeout(), p);
+    RunResultDto result = awaitVerdict(resultFile, verdictTimeout(), p, logFile);
     int exit = waitExit(p, Duration.ofSeconds(60));
     getLogger().lifecycle("Minecheck: [{}] client exited (code {})", phase, exit);
 
@@ -851,6 +892,9 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
     Files.deleteIfExists(serverResult);
     disableForgeConfigWatcher();
     stageNatives(serverRunDir, getServerLaunchFile());
+    // The server's own JUL lines never reach the game's latest.log, so the capture is the only copy
+    // of what it ran: the shape check reads the script start line back from it.
+    Path serverLog = runLog(getServerRunDir().get(), "server");
     Process server =
         start(
             launcherBuilder(
@@ -860,7 +904,8 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
                     : List.of("-Ddh.serverSetupDir=" + serverSetupDir),
                 descriptorPath(getServerLaunchFile()),
                 false),
-            "server");
+            "server",
+            serverLog);
 
     stage(
         clientConfigDir,
@@ -873,17 +918,34 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
 
     getLogger()
         .lifecycle("Minecheck: [server] launching client in parallel {}", getLoaderTask().get());
+    Path clientLog = runLog(getRunDir().get(), "client");
     Process client =
         start(
             launcherBuilder(
-                getLoaderTask().get(),
-                List.of(),
-                descriptorPath(getClientLaunchFile()),
-                getXvfbRun().getOrElse(true)),
-            "client");
-    RunResultDto clientVerdict = awaitVerdict(clientResult, verdictTimeout(), client);
+                getLoaderTask().get(), List.of(), descriptorPath(getClientLaunchFile()), true),
+            "client",
+            clientLog);
+    RunResultDto clientVerdict = awaitVerdict(clientResult, verdictTimeout(), client, clientLog);
     int clientExit = waitExit(client, Duration.ofSeconds(60));
     getLogger().lifecycle("Minecheck: [server] client exited (code {})", clientExit);
+
+    // The dedicated half is driven by the client: `server-features-server.lua` waits for a
+    // `client-done:` cue before each next phase (600 s each), and `server-wait-stop.lua` and the
+    // handoff script wait for the player to leave before they stop the server themselves. A client
+    // that failed sends none of those cues, so nothing is left to wait for: sitting out the
+    // server's
+    // five-minute ceiling and then its 60-second exit grace only ended the run with "server did not
+    // exit cleanly (code -1)" - blaming the server for the client's failure, five minutes after the
+    // client had already written down what broke. Stop it and let the client's verdict be the
+    // failure.
+    boolean clientFailed =
+        clientExit != 0
+            || RunVerdict.of(clientVerdict, getExpectFailure().getOrElse(false)).isFailure();
+    if (clientFailed) {
+      stopLaunch(server);
+      requireCleanExit(clientExit, "client");
+      requirePassed(clientVerdict, "client");
+    }
 
     RunResultDto serverVerdict = awaitVerdict(serverResult, Duration.ofMinutes(5), server);
     int serverExit = waitExit(server, Duration.ofSeconds(60));
@@ -1145,10 +1207,11 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
     // so the server's surface and the client's cannot disagree. A properties value cannot span
     // lines, hence the newline strip.
     Path flatWorld = getProject().getRootProject().file("tests/flat-world.json").toPath();
+    String configured = getServerGeneratorSettings().getOrNull();
     try {
-      sb.append("generator-settings=")
-          .append(Files.readString(flatWorld).replace("\n", ""))
-          .append('\n');
+      String settings =
+          configured != null ? configured : Files.readString(flatWorld).replace("\n", "");
+      sb.append("generator-settings=").append(settings.replace("\n", "")).append('\n');
     } catch (IOException e) {
       throw new GradleException("could not read the flat world declaration " + flatWorld, e);
     }
@@ -1205,9 +1268,24 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
    * dead and no verdict file was written — a crashed process will never produce one, so don't sit
    * out the full deadline.
    */
+  /**
+   * How long a launch is given to get as far as starting its script.
+   *
+   * <p>Without this, a game that boots and then never ticks — the 1.4.7 client never reaches its
+   * first tick — sits on the whole verdict timeout, and a checkpoint task of three launches spends
+   * an hour saying nothing. The launch is stopped instead, with the reason.
+   */
+  private static final Duration STARTUP_BUDGET = Duration.ofMinutes(4);
+
   private RunResultDto awaitVerdict(Path resultFile, Duration giveUp, Process p)
       throws IOException {
+    return awaitVerdict(resultFile, giveUp, p, null);
+  }
+
+  private RunResultDto awaitVerdict(Path resultFile, Duration giveUp, Process p, Path logFile)
+      throws IOException {
     long deadline = System.currentTimeMillis() + giveUp.toMillis();
+    long startupDeadline = System.currentTimeMillis() + STARTUP_BUDGET.toMillis();
     while (System.currentTimeMillis() < deadline) {
       if (Files.exists(resultFile)) {
         try {
@@ -1222,9 +1300,70 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
       if (p != null && !p.isAlive()) {
         return null;
       }
+      if (logFile != null
+          && System.currentTimeMillis() > startupDeadline
+          && !scriptStarted(logFile)) {
+        // A game that is stuck rather than dead leaves nothing to read but a thread dump, and the
+        // dump is what says where it stopped: SIGQUIT writes it to the same stderr the log holds.
+        threadDump(p);
+        p.destroyForcibly();
+        throw new GradleException(
+            "Minecheck: the launch never started its script within "
+                + STARTUP_BUDGET.toMinutes()
+                + " minutes (its output is in "
+                + logFile
+                + "); it is stopped rather than left for the "
+                + giveUp.toMinutes()
+                + "-minute verdict timeout");
+      }
       sleep(2000);
     }
     return null;
+  }
+
+  /** Writes a thread dump of {@code p} to its stderr, so the launch's log says where it stopped. */
+  private static void threadDump(Process p) {
+    try {
+      new ProcessBuilder("kill", "-3", String.valueOf(p.pid()))
+          .redirectErrorStream(true)
+          .start()
+          .waitFor(10, TimeUnit.SECONDS);
+      sleep(3000);
+    } catch (Exception ignored) {
+      // No `kill` (or no permission): the launch is stopped without one, which is all that matters.
+    }
+  }
+
+  /** Whether a launch's own log shows the script engine running. */
+  private static boolean scriptStarted(Path logFile) {
+    try {
+      String text = Files.readString(logFile, StandardCharsets.UTF_8);
+      return text.contains("Minecheck script started")
+          || text.contains("Minecheck script finished");
+    } catch (IOException e) {
+      return false;
+    }
+  }
+
+  /**
+   * Stops a launch that will not stop itself: a normal shutdown first, so logs are flushed and a
+   * save gets its chance, then a forced one. Used when the run is already over and the process is
+   * only holding the task open.
+   */
+  private static void stopLaunch(Process p) {
+    if (p == null || !p.isAlive()) {
+      return;
+    }
+    p.destroy();
+    try {
+      if (!p.waitFor(30, TimeUnit.SECONDS)) {
+        p.destroyForcibly();
+        p.waitFor(10, TimeUnit.SECONDS);
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      p.destroyForcibly();
+    }
   }
 
   private int waitExit(Process p, Duration giveUp) {
@@ -1398,6 +1537,17 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
       config.put("screenshotScale", screenshotScale());
       config.put("screenshotChatVisible", screenshotChatVisible());
     }
+    if (getVisible().getOrElse(false) && !getViewWindow().isPresent()) {
+      // The game's window stays unmapped, and this is the window the run is watched through
+      // instead; see the property's javadoc.
+      config.put("viewWindow", true);
+    }
+    if (getViewWindow().isPresent()) {
+      config.put("viewWindow", getViewWindow().get());
+    }
+    if (getProgressBar().isPresent()) {
+      config.put("progressBar", getProgressBar().get());
+    }
     if (screenshotProfile() || getOwnTickClock().getOrElse(false)) {
       // The suite owns the clock: it settles a scene by stepping a fixed tick count and captures
       // while the world is held, so a frame is a function of the script rather than of how fast the
@@ -1423,11 +1573,16 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
    * script agree on who is joining without either repeating the literal.
    */
   private List<String> withPlayerName(List<String> systemProps) {
-    if (!getPlayerName().isPresent()) {
+    if (!getPlayerName().isPresent() && !getTests().isPresent()) {
       return systemProps;
     }
     List<String> all = new ArrayList<>(systemProps);
-    all.add("-Dminecheck.playerName=" + getPlayerName().get());
+    if (getPlayerName().isPresent()) {
+      all.add("-Dminecheck.playerName=" + getPlayerName().get());
+    }
+    if (getTests().isPresent()) {
+      all.add("-Dminecheck.tests=" + getTests().get());
+    }
     return all;
   }
 
@@ -1439,14 +1594,14 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
    * gradleTask} via the wrapper otherwise.
    *
    * @param systemProps extra {@code -Dkey=value} JVM system properties
-   * @param useDisplay wrap the process in {@code xvfb-run} (client only — the dedicated server is
-   *     headless and needs no display)
+   * @param client whether this is the run's client: the side that needs a display, and the one that
+   *     may start the run's dedicated server itself (the dedicated server is headless)
    */
   private ProcessBuilder launcherBuilder(
-      String gradleTask, List<String> systemProps, Path descriptorFile, boolean useDisplay) {
+      String gradleTask, List<String> systemProps, Path descriptorFile, boolean client) {
     systemProps = withPlayerName(systemProps);
     List<String> cmd = new ArrayList<>();
-    if (useDisplay) {
+    if (client && !visible() && getXvfbRun().getOrElse(true)) {
       cmd.add(resolveExecutable("xvfb-run"));
       cmd.add("-a");
     }
@@ -1481,7 +1636,7 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
     for (String p : systemProps) {
       cmd.add(p);
     }
-    if (useDisplay) {
+    if (client) {
       // A client may start the run's dedicated server itself (minecheck.startServer).
       for (String p : serverControlProps()) {
         cmd.add(p);
@@ -1503,7 +1658,33 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
     }
 
     pb.environment().putAll(LaunchDescriptor.parseEnvironment(d.get("environment")));
+    if (client && visible()) {
+      // No Xvfb for a watched run: it draws on the display its watcher is using, through the view
+      // window the staged config asked for.
+      pb.environment().put("DISPLAY", visibleDisplay());
+    }
     return pb;
+  }
+
+  /** Whether this run was asked to show its frames on the machine's own display. */
+  private boolean visible() {
+    return getVisible().getOrElse(false);
+  }
+
+  /**
+   * The display a visible run draws on: the one this build can itself see. A daemon started from a
+   * desktop session has it; one started by CI or a headless IDE server does not, and a run that was
+   * asked to be watched has to say so instead of drawing into the void.
+   */
+  private static String visibleDisplay() {
+    String display = System.getenv("DISPLAY");
+    if (display == null || display.isBlank()) {
+      throw new GradleException(
+          "Minecheck: this run was asked to show its window (MINECHECK_VISIBLE), but this build has"
+              + " no DISPLAY to show it on. Start the Gradle daemon from a session that has one"
+              + " (`./gradlew --stop`, then run this again), or drop the request to run headless.");
+    }
+    return display;
   }
 
   /**

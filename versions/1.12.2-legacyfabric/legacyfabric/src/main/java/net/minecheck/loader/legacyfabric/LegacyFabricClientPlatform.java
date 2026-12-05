@@ -26,8 +26,11 @@ import net.minecheck.platform.api.SlotInfo;
 import net.minecheck.platform.api.ViewWindow;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
+import net.minecraft.block.StructureBlock;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.entity.SignBlockEntity;
+import net.minecraft.block.entity.StructureBlockEntity;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.Framebuffer;
 import net.minecraft.client.gui.screen.ChatScreen;
@@ -51,9 +54,16 @@ import net.minecraft.inventory.slot.Slot;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.NbtList;
+import net.minecraft.nbt.StringNbtReader;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.packet.c2s.play.ChatMessageC2SPacket;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.integrated.IntegratedServer;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.structure.Structure;
+import net.minecraft.structure.StructurePlacementData;
 import net.minecraft.text.Text;
 import net.minecraft.util.Hand;
 import net.minecraft.util.Identifier;
@@ -692,6 +702,226 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
       default:
         return "minecraft:dimension_" + id;
     }
+  }
+
+  // ------------------------------------------------------------ checkpoints
+
+  /** The integrated server's overworld, or null when this client does not host a world. */
+  private ServerWorld integratedWorld() {
+    MinecraftServer server = mc().getServer();
+    return server == null ? null : server.getWorld(0);
+  }
+
+  @Override
+  public Path worldDirectory() {
+    ServerWorld world = integratedWorld();
+    return world == null ? null : world.getSaveHandler().getWorldFolder().toPath();
+  }
+
+  @Override
+  public String playerNbt() {
+    MinecraftClient client = mc();
+    MinecraftServer server = client.getServer();
+    if (server == null || client.player == null) {
+      return null;
+    }
+    ServerPlayerEntity player =
+        server.getPlayerManager().getPlayer(client.player.getGameProfile().getName());
+    if (player == null) {
+      return null;
+    }
+    NbtCompound tag = player.toNbt(new NbtCompound());
+    stripVolatile(tag);
+    return tag.toString();
+  }
+
+  @Override
+  public boolean restorePlayerNbt(String snbt) {
+    MinecraftClient client = mc();
+    MinecraftServer server = client.getServer();
+    if (server == null || client.player == null || snbt == null) {
+      return false;
+    }
+    ServerPlayerEntity player =
+        server.getPlayerManager().getPlayer(client.player.getGameProfile().getName());
+    if (player == null) {
+      return false;
+    }
+    try {
+      NbtCompound tag = StringNbtReader.parse(snbt);
+      player.fromNbt(tag);
+      NbtList pos = tag.getList("Pos", 6);
+      if (pos.size() == 3) {
+        player.refreshPositionAfterTeleport(pos.getDouble(0), pos.getDouble(1), pos.getDouble(2));
+      }
+      return true;
+    } catch (Exception e) {
+      LOG.log(Level.WARNING, "Minecheck: could not restore player NBT", e);
+      return false;
+    }
+  }
+
+  private static final java.util.Set<String> VOLATILE_PLAYER_TAGS =
+      java.util.Set.of(
+          "Air", "Motion", "XpSeed", "foodTickTimer", "foodExhaustionLevel", "HurtTime",
+          "DeathTime", "FallDistance", "Fire", "OnGround", "PortalCooldown", "Score",
+          "LastDeathLocation", "enteredNetherPosition", "warning_level",
+          "ticks_since_last_warning", "last_warning");
+
+  private static void stripVolatile(NbtCompound tag) {
+    for (String key : new java.util.ArrayList<>(tag.getKeys())) {
+      if (VOLATILE_PLAYER_TAGS.contains(key)) {
+        tag.remove(key);
+        continue;
+      }
+      net.minecraft.nbt.NbtElement value = tag.get(key);
+      if (value instanceof NbtCompound) {
+        stripVolatile((NbtCompound) value);
+      } else if (value instanceof NbtList) {
+        NbtList list = (NbtList) value;
+        for (int i = 0; i < list.size(); i++) {
+          NbtCompound child = list.getCompound(i);
+          if (child != null) {
+            stripVolatile(child);
+          }
+        }
+      }
+    }
+  }
+
+  @Override
+  public java.util.Map<String, String> gameRules() {
+    ServerWorld world = integratedWorld();
+    if (world == null) {
+      return java.util.Map.of();
+    }
+    java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
+    NbtCompound rules = world.getGameRules().getNbt();
+    for (String key : rules.getKeys()) {
+      out.put(key, rules.getString(key));
+    }
+    return out;
+  }
+
+  @Override
+  public boolean setGameRule(String name, String value) {
+    ServerWorld world = integratedWorld();
+    if (world == null) {
+      return false;
+    }
+    world.getGameRules().setGameRule(name, value);
+    return true;
+  }
+
+  @Override
+  public byte[] captureStructure(
+      int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
+    ServerWorld world = integratedWorld();
+    if (world == null) {
+      return null;
+    }
+    Structure structure = new Structure();
+    structure.saveFromWorld(
+        world,
+        new BlockPos(x, y, z),
+        new BlockPos(sizeX, sizeY, sizeZ),
+        !ignoreEntities,
+        Blocks.AIR);
+    NbtCompound tag = structure.method_11891(new NbtCompound());
+    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+    try {
+      NbtIo.writeCompressed(tag, out);
+      return out.toByteArray();
+    } catch (java.io.IOException e) {
+      LOG.log(Level.WARNING, "Minecheck: could not write structure NBT", e);
+      return null;
+    }
+  }
+
+  @Override
+  public boolean placeStructure(int x, int y, int z, byte[] structure) {
+    ServerWorld world = integratedWorld();
+    if (world == null || structure == null) {
+      return false;
+    }
+    try {
+      NbtCompound tag =
+          NbtIo.readCompressed(new java.io.ByteArrayInputStream(structure));
+      Structure template = new Structure();
+      template.method_11897(tag);
+      template.method_11882(world, new BlockPos(x, y, z), new StructurePlacementData());
+      return true;
+    } catch (java.io.IOException e) {
+      LOG.log(Level.WARNING, "Minecheck: could not read structure NBT", e);
+      return false;
+    }
+  }
+
+  @Override
+  public boolean configureStructureBlock(
+      int x,
+      int y,
+      int z,
+      String name,
+      int sizeX,
+      int sizeY,
+      int sizeZ,
+      int offsetX,
+      boolean ignoreEntities,
+      String mode,
+      boolean showBoundingBox) {
+    ServerWorld world = integratedWorld();
+    if (world == null) {
+      return false;
+    }
+    BlockPos pos = new BlockPos(x, y, z);
+    StructureBlockEntity.class_2739 structureMode =
+        StructureBlockEntity.class_2739.valueOf(mode);
+    world.setBlockState(pos, Blocks.AIR.getDefaultState(), 3);
+    world.setBlockState(
+        pos,
+        Blocks.STRUCTURE_BLOCK
+            .getDefaultState()
+            .with(StructureBlock.field_12799, structureMode),
+        3);
+    BlockEntity tile = world.getBlockEntity(pos);
+    if (!(tile instanceof StructureBlockEntity)) {
+      return false;
+    }
+    StructureBlockEntity structure = (StructureBlockEntity) tile;
+    structure.method_11673(name);
+    structure.method_11677(new BlockPos(offsetX, 0, 0));
+    structure.method_11679(new BlockPos(sizeX, sizeY, sizeZ));
+    structure.method_11675(ignoreEntities);
+    structure.method_13349(showBoundingBox);
+    structure.method_11669(structureMode);
+    structure.markDirty();
+    return true;
+  }
+
+  @Override
+  public boolean saveStructureBlock(int x, int y, int z) {
+    ServerWorld world = integratedWorld();
+    if (world == null) {
+      return false;
+    }
+    BlockEntity tile = world.getBlockEntity(new BlockPos(x, y, z));
+    if (!(tile instanceof StructureBlockEntity)) {
+      return false;
+    }
+    ((StructureBlockEntity) tile).method_13332();
+    return true;
+  }
+
+  @Override
+  public boolean loadStructureBlock(int x, int y, int z) {
+    ServerWorld world = integratedWorld();
+    if (world == null) {
+      return false;
+    }
+    BlockEntity tile = world.getBlockEntity(new BlockPos(x, y, z));
+    return tile instanceof StructureBlockEntity
+        && ((StructureBlockEntity) tile).method_13333();
   }
 
   @Override

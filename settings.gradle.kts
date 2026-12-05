@@ -18,13 +18,155 @@ buildscript {
 
 plugins {
   id("dev.kikugie.stonecutter") version "0.9.8"
-  id("xyz.wagyourtail.unimined") version "1.4.1" apply false
-  id("org.gradle.toolchains.foojay-resolver-convention") version "0.9.0"
+  id("xyz.wagyourtail.unimined") version "1.4.2-SNAPSHOT" apply false
+  id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 
 rootProject.name = "Minecheck"
 
-stonecutter { create(rootProject, file("versions.json")) }
+/**
+ * The tree's nodes, read from `versions.json`: the project name, the Minecraft version it targets,
+ * and the build script it uses. `stonecutter.create(project, versionsFile)` would include all of
+ * them in one call, which is right for a build of the whole tree and wrong for everything else:
+ * every node's script applies unimined, and unimined downloads and remaps a Minecraft jar while
+ * the project is configured. A one-node run used to pay that for all 65.
+ */
+data class Node(val name: String, val minecraft: String, val script: String)
+
+val treeFile = file("versions.json")
+val treeText = treeFile.readText()
+val allNodes =
+  Regex("\"([A-Za-z0-9._-]+):([0-9][A-Za-z0-9._-]*):([^\"]+)\"")
+    .findAll(treeText)
+    .map { match -> Node(match.groupValues[1], match.groupValues[2], match.groupValues[3]) }
+    .toList()
+val vcsNode =
+  Regex("\"vcs\"\\s*:\\s*\"([^\"]+)\"").find(treeText)?.groupValues?.get(1) ?: allNodes.first().name
+
+/**
+ * Every name the `test:`/`build:` tree offers, mapped to the nodes it selects: the node itself
+ * (`1.4.7-forge`), the same node the other way round (`forge-1.4.7`), one loader and one version.
+ * A trailing `-client`/`-server` picks a side of a node and is stripped before this is asked.
+ *
+ * The names are computed here so the alias projects and the scoping below cannot disagree about
+ * what `test:forge` means: both read this one map.
+ */
+val aliasNodes: Map<String, List<String>> =
+  buildMap<String, MutableList<String>> {
+    allNodes.forEach { node ->
+      val version = node.name.substringBeforeLast('-')
+      val loader = node.name.substringAfterLast('-')
+      listOf("$loader-$version", node.name, loader, version).forEach { alias ->
+        getOrPut(alias) { mutableListOf() }.add(node.name)
+      }
+    }
+  }
+
+/** The nodes one requested task needs, or null when the task name does not name any. */
+fun nodesForTask(task: String): List<String>? {
+  if (task.startsWith("stonecutter")) {
+    // Switching rewrites the active marker in the root script; nothing here reads a node, and the
+    // conical node is always in scope.
+    return emptyList()
+  }
+
+  if (task.startsWith("test:") || task.startsWith("build:")) {
+    // The alias tree is a project-per-prefix (see aliases/): a colon is a project path, so the
+    // nodes are what the name after it selects. An unknown name selects nothing on purpose — Gradle
+    // then reports the missing task in seconds instead of configuring 93 nodes to say the same.
+    val spec = task.substringAfter(':').removeSuffix("-client").removeSuffix("-server")
+    return aliasNodes[spec] ?: emptyList()
+  }
+
+  // The root's own module projects hold the shared sources rather than a node's build: a task in one
+  // of them reads no node at all. Without this, `./gradlew :common:test` named nothing the tree
+  // recognises and configured every node's Minecraft just to run the shared unit tests.
+  if (task.substringBefore(':') in
+      setOf("common", "platform-api", "fabric-mod", "quilt-mod", "forge-mod", "neoforge-mod"))
+    return emptyList()
+
+  val named =
+    allNodes.map { it.name }.filter { node ->
+      task == node ||
+        task.startsWith("$node:") ||
+        task == "test-$node" ||
+        task.startsWith("test-$node-") ||
+        task == "run-$node-shots"
+    }
+  if (named.isNotEmpty()) return named
+
+  // The per-loader aggregates the shared CI runs are the 1.21.4 line's, the node each loader's job
+  // tested before every version moved into one tree.
+  val loader =
+    Regex("^test(Fabric|Forge|NeoForge|Quilt|LegacyFabric)(All|Fail|ServerFeatures|ClientFeatures|WorldHandoff|Shots)?$")
+      .find(task)
+  if (loader != null) {
+    val node = "1.21.4-" + loader.groupValues[1].lowercase()
+    return allNodes.map { it.name }.filter { it == node }
+  }
+
+  if (task == "testNodes") return allNodes.map { it.name }
+
+  if (task in setOf("checkModule", "spotlessCheck", "spotlessApply", "tasks", "projects", "help"))
+    return emptyList()
+
+  return null
+}
+
+// Gradle hands options back in `taskNames`, and for an option that takes a value, the value too:
+// `./gradlew tasks --all` arrives as `[tasks, --all]` and `./gradlew :common:test --tests Foo` as
+// `[:common:test, --tests, Foo]`. Those are not tasks, and a stray value names no node - which put
+// every node back in scope, and is what the shared CI's packaged-jar guard spent its 45-minute step
+// on (it asks whether this tree registers one root task) and what made a single module's unit test
+// configure 93 nodes to run it.
+val optionsWithAValue = setOf("--tests", "-x", "--exclude-task", "-p", "--project-dir")
+val requestedTasks =
+  buildList {
+    var skipValue = false
+    for (raw in gradle.startParameter.taskNames) {
+      when {
+        skipValue -> skipValue = false
+        raw.startsWith("-") -> skipValue = raw in optionsWithAValue
+        else -> add(raw.removePrefix(":"))
+      }
+    }
+  }
+val requestedNodes: List<String>? =
+  if (requestedTasks.isEmpty()) null
+  else {
+    val perTask: List<List<String>?> = requestedTasks.map { nodesForTask(it) }
+    if (perTask.any { it == null }) null else perTask.filterNotNull().flatten().distinct()
+  }
+
+// An alias is a batch, not a task: one node's suite failing is a result the rest of the batch still
+// has to report, which is what `--continue` does. CI passes it on the per-node tasks; an alias asks
+// for it so `./gradlew test:forge` cannot stop at the first red node and call the run done.
+if (requestedTasks.any { it.startsWith("test:") || it.startsWith("build:") }) {
+  gradle.startParameter.isContinueOnFailure = true
+}
+
+// The active node is always included: the root script switches Stonecutter to it, and it is the one
+// node whose sources the working tree is edited in.
+val scopedNodes = ((requestedNodes ?: allNodes.map { it.name }) + vcsNode).distinct()
+
+gradle.extensions.extraProperties.set("minecheck.nodes", scopedNodes)
+
+gradle.extensions.extraProperties.set("minecheck.allNodes", allNodes.map { it.name })
+
+gradle.extensions.extraProperties.set("minecheck.aliasNodes", aliasNodes)
+
+// The version whose sources live in the root: the form a `test:` run starts and ends in.
+gradle.extensions.extraProperties.set("minecheck.conical", vcsNode)
+
+stonecutter {
+  create(rootProject) {
+    scopedNodes.forEach { name ->
+      val node = allNodes.first { it.name == name }
+      version(node.name, node.minecraft).buildscript(node.script)
+    }
+    vcsVersion = vcsNode
+  }
+}
 
 include(":common")
 
@@ -51,3 +193,15 @@ include(":neoforge-mod")
 project(":neoforge-mod").projectDir = file("src/neoforge/mod")
 
 includeBuild("src/plugin")
+
+// The generated `test:`/`build:` tree. These are projects, not task prefixes: a colon in a task
+// name is a project path, so `test:forge-1.4.7` can only be a task of a project named `test`. Both
+// hold nothing but task wiring. Their directories are plural because `.gitignore` drops every
+// directory called `build`.
+include(":test")
+
+project(":test").projectDir = file("aliases/tests")
+
+include(":build")
+
+project(":build").projectDir = file("aliases/builds")

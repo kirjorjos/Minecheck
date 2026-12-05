@@ -3,8 +3,17 @@ package net.minecheck.common.script;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.LongSupplier;
 import java.util.logging.Logger;
+import net.minecheck.common.checkpoint.Checkpoint;
+import net.minecheck.common.checkpoint.CheckpointException;
+import net.minecheck.common.checkpoint.CheckpointOps;
+import net.minecheck.common.checkpoint.Region;
 import net.minecheck.common.config.ConfigData;
 import net.minecheck.common.live.LiveConnection;
 import net.minecheck.common.live.LiveException;
@@ -113,6 +122,17 @@ public final class LuaMinecheck {
     minecheck.set("checkEq", new CheckEq());
     minecheck.set("phase", new Phase());
     minecheck.set("withDeadline", new WithDeadline());
+    minecheck.set("manifest", new Manifest());
+    minecheck.set("plan", new Plan());
+    minecheck.set("setup", new Setup());
+    minecheck.set("test", new Test());
+    minecheck.set("structureBlock", new StructureBlock());
+    LuaTable checkpoint = new LuaTable();
+    checkpoint.set("get", new GetCheckpoint());
+    LuaTable checkpointMeta = new LuaTable();
+    checkpointMeta.set("__call", new DeclareCheckpoint());
+    checkpoint.setmetatable(checkpointMeta);
+    minecheck.set("checkpoint", checkpoint);
     minecheck.set("observe", new Observe());
     minecheck.set("fail", new Fail());
 
@@ -517,6 +537,10 @@ public final class LuaMinecheck {
    * {@code check} ends a run exactly the way the documented escape hatch does.
    */
   private void failAndStop(String message) {
+    if (engine != null && (engine.inTest() || engine.inSetup())) {
+      engine.markTestFailed(message);
+      throw new TestFailure(message);
+    }
     if (engine != null) {
       engine.failScript(message);
     }
@@ -1027,20 +1051,227 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.phase(name, body[, seconds]) -> boolean
+   * minecheck.phase{ name =, body =, expectedSeconds =, timeout = } -> boolean
    *
    * <p>Runs {@code body} under a named phase whose total budget is checked once per tick. The
    * per-wait ceiling ({@code config.defaultTimeout}) cannot budget a <em>test</em>, so a phase that
    * is slow because it makes twenty correct waits had no bound of its own; this is that bound, and
    * the phase's name is what an overrun (and every {@code expect} inside it) is reported against.
+   *
+   * <p>The table form is the only form: a stale positional call fails loudly instead of silently
+   * losing the duration the bar needs.
    */
   private final class Phase extends VarArgFunction {
     @Override
     public Varargs invoke(Varargs args) {
-      String name = args.arg1().checkjstring();
-      LuaFunction body = args.arg(2).checkfunction();
-      double seconds = args.arg(3).isnumber() ? args.arg(3).todouble() : config.defaultTimeout();
-      return runPhase(name, seconds, body);
+      if (!args.arg1().istable()) {
+        throw new LuaError(
+            "phase: expected a table { name = ..., body = ..., expectedSeconds = ..., timeout = ... }");
+      }
+      LuaTable table = args.arg1().checktable();
+      String name = table.get("name").checkjstring();
+      LuaFunction body = table.get("body").checkfunction();
+      double expected = table.get("expectedSeconds").optdouble(0);
+      if (expected < 0) {
+        throw new LuaError("phase \"" + name + "\": expectedSeconds must not be negative");
+      }
+      double seconds =
+          table.get("timeout").isnumber()
+              ? table.get("timeout").todouble()
+              : config.defaultTimeout();
+      return runPhase(name, expected, seconds, body);
+    }
+  }
+
+  /** minecheck.manifest{ phases = { { name =, expectedSeconds = }, ... } } */
+  private final class Manifest extends VarArgFunction {
+    @Override
+    public Varargs invoke(Varargs args) {
+      LuaTable table = args.arg1().checktable();
+      LuaValue phasesValue = table.get("phases");
+      if (!phasesValue.istable()) {
+        throw new LuaError("manifest: \"phases\" must be a list");
+      }
+      LuaTable phases = phasesValue.checktable();
+      java.util.List<PhaseSpec> specs = new java.util.ArrayList<>();
+      java.util.Set<String> names = new java.util.HashSet<>();
+      for (int i = 1; i <= phases.length(); i++) {
+        LuaTable entry = phases.get(i).checktable();
+        String name = entry.get("name").checkjstring();
+        if (name.isBlank()) {
+          throw new LuaError("manifest: every phase needs a non-blank name");
+        }
+        if (!names.add(name)) {
+          throw new LuaError("manifest: duplicate phase \"" + name + "\"");
+        }
+        double expected = entry.get("expectedSeconds").optdouble(0);
+        if (expected < 0) {
+          throw new LuaError(
+              "manifest: phase \"" + name + "\": expectedSeconds must not be negative");
+        }
+        specs.add(new PhaseSpec(name, expected));
+      }
+      if (engine != null) {
+        engine.setManifest(new PhaseManifest(specs));
+      }
+      return LuaValue.TRUE;
+    }
+  }
+
+  /**
+   * minecheck.plan{ setup = { { name =, script = }, ... }, tests = { { name =, script =, when =,
+   * abortOnFailure = }, ... } }
+   */
+  private final class Plan extends VarArgFunction {
+    @Override
+    public Varargs invoke(Varargs args) {
+      if (engine == null) {
+        return LuaValue.TRUE;
+      }
+      LuaTable table = args.arg1().checktable();
+      java.util.List<TestSpec> setups = entries(table.get("setup"), true);
+      java.util.List<TestSpec> tests = entries(table.get("tests"), false);
+      engine.setPlan(new TestPlan(setups, tests));
+      return LuaValue.TRUE;
+    }
+
+    private java.util.List<TestSpec> entries(LuaValue value, boolean setup) {
+      java.util.List<TestSpec> out = new java.util.ArrayList<>();
+      if (value.isnil()) {
+        return out;
+      }
+      if (!value.istable()) {
+        throw new LuaError("plan: \"" + (setup ? "setup" : "tests") + "\" must be a list");
+      }
+      LuaTable list = value.checktable();
+      for (int i = 1; i <= list.length(); i++) {
+        LuaTable entry = list.get(i).checktable();
+        String name = entry.get("name").checkjstring();
+        String script = entry.get("script").checkjstring();
+        if (name.isBlank() || script.isBlank()) {
+          throw new LuaError("plan: every entry needs a name and a script");
+        }
+        LuaValue when = entry.get("when");
+        if (!when.isnil()) {
+          if (!when.isfunction()) {
+            throw new LuaError("plan: \"when\" for \"" + name + "\" must be a function");
+          }
+          if (!when.checkfunction().call().toboolean()) {
+            continue;
+          }
+        }
+        out.add(
+            new TestSpec(
+                name,
+                script,
+                setup,
+                entry.get("abortOnFailure").toboolean(),
+                false,
+                entry.get("entry").optjstring(null)));
+      }
+      return out;
+    }
+  }
+
+  /** minecheck.setup(name) -> boolean; always runs, even under -Pminecheck.tests. */
+  private final class Setup extends VarArgFunction {
+    @Override
+    public Varargs invoke(Varargs args) {
+      if (engine == null) {
+        return LuaValue.TRUE;
+      }
+      String name = args.checkjstring(1);
+      TestSpec spec = engine.plan().setup(name);
+      if (spec == null) {
+        throw new LuaError("setup: \"" + name + "\" is not in the plan's setup list");
+      }
+      engine.beginSetup(name);
+      PhaseManifest previous = engine.manifest();
+      engine.setManifest(new PhaseManifest(java.util.List.of()));
+      String message = null;
+      try {
+        runScriptFile(spec.script());
+      } catch (LuaError e) {
+        message = e.getMessage();
+      } finally {
+        engine.setManifest(previous);
+        boolean failed = engine.endSetup();
+        if (message != null && !failed) {
+          engine.markTestFailed(message);
+        }
+      }
+      if (message != null) {
+        engine.failScript("setup \"" + name + "\": " + message);
+        return LuaValue.FALSE;
+      }
+      return LuaValue.TRUE;
+    }
+  }
+
+  /**
+   * minecheck.test(name) -> boolean; one script, one bar, one entry restore. A failure is contained:
+   * the suite records it and continues with the next selected test.
+   */
+  private final class Test extends VarArgFunction {
+    @Override
+    public Varargs invoke(Varargs args) {
+      if (engine == null) {
+        return LuaValue.TRUE;
+      }
+      String name = args.checkjstring(1);
+      TestSpec spec = engine.plan().test(name);
+      if (spec == null) {
+        if (engine.isPlannedTest(name)) {
+          return LuaValue.TRUE; // selected out by -Pminecheck.tests; the coordinator keeps its shape
+        }
+        throw new LuaError("test: \"" + name + "\" is not selected or not in the plan");
+      }
+      if (spec.entry() != null && !checkpoints.containsKey(spec.entry())) {
+        engine.failScript(
+            "test \""
+                + name
+                + "\": entry checkpoint \""
+                + spec.entry()
+                + "\" was not captured; available: "
+                + checkpoints.keySet());
+        return LuaValue.FALSE;
+      }
+      engine.beginTest(spec);
+      PhaseManifest previous = engine.manifest();
+      engine.setManifest(new PhaseManifest(java.util.List.of()));
+      String message = null;
+      try {
+        runScriptFile(spec.script());
+      } catch (LuaError e) {
+        message = e.getMessage();
+        engine.markTestFailed(message);
+      } finally {
+        engine.setManifest(previous);
+      }
+      boolean failed = engine.endTest();
+      if (failed) {
+        engine.noteRunFailure("test \"" + name + "\": " + (message == null ? "failed" : message));
+      }
+      if (spec.entry() != null) {
+        Checkpoint entry = checkpoints.get(spec.entry());
+        try {
+          if (!entry.apply(ops())) {
+            engine.failScript(
+                "checkpoint \""
+                    + spec.entry()
+                    + "\" could not be restored: "
+                    + entry.differenceSummary(ops()));
+            return LuaValue.FALSE;
+          }
+        } catch (CheckpointException e) {
+          engine.failScript("checkpoint \"" + spec.entry() + "\" could not be restored: " + e.getMessage());
+          return LuaValue.FALSE;
+        }
+      }
+      if (failed && spec.abortOnFailure()) {
+        engine.failScript("test \"" + name + "\": " + (message == null ? "failed" : message));
+      }
+      return failed ? LuaValue.FALSE : LuaValue.TRUE;
     }
   }
 
@@ -1066,7 +1297,7 @@ public final class LuaMinecheck {
         name = second.optjstring("phase");
         body = args.arg(3).checkfunction();
       }
-      return runPhase(name, seconds, body);
+      return runPhase(name, 0, seconds, body);
     }
   }
 
@@ -1081,7 +1312,8 @@ public final class LuaMinecheck {
    * waiting action inside it yields this same coroutine, and the engine notices the overrun at the
    * next tick with the phase still on its stack.
    */
-  private Varargs runPhase(String name, double seconds, LuaFunction body) {
+  private Varargs runPhase(
+      String name, double expectedSeconds, double seconds, LuaFunction body) {
     if (seconds <= 0) {
       throw new LuaError("phase \"" + name + "\": the budget must be a positive number of seconds");
     }
@@ -1089,13 +1321,610 @@ public final class LuaMinecheck {
       body.call();
       return LuaValue.TRUE;
     }
-    engine.beginPhase(name, seconds);
+    engine.beginPhase(name, expectedSeconds, seconds);
     try {
       body.call();
     } finally {
       engine.endPhase();
     }
     return LuaValue.TRUE;
+  }
+
+  // ------------------------------------------------------------ checkpoints / structure blocks
+
+  private final java.util.Map<String, Checkpoint> checkpoints = new LinkedHashMap<>();
+  private final AtomicInteger checkpointSequence = new AtomicInteger();
+
+  private CheckpointOps ops() {
+    return new Ops();
+  }
+
+  /**
+   * minecheck.checkpoint{ name, region, entities, player, world } -> checkpoint object
+   *
+   * <p>Captures immediately and returns the object. Only the keys present are captured and restored;
+   * an unknown key is a declaration error so a typo cannot silently capture nothing.
+   */
+  private final class DeclareCheckpoint extends VarArgFunction {
+    private static final java.util.Set<String> KEYS =
+        java.util.Set.of("name", "region", "entities", "player", "world");
+
+    @Override
+    public Varargs invoke(Varargs args) {
+      // A callable table passes itself as the first argument: the declaration is after it.
+      LuaValue declaration = args.narg() >= 2 ? args.arg(2) : args.arg1();
+      LuaTable table = declaration.checktable();
+      requireKeys(table, KEYS, "checkpoint");
+      String name = table.get("name").checkjstring();
+      LuaValue regionValue = table.get("region");
+      Region region = regionValue.isnil() ? null : parseRegion(regionValue);
+      boolean entities = table.get("entities").toboolean();
+      boolean player = table.get("player").toboolean();
+      boolean world = table.get("world").toboolean();
+      Checkpoint checkpoint =
+          Checkpoint.capture(name, region, entities, player, world, ops());
+      Checkpoint previous = checkpoints.put(name, checkpoint);
+      if (previous != null) {
+        LOG.warning(
+            String.format(
+                "Minecheck: checkpoint '%s' declared twice; the newer capture replaced the older"
+                    + " one (digest %s)",
+                name, checkpoint.digest()));
+      }
+      LOG.info(
+          String.format(
+              "Minecheck: checkpoint '%s' captured (%s)", name, checkpoint.digest()));
+      return checkpointObject(checkpoint);
+    }
+  }
+
+  /** minecheck.checkpoint.get(name) -> checkpoint object */
+  private final class GetCheckpoint extends VarArgFunction {
+    @Override
+    public Varargs invoke(Varargs args) {
+      String name = args.checkjstring(1);
+      Checkpoint checkpoint = checkpoints.get(name);
+      if (checkpoint == null) {
+        throw new LuaError(
+            "checkpoint.get: no checkpoint named \""
+                + name
+                + "\"; declared: "
+                + checkpoints.keySet());
+      }
+      return checkpointObject(checkpoint);
+    }
+  }
+
+  /** The Lua object returned by a declaration or lookup. */
+  private LuaTable checkpointObject(Checkpoint checkpoint) {
+    LuaTable object = new LuaTable();
+    object.set("name", new CheckpointMember(checkpoint, "name"));
+    object.set("matches", new CheckpointMember(checkpoint, "matches"));
+    object.set("apply", new CheckpointMember(checkpoint, "apply"));
+    object.set("digest", new CheckpointMember(checkpoint, "digest"));
+    return object;
+  }
+
+  private final class CheckpointMember extends VarArgFunction {
+    private final Checkpoint checkpoint;
+    private final String member;
+
+    CheckpointMember(Checkpoint checkpoint, String member) {
+      this.checkpoint = checkpoint;
+      this.member = member;
+    }
+
+    @Override
+    public Varargs invoke(Varargs args) {
+      switch (member) {
+        case "name":
+          return LuaValue.valueOf(checkpoint.name());
+        case "digest":
+          return LuaValue.valueOf(checkpoint.digest());
+        case "matches":
+          java.util.List<String> differences = checkpoint.differences(ops());
+          if (!differences.isEmpty()) {
+            LOG.info(
+                String.format(
+                    "Minecheck: checkpoint '%s' does not match: %s",
+                    checkpoint.name(),
+                    String.join("; ", differences.subList(0, Math.min(3, differences.size())))));
+          }
+          return LuaValue.valueOf(differences.isEmpty());
+        case "apply":
+          try {
+            boolean ok = checkpoint.apply(ops());
+            if (!ok) {
+              LOG.warning(
+                  String.format(
+                      "Minecheck: checkpoint '%s' still differs after restore: %s",
+                      checkpoint.name(), checkpoint.differenceSummary(ops())));
+            }
+            return LuaValue.valueOf(ok);
+          } catch (CheckpointException e) {
+            throw new LuaError("checkpoint \"" + checkpoint.name() + "\": " + e.getMessage());
+          }
+        default:
+          return LuaValue.NIL;
+      }
+    }
+  }
+
+  /**
+   * minecheck.structureBlock{ pos, size, name, mode, ignoreEntities, showBoundingBox } -> boolean
+   *
+   * <p>Places and configures a structure block only; checkpoint save/load stays internal. This is
+   * the same helper a human uses to author a box, and on a legacy node it goes through the backport
+   * block.
+   */
+  private final class StructureBlock extends VarArgFunction {
+    @Override
+    public Varargs invoke(Varargs args) {
+      LuaTable table = args.arg1().checktable();
+      LuaTable pos = table.get("pos").checktable();
+      LuaTable size = table.get("size").checktable();
+      int x = pos.get("x").checkint();
+      int y = pos.get("y").checkint();
+      int z = pos.get("z").checkint();
+      int sx = size.get("x").checkint();
+      int sy = size.get("y").checkint();
+      int sz = size.get("z").checkint();
+      Region.of(x, y, z, sx, sy, sz); // validates the 1..48 limit
+      String mode = table.get("mode").optjstring("SAVE").toUpperCase(Locale.ROOT);
+      if (!java.util.Set.of("SAVE", "LOAD", "CORNER", "DATA").contains(mode)) {
+        throw new LuaError("structureBlock: mode must be SAVE, LOAD, CORNER or DATA");
+      }
+      String name = table.get("name").optjstring("minecheck:structure");
+      boolean ignoreEntities = table.get("ignoreEntities").toboolean();
+      boolean showBoundingBox = table.get("showBoundingBox").toboolean();
+      // Prefer the platform's own placement: a legacy node ships the block and can place it
+      // directly, while a 1.9+ node goes through setblock like a human would.
+      if (!configureStructure(
+          new int[] {x, y, z},
+          Region.of(x, y, z, sx, sy, sz),
+          name,
+          mode,
+          ignoreEntities,
+          showBoundingBox,
+          0)) {
+        placeStructureBlock(x, y, z, sx, sy, sz, name, mode, ignoreEntities, showBoundingBox, 0);
+      }
+      return LuaValue.TRUE;
+    }
+  }
+
+  private static void requireKeys(LuaTable table, java.util.Set<String> allowed, String action) {
+    LuaValue key = LuaValue.NIL;
+    while (true) {
+      Varargs next = table.next(key);
+      key = next.arg1();
+      if (key.isnil()) {
+        return;
+      }
+      if (!allowed.contains(key.tojstring())) {
+        throw new LuaError(
+            action + ": unknown key \"" + key.tojstring() + "\"; allowed: " + allowed);
+      }
+    }
+  }
+
+  /** Parses both region forms: two corners, or an origin and a size. */
+  private static Region parseRegion(LuaValue value) {
+    LuaTable table = value.checktable();
+    LuaValue pos1 = table.get("pos1");
+    LuaValue pos2 = table.get("pos2");
+    if (!pos1.isnil() || !pos2.isnil()) {
+      LuaTable a = pos1.checktable();
+      LuaTable b = pos2.checktable();
+      return Region.between(
+          a.get("x").checkint(),
+          a.get("y").checkint(),
+          a.get("z").checkint(),
+          b.get("x").checkint(),
+          b.get("y").checkint(),
+          b.get("z").checkint());
+    }
+    LuaTable origin = table.get("origin").checktable();
+    LuaTable size = table.get("size").checktable();
+    return Region.of(
+        origin.get("x").checkint(),
+        origin.get("y").checkint(),
+        origin.get("z").checkint(),
+        size.get("x").checkint(),
+        size.get("y").checkint(),
+        size.get("z").checkint());
+  }
+
+  /** The implementation handed to {@link Checkpoint}. */
+  private final class Ops implements CheckpointOps {
+    @Override
+    public byte[] captureRegion(Region region, boolean entities) {
+      return saveRegion(region, entities);
+    }
+
+    @Override
+    public void restoreRegion(Region region, boolean entities, byte[] structure) {
+      loadRegion(region, entities, structure);
+    }
+
+    @Override
+    public String playerNbt() {
+      return client == null ? null : client.playerNbt();
+    }
+
+    @Override
+    public boolean restorePlayerNbt(String snbt) {
+      return client != null && client.restorePlayerNbt(snbt);
+    }
+
+    @Override
+    public java.util.Map<String, String> gameRules() {
+      return client != null ? client.gameRules() : server.gameRules();
+    }
+
+    @Override
+    public boolean setGameRule(String name, String value) {
+      return client != null ? client.setGameRule(name, value) : server.setGameRule(name, value);
+    }
+
+    @Override
+    public Long worldTime() {
+      return client != null ? client.worldTime() : server.worldTime();
+    }
+
+    @Override
+    public boolean setWorldTime(long ticks) {
+      return client != null ? client.setWorldTime(ticks) : server.setWorldTime(ticks);
+    }
+
+    @Override
+    public String weather() {
+      return client != null ? client.weather() : server.weather();
+    }
+
+    @Override
+    public boolean setWeather(String weather) {
+      return client != null ? client.setWeather(weather) : server.setWeather(weather);
+    }
+
+    @Override
+    public void settle() {
+      sleepTicks(3);
+    }
+  }
+
+  private void runCheckpointCommand(String command) {
+    LOG.info("Minecheck checkpoint command: /" + command);
+    if (client != null) {
+      client.runCommand(command);
+    } else {
+      server.runCommand(command);
+    }
+  }
+
+  private Path checkpointWorldDirectory() {
+    Path dir = client != null ? client.worldDirectory() : server.worldDirectory();
+    if (dir == null) {
+      throw new CheckpointException(
+          "this side has no world directory; a checkpoint needs a hosted world");
+    }
+    return dir;
+  }
+
+  private static boolean atLeast113(String version) {
+    try {
+      String[] parts = version.split("\\.");
+      int major = Integer.parseInt(parts[0]);
+      int minor = parts.length > 1 ? Integer.parseInt(parts[1]) : 0;
+      return major > 1 || (major == 1 && minor >= 13);
+    } catch (RuntimeException e) {
+      return true;
+    }
+  }
+
+  private void sleepTicks(int ticks) {
+    for (int i = 0; i < ticks; i++) {
+      globals.yield(LuaValue.NIL);
+    }
+  }
+
+  private byte[] saveRegion(Region region, boolean entities) {
+    ensureRegionLoaded(region);
+    byte[] captured = captureRegionDirect(region, entities);
+    if (captured != null) {
+      return captured;
+    }
+    Path root = checkpointWorldDirectory();
+    String version = services.minecraftVersion();
+    boolean modern = atLeast113(version);
+    int id = checkpointSequence.incrementAndGet();
+    String name = modern ? "minecheck:cp/" + id : "minecheck_cp_" + id;
+    Path file =
+        modern
+            ? root.resolve("generated/minecheck/structures/cp/" + id + ".nbt")
+            : root.resolve("structures/minecheck_cp_" + id + ".nbt");
+    try {
+      Files.deleteIfExists(file);
+    } catch (IOException e) {
+      throw new CheckpointException("could not clear the previous structure file " + file, e);
+    }
+    int[] block = checkpointBlockPosition(region);
+    boolean direct =
+        configureStructure(
+            block, region, name, "SAVE", !entities, false, 1);
+    if (direct) {
+      if (!saveStructure(block)) {
+        throw new CheckpointException("the structure block refused to save " + region);
+      }
+    } else {
+      placeStructureBlock(
+          block[0], block[1], block[2], region.sizeX(), region.sizeY(), region.sizeZ(), name,
+          "SAVE", !entities, false, 1);
+      runCheckpointCommand(
+          "setblock " + (block[0] - 1) + " " + block[1] + " " + block[2] + " minecraft:redstone_block replace");
+      sleepTicks(3);
+      runCheckpointCommand(
+          "setblock " + (block[0] - 1) + " " + block[1] + " " + block[2] + " minecraft:air replace");
+    }
+    waitForStructure(file);
+    runCheckpointCommand("setblock " + block[0] + " " + block[1] + " " + block[2] + " minecraft:air replace");
+    try {
+      byte[] bytes = Files.readAllBytes(file);
+      Files.deleteIfExists(file);
+      return bytes;
+    } catch (IOException e) {
+      throw new CheckpointException("could not read the structure file " + file, e);
+    }
+  }
+
+  private void loadRegion(Region region, boolean entities, byte[] structure) {
+    ensureRegionLoaded(region);
+    if (placeRegionDirect(region, structure)) {
+      sleepTicks(2);
+      return;
+    }
+    Path root = checkpointWorldDirectory();
+    String version = services.minecraftVersion();
+    boolean modern = atLeast113(version);
+    int id = checkpointSequence.incrementAndGet();
+    String name = modern ? "minecheck:cp/" + id : "minecheck_cp_" + id;
+    Path file =
+        modern
+            ? root.resolve("generated/minecheck/structures/cp/" + id + ".nbt")
+            : root.resolve("structures/minecheck_cp_" + id + ".nbt");
+    try {
+      Files.createDirectories(file.getParent());
+      Files.copy(new java.io.ByteArrayInputStream(structure), file, StandardCopyOption.REPLACE_EXISTING);
+    } catch (IOException e) {
+      throw new CheckpointException("could not write the structure file " + file, e);
+    }
+    int[] block = checkpointBlockPosition(region);
+    boolean direct =
+        configureStructure(
+            block, region, name, "LOAD", !entities, false, 1);
+    if (direct) {
+      if (!loadStructure(block)) {
+        throw new CheckpointException("the structure block refused to load " + region);
+      }
+      sleepTicks(4);
+    } else {
+      placeStructureBlock(
+          block[0], block[1], block[2], region.sizeX(), region.sizeY(), region.sizeZ(), name,
+          "LOAD", !entities, false, 1);
+      runCheckpointCommand(
+          "setblock " + (block[0] - 1) + " " + block[1] + " " + block[2] + " minecraft:redstone_block replace");
+      sleepTicks(3);
+      runCheckpointCommand(
+          "setblock " + (block[0] - 1) + " " + block[1] + " " + block[2] + " minecraft:air replace");
+      sleepTicks(4);
+    }
+    runCheckpointCommand("setblock " + block[0] + " " + block[1] + " " + block[2] + " minecraft:air replace");
+    try {
+      Files.deleteIfExists(file);
+    } catch (IOException e) {
+      LOG.warning("Minecheck: could not delete the transient structure file " + file);
+    }
+  }
+
+  /** A block just outside the region, with a loaded chunk to stand in. */
+  private int[] checkpointBlockPosition(Region region) {
+    int[] candidates = {
+      region.minX() - 1, region.maxX() + 1, region.minZ() - 1, region.maxZ() + 1
+    };
+    for (int x : candidates) {
+      if (chunkLoaded(x >> 4, region.minZ() >> 4)) {
+        return new int[] {x, region.minY(), region.minZ()};
+      }
+    }
+    throw new CheckpointException(
+        "checkpoint " + region + ": no loaded chunk beside the region for the structure block");
+  }
+
+  private void ensureRegionLoaded(Region region) {
+    for (int chunkX = region.minX() >> 4; chunkX <= region.maxX() >> 4; chunkX++) {
+      for (int chunkZ = region.minZ() >> 4; chunkZ <= region.maxZ() >> 4; chunkZ++) {
+        if (!chunkLoaded(chunkX, chunkZ)) {
+          throw new CheckpointException(
+              "checkpoint region " + region + ": chunk (" + chunkX + "," + chunkZ + ") is not loaded");
+        }
+      }
+    }
+  }
+
+  private boolean chunkLoaded(int chunkX, int chunkZ) {
+    return client != null
+        ? client.isChunkLoaded(chunkX, chunkZ)
+        : server.isChunkLoaded(chunkX, chunkZ);
+  }
+
+  private byte[] captureRegionDirect(Region region, boolean entities) {
+    try {
+      return client != null
+          ? client.captureStructure(
+              region.minX(), region.minY(), region.minZ(), region.sizeX(), region.sizeY(),
+              region.sizeZ(), !entities)
+          : server.captureStructure(
+              region.minX(), region.minY(), region.minZ(), region.sizeX(), region.sizeY(),
+              region.sizeZ(), !entities);
+    } catch (RuntimeException e) {
+      LOG.log(java.util.logging.Level.WARNING, "Minecheck: direct structure capture failed", e);
+      return null;
+    }
+  }
+
+  /**
+   * Whether every block in {@code region} reads back as air. Only the client side can read blocks,
+   * so a server-side restore (where the command runs on the world's own thread anyway) answers true
+   * and keeps its single tick.
+   */
+  private boolean regionIsClear(Region region) {
+    if (client == null) {
+      return true;
+    }
+    for (int x = region.minX(); x <= region.maxX(); x++) {
+      for (int y = region.minY(); y <= region.maxY(); y++) {
+        for (int z = region.minZ(); z <= region.maxZ(); z++) {
+          net.minecheck.platform.api.BlockInfo info =
+              client.getBlock(new net.minecheck.platform.api.BlockPosition(x, y, z));
+          if (info == null || !"minecraft:air".equals(info.id())) {
+            return false;
+          }
+        }
+      }
+    }
+    return true;
+  }
+
+  private boolean placeRegionDirect(Region region, byte[] structure) {
+    try {
+      // A structure payload omits air - this line captures through a vanilla structure template,
+      // which drops it - so without clearing first a block a test added would survive the restore.
+      // Air is part of the ideal state.
+      runCheckpointCommand(
+          "fill "
+              + region.minX()
+              + " "
+              + region.minY()
+              + " "
+              + region.minZ()
+              + " "
+              + region.maxX()
+              + " "
+              + region.maxY()
+              + " "
+              + region.maxZ()
+              + " minecraft:air");
+      // The clear is a command, so it runs on the world's own thread and can land *after* the
+      // template below - wiping the blocks it just restored. Wait until it is visible; the bound
+      // keeps a region the world refuses to clear from hanging the script.
+      for (int attempt = 0; attempt < 40 && !regionIsClear(region); attempt++) {
+        sleepTicks(1);
+      }
+      return client != null
+          ? client.placeStructure(region.minX(), region.minY(), region.minZ(), structure)
+          : server.placeStructure(region.minX(), region.minY(), region.minZ(), structure);
+    } catch (RuntimeException e) {
+      LOG.log(java.util.logging.Level.WARNING, "Minecheck: direct structure placement failed", e);
+      return false;
+    }
+  }
+
+  private boolean configureStructure(
+      int[] block,
+      Region region,
+      String name,
+      String mode,
+      boolean ignoreEntities,
+      boolean showBoundingBox,
+      int offset) {
+    return client != null
+        ? client.configureStructureBlock(
+            block[0], block[1], block[2], name, region.sizeX(), region.sizeY(), region.sizeZ(),
+            offset, ignoreEntities, mode, showBoundingBox)
+        : server.configureStructureBlock(
+            block[0], block[1], block[2], name, region.sizeX(), region.sizeY(), region.sizeZ(),
+            offset, ignoreEntities, mode, showBoundingBox);
+  }
+
+  private boolean saveStructure(int[] block) {
+    return client != null
+        ? client.saveStructureBlock(block[0], block[1], block[2])
+        : server.saveStructureBlock(block[0], block[1], block[2]);
+  }
+
+  private boolean loadStructure(int[] block) {
+    return client != null
+        ? client.loadStructureBlock(block[0], block[1], block[2])
+        : server.loadStructureBlock(block[0], block[1], block[2]);
+  }
+
+  /** Places and configures a structure block; {@code offset} is the structure's offset from it. */
+  private void placeStructureBlock(
+      int x,
+      int y,
+      int z,
+      int sizeX,
+      int sizeY,
+      int sizeZ,
+      String name,
+      String mode,
+      boolean ignoreEntities,
+      boolean showBoundingBox,
+      int offset) {
+    boolean modern = atLeast113(services.minecraftVersion());
+    String nbt =
+        "{id:\"minecraft:structure_block\",name:\""
+            + name.replace("\\", "\\\\").replace("\"", "\\\"")
+            + "\",mode:\""
+            + mode
+            + "\",author:\"Minecheck\",posX:"
+            + offset
+            + ",posY:0,posZ:0,sizeX:"
+            + sizeX
+            + ",sizeY:"
+            + sizeY
+            + ",sizeZ:"
+            + sizeZ
+            + ",ignoreEntities:"
+            + (ignoreEntities ? "1b" : "0b")
+            + ",showboundingbox:"
+            + (showBoundingBox ? "1b" : "0b")
+            + ",powered:0b}";
+    if (modern) {
+      runCheckpointCommand(
+          "setblock "
+              + x
+              + " "
+              + y
+              + " "
+              + z
+              + " minecraft:structure_block[mode="
+              + mode.toLowerCase(Locale.ROOT)
+              + "]"
+              + nbt
+              + " replace");
+    } else {
+      int data = switch (mode) {
+        case "LOAD" -> 1;
+        case "CORNER" -> 2;
+        case "DATA" -> 3;
+        default -> 0;
+      };
+      runCheckpointCommand(
+          "setblock " + x + " " + y + " " + z + " minecraft:structure_block " + data + " replace " + nbt);
+    }
+  }
+
+  private void waitForStructure(Path file) {
+    long deadline = System.currentTimeMillis() + 8000L;
+    LOG.info("Minecheck checkpoint waiting for structure file: " + file);
+    while (!Files.isRegularFile(file)) {
+      if (System.currentTimeMillis() > deadline) {
+        throw new CheckpointException(
+            "the structure block produced no file at " + file + " within 8s");
+      }
+      sleepTicks(1);
+    }
   }
 
   /**
@@ -1675,7 +2504,7 @@ public final class LuaMinecheck {
    *
    * <p>Client: non-blocking check of whether a screen is open. No id (or {@code nil}) returns true
    * when any container screen is open; a known id ({@code "inventory"}, {@code "beacon"}, {@code
-   * "chest"}, {@code "crafting"}, {@code "furnace"}) only matches that screen.
+   * "chest"}, {@code "crafting"}, {@code "furnace"}, {@code "sign"}) only matches that screen.
    */
   private final class IsScreenOpen extends VarArgFunction {
     @Override
@@ -1858,37 +2687,16 @@ public final class LuaMinecheck {
           globals.yield(LuaValue.NIL);
           return LuaValue.TRUE;
         }
-        boolean picked = false;
-        for (int attempt = 0; attempt < 3 && !picked; attempt++) {
-          if (!callOnClientThread(() -> client.clickSlot(from, 0, "pickup"))) {
-            break;
-          }
-          picked = await(() -> client.getSlot(from, screen).empty(), 5000);
-          if (picked) {
-            settle(250);
-            picked = client.getSlot(from, screen).empty();
-          }
+        if (!callOnClientThread(() -> client.clickSlot(from, 0, "pickup"))) {
+          return LuaValue.FALSE;
         }
-        if (!picked) {
-          LOG.warning(
-              "moveItem: the pickup click left "
-                  + describe(client.getSlot(from, screen))
-                  + " in slot "
-                  + from
-                  + " (screen "
-                  + screen
-                  + ")");
+        if (!await(() -> client.getSlot(from, screen).empty(), 5000)) {
           return LuaValue.FALSE;
         }
         net.minecheck.platform.api.SlotInfo dest = client.getSlot(to, screen);
         final int destStart = dest.empty() ? 0 : dest.count();
         int placed = 0;
-        // A click can be dropped when it lands while the previous slot update is still in flight,
-        // which left a partial move behind a `moveItem(..., count)` that then reported false. Ask
-        // again instead of giving up, and take the count from the container rather than counting
-        // clicks: the slots are what the caller asserts on.
-        int misses = 0;
-        while (placed < want && misses < 3) {
+        while (placed < want) {
           final int expected = destStart + placed + 1;
           if (!callOnClientThread(() -> client.clickSlot(to, 1, "pickup"))) {
             break;
@@ -1896,24 +2704,13 @@ public final class LuaMinecheck {
           if (!await(
               () -> {
                 net.minecheck.platform.api.SlotInfo d = client.getSlot(to, screen);
-                return !d.empty() && d.count() >= expected;
+                return !d.empty() && d.count() == expected;
               },
               2000)) {
-            misses++;
-            continue;
+            break;
           }
-          settle(250);
-          int now = client.getSlot(to, screen).count() - destStart;
-          if (now <= placed) {
-            // The server rejected that click and reverted it: nothing was placed after all.
-            misses++;
-            continue;
-          }
-          misses = 0;
-          placed = now;
+          placed++;
         }
-        settle(300);
-        placed = client.getSlot(to, screen).count() - destStart;
         final int placedCount = placed;
         boolean restored = true;
         if (placedCount < total) {
@@ -1926,32 +2723,7 @@ public final class LuaMinecheck {
                       return !s.empty() && s.count() == total - placedCount;
                     },
                     2000);
-            if (restored) {
-              settle(250);
-              net.minecheck.platform.api.SlotInfo back = client.getSlot(from, screen);
-              restored = !back.empty() && back.count() == total - placedCount;
-            }
           }
-        }
-        if (!restored || placedCount != want) {
-          LOG.warning(
-              "moveItem: moved "
-                  + placedCount
-                  + " of "
-                  + want
-                  + " from slot "
-                  + from
-                  + " to "
-                  + to
-                  + " (source now "
-                  + describe(client.getSlot(from, screen))
-                  + ", destination now "
-                  + describe(client.getSlot(to, screen))
-                  + ", restored="
-                  + restored
-                  + ", screen "
-                  + screen
-                  + ")");
         }
         return LuaValue.valueOf(restored && placedCount == want);
       } catch (LuaError e) {
@@ -1960,11 +2732,6 @@ public final class LuaMinecheck {
         throw wrap("moveItem", e);
       }
     }
-  }
-
-  /** A slot's contents for a log line: the stack and its size, or {@code nothing}. */
-  private static String describe(net.minecheck.platform.api.SlotInfo slot) {
-    return slot.empty() ? "nothing" : slot.count() + "x " + slot.id();
   }
 
   /**
@@ -2200,18 +2967,6 @@ public final class LuaMinecheck {
    * elapses (false). The script engine drives the coroutine from tick events, so the condition is
    * re-evaluated once per tick.
    */
-  /**
-   * Lets the client tick for {@code millis}. A client applies a container click optimistically, and
-   * the server reverts a click it rejects a moment later with a slot resync — so a count read right
-   * after a click is not yet the server's answer, and a move that trusted it lost items.
-   */
-  private void settle(long millis) {
-    long deadline = clock.getAsLong() + millis;
-    while (clock.getAsLong() < deadline) {
-      globals.yield(LuaValue.NIL);
-    }
-  }
-
   private boolean await(java.util.function.BooleanSupplier condition, long timeoutMs) {
     long deadline = clock.getAsLong() + timeoutMs;
     while (true) {
@@ -2726,37 +3481,44 @@ public final class LuaMinecheck {
   private final class RunScript extends VarArgFunction {
     @Override
     public Varargs invoke(Varargs args) {
-      String name = args.checkjstring(1).trim();
-      if (name.isEmpty()) {
-        throw new LuaError("runScript: name must not be blank");
-      }
-      Path scriptFile = engine.scriptFile();
-      Path scripts = scriptFile == null ? null : scriptFile.getParent();
-      if (scripts == null) {
-        throw new LuaError("runScript: the running script has no scripts directory");
-      }
-      Path directory = scripts.toAbsolutePath().normalize();
-      Path file = directory.resolve(name).normalize();
-      if (!file.startsWith(directory)) {
-        throw new LuaError("runScript: \"" + name + "\" is outside " + directory);
-      }
-      if (!Files.isRegularFile(file)) {
-        throw new LuaError("runScript: no script named \"" + name + "\" in " + directory);
-      }
-      String source;
-      try {
-        source = Files.readString(file);
-      } catch (IOException e) {
-        throw new LuaError("runScript: could not read " + file + ": " + e.getMessage());
-      }
-      LuaValue previous = globals.get("MINECHECK_PHASE");
-      globals.set("MINECHECK_PHASE", LuaValue.valueOf(name));
-      try {
-        globals.load(source, "@" + name).call();
-      } finally {
-        globals.set("MINECHECK_PHASE", previous);
-      }
+      runScriptFile(args.checkjstring(1).trim());
       return LuaValue.TRUE;
+    }
+  }
+
+  /** Runs one staged script in this session's globals; shared by runScript/setup/test. */
+  private void runScriptFile(String name) {
+    if (name == null || name.isEmpty()) {
+      throw new LuaError("runScript: name must not be blank");
+    }
+    if (engine == null) {
+      throw new LuaError("runScript: no engine");
+    }
+    Path scriptFile = engine.scriptFile();
+    Path scripts = scriptFile == null ? null : scriptFile.getParent();
+    if (scripts == null) {
+      throw new LuaError("runScript: the running script has no scripts directory");
+    }
+    Path directory = scripts.toAbsolutePath().normalize();
+    Path file = directory.resolve(name).normalize();
+    if (!file.startsWith(directory)) {
+      throw new LuaError("runScript: \"" + name + "\" is outside " + directory);
+    }
+    if (!Files.isRegularFile(file)) {
+      throw new LuaError("runScript: no script named \"" + name + "\" in " + directory);
+    }
+    String source;
+    try {
+      source = Files.readString(file);
+    } catch (IOException e) {
+      throw new LuaError("runScript: could not read " + file + ": " + e.getMessage());
+    }
+    LuaValue previous = globals.get("MINECHECK_PHASE");
+    globals.set("MINECHECK_PHASE", LuaValue.valueOf(name));
+    try {
+      globals.load(source, "@" + name).call();
+    } finally {
+      globals.set("MINECHECK_PHASE", previous);
     }
   }
 
@@ -2965,11 +3727,22 @@ public final class LuaMinecheck {
       String cmd = args.arg1().checkjstring();
       LuaTable t = new LuaTable();
       try {
-        // Which side this run is, not which platform object is non-null: a client installs a
-        // server platform too (its integrated server), so `server != null` sent a client script's
-        // commands to the console, where `@s` resolved to nothing.
-        if (services.dedicatedServer()) {
-          t.set("result", LuaValue.valueOf(server.runCommand(cmd)));
+        if (server != null) {
+          try {
+            t.set("result", LuaValue.valueOf(server.runCommand(cmd)));
+          } catch (IllegalStateException e) {
+            // A client publishes a server platform too - it answers its integrated server's queries
+            // and gives a command a result count - so `server != null` alone does not mean a
+            // console exists. On a client joined to somebody else's server there is no
+            // MinecraftServer at all and the console call throws "MinecraftServer not available
+            // yet": the script died there, so the command is sent as the player instead, the same
+            // way a client with no server platform at all sends it. That path has no result count.
+            if (client == null) {
+              throw e;
+            }
+            onClientThread(() -> client.runCommand(cmd));
+            t.set("result", LuaValue.valueOf(0));
+          }
         } else {
           onClientThread(() -> client.runCommand(cmd));
           t.set("result", LuaValue.valueOf(0));

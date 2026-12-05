@@ -17,7 +17,7 @@ import org.gradle.jvm.toolchain.JavaToolchainService
 
 plugins {
   java
-  id("xyz.wagyourtail.unimined") version "1.4.1" apply false
+  id("xyz.wagyourtail.unimined") version "1.4.2-SNAPSHOT" apply false
   id("net.minecheck")
   id("com.diffplug.spotless") version "8.10.2"
 }

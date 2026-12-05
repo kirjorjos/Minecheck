@@ -37,6 +37,8 @@ import net.minecheck.common.camera.CameraMode;
  * @param screenshotChatVisible whether chat may appear in a capture (default: hidden)
  * @param viewWindow whether to open the run's window onto the client's frames, used when the game's
  *     own window is hidden (default: off)
+ * @param progressBar whether the view window also paints the progress bossbar (default: on; no
+ *     effect when {@code viewWindow} is off)
  * @param restoreVanillaCamera whether to leave the camera/render path untouched — scripting keeps
  *     working, every capture fails (default: off)
  * @param hideGameWindow whether to keep the game's own window from appearing at all (default: on)
@@ -65,6 +67,7 @@ public record ConfigData(
     double screenshotScale,
     boolean screenshotChatVisible,
     boolean viewWindow,
+    boolean progressBar,
     boolean restoreVanillaCamera,
     boolean hideGameWindow,
     boolean muteAudio,
@@ -91,6 +94,8 @@ public record ConfigData(
   public static final boolean DEFAULT_SCREENSHOT_CHAT_VISIBLE = false;
 
   public static final boolean DEFAULT_VIEW_WINDOW = false;
+
+  public static final boolean DEFAULT_PROGRESS_BAR = true;
 
   public static final boolean DEFAULT_RESTORE_VANILLA_CAMERA = false;
 
@@ -150,6 +155,7 @@ public record ConfigData(
         DEFAULT_SCREENSHOT_SCALE,
         DEFAULT_SCREENSHOT_CHAT_VISIBLE,
         DEFAULT_VIEW_WINDOW,
+        DEFAULT_PROGRESS_BAR,
         DEFAULT_RESTORE_VANILLA_CAMERA,
         DEFAULT_HIDE_GAME_WINDOW,
         DEFAULT_MUTE_AUDIO,

@@ -293,12 +293,49 @@ private fun javaExecFields(task: JavaExec): Map<String, String> {
   val props = (task as? xyz.wagyourtail.unimined.api.runs.RunConfig)?.properties ?: emptyMap()
   fun join(c: List<String>): String =
     LaunchDescriptor.joinList(c.map { resolvePlaceholders(it, props) })
+  // Mojang's metadata has no Linux/aarch64 natives, so a local host launch adds the matching
+  // LWJGL release's arm64 jars after the x64 entries. They never enter the published jar.
+  val linuxArm64 =
+    System.getProperty("os.name").lowercase().contains("linux") &&
+      System.getProperty("os.arch").lowercase() in setOf("aarch64", "arm64")
+  val arm64Natives =
+    if (linuxArm64)
+      rootProject
+        .file("build/lwjgl-arm64")
+        .listFiles()
+        ?.filter { it.isFile && it.name.endsWith(".jar") }
+        ?.sortedBy { it.name }
+        ?.joinToString(File.pathSeparator) { it.absolutePath }
+        .orEmpty()
+    else ""
+  val launchClasspath =
+    if (arm64Natives.isEmpty()) task.classpath.asPath
+    else {
+      val withoutX64Natives =
+        task.classpath.asPath
+          .split(File.pathSeparator)
+          .filterNot { it.contains("natives-linux.jar") }
+          .joinToString(File.pathSeparator)
+      arm64Natives + File.pathSeparator + withoutX64Natives
+    }
+  val jvmArgs =
+    task.jvmArgs.orEmpty() +
+      if (linuxArm64)
+        listOf(
+          "-Dorg.lwjgl.librarypath=" +
+            rootProject.file("build/lwjgl-arm64/natives").absolutePath,
+          "-Djava.library.path=" +
+            rootProject.file("build/lwjgl-arm64/natives").absolutePath,
+          "-DnativesDirectory=" +
+            rootProject.file("build/lwjgl-arm64/natives").absolutePath
+        )
+      else emptyList()
   return linkedMapOf(
-    "classpath" to task.classpath.asPath,
+    "classpath" to launchClasspath,
     "javaExecutable" to task.javaLauncher.get().executablePath.asFile.absolutePath,
     "mainClass" to task.mainClass.get(),
     "args" to join(task.args.orEmpty()),
-    "jvmArgs" to join(task.jvmArgs.orEmpty()),
+    "jvmArgs" to join(jvmArgs),
     "systemProperties" to
       join(
         task.systemProperties.map { (k, v) ->

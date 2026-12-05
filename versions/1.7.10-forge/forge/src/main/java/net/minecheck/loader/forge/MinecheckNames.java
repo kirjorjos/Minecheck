@@ -126,13 +126,31 @@ final class MinecheckNames {
    * <p>Exposed so a command can have each one replaced in place: a rename applies to the id inside
    * a command, not to the command as a whole.
    */
+  /** The CamelCase name this line's entity table keys on, for a 1.13 entity id. */
+  static String legacyEntityName(String modernId) {
+    return ENTITY_IDS.getOrDefault(modernId, modernId);
+  }
+
   static Map<String, String> legacyAliases() {
     return LEGACY_IDS;
   }
 
-  /** The name the newer lines use, so one fixture can name a block and read it back. */
+  /**
+   * The name the newer lines use, so one fixture can name a block and read it back.
+   *
+   * <p>FML rewrites the registry name of a mod block to {@code <modid>:<name>} when the name it was
+   * registered under does not already carry that mod id, so the structure block this mod registers
+   * as {@code minecraft:structure_block} reads back as {@code minecheck:minecraft:structure_block}.
+   * The doubled namespace is FML's, not the block's: the id a script names and reads back is the
+   * one without it.
+   */
   static String modernId(String id) {
-    return MODERN_IDS.getOrDefault(id, id);
+    String modern = MODERN_IDS.getOrDefault(id, id);
+    String modId = "minecheck:";
+    if (modern.startsWith(modId) && modern.indexOf(':', modId.length()) >= 0) {
+      return modern.substring(modId.length());
+    }
+    return modern;
   }
 
   /** The name this line's entity type table knows an id by, or {@code null} when it has none. */

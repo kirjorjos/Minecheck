@@ -171,7 +171,10 @@ sourceSets.main.get().java.srcDir(rootProject.file("src/neoforge/mod/src/main/ja
 // `build/classes`, resources under `build/resources`) hands FML a resource-only folder, which it
 // rejects with "constructed 0 mods" and "has mods that were not found". Writing the resources
 // beside the classes puts them back into the one entry FML scans; the shipped jar is unaffected.
-tasks.withType<org.gradle.language.jvm.tasks.ProcessResources>().configureEach {
+// Only the main resources move: `processTestResources` shares this task type, and sending it to
+// the class output too made `shadowJar` read another task's output (Gradle rejects that as an
+// implicit dependency).
+tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") {
   destinationDirectory.set(layout.buildDirectory.dir("classes/java/main"))
 }
 
@@ -187,7 +190,7 @@ val verifyMixinRegistration by
     group = "verification"
     description = "Fails when a NeoForge dev client would start without $mixinConfigName applied."
     dependsOn(tasks.named("processResources"))
-    val resourcesDir = layout.buildDirectory.dir("resources/main")
+    val resourcesDir = layout.buildDirectory.dir("classes/java/main")
     val classesDir = layout.buildDirectory.dir("classes/java/main")
     doLast {
       val res = resourcesDir.get().asFile

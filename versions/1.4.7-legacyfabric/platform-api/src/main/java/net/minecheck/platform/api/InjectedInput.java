@@ -69,16 +69,13 @@ public final class InjectedInput {
 
   /** Clears one raise of the marker. */
   public static void end() {
-    // A compare-and-set loop, not `updateAndGet`: that method takes a lambda, and this module is
-    // downgraded to Java 7 bytecode where its argument type is a jvmdg stub. The call threw
-    // NoSuchMethodError from inside the client's own input dispatch, which dropped the client's
-    // connection mid-run.
+    // A compare-and-set loop rather than `updateAndGet`: this line's bytecode is downgraded to Java
+    // 8, and the downgrader rewrites the lambda's `IntUnaryOperator` into its own stub interface,
+    // so `AtomicInteger.updateAndGet` resolves against a descriptor the JDK does not have and the
+    // marker never clears (`NoSuchMethodError` on every press).
     while (true) {
       int depth = DEPTH.get();
-      if (depth <= 0) {
-        return;
-      }
-      if (DEPTH.compareAndSet(depth, depth - 1)) {
+      if (depth <= 0 || DEPTH.compareAndSet(depth, depth - 1)) {
         return;
       }
     }

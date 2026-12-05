@@ -270,6 +270,20 @@ public interface ClientPlatform {
   void runCommand(String command);
 
   /**
+   * True when this client hosts the world it is in: a local world whose integrated server this
+   * process owns. False on a dedicated server (there is no client), on a client joined to a remote
+   * server, and outside a world.
+   *
+   * <p>A test script is written to behave the same either way - the coordinator and the suites send
+   * the same commands and exchange the same packets whether the world is hosted here or by a
+   * dedicated server - so nothing in the harness branches on this. It is here for a script that has
+   * to differ for a reason of its own, and for one that reports which of the two it ran against;
+   * {@link #runCommand} in particular means the same thing in both: the command is sent as the
+   * local player, and the hosting server is whatever the client is connected to.
+   */
+  boolean isIntegratedServer();
+
+  /**
    * Right-click (use item on) the block currently under the local player's crosshair. Routes
    * through the vanilla interaction manager directly (the same call the mouse handler makes), so it
    * is independent of cursor/focus state — used to open container GUIs deterministically. No-op
@@ -583,6 +597,89 @@ public interface ClientPlatform {
    */
   default WorldStorage worlds() {
     return null;
+  }
+
+  /**
+   * The directory of the world this client currently hosts, or {@code null} when it is not in a
+   * local world. This is the root a structure block's saved {@code .nbt} file lives under; a client
+   * playing on somebody else's server answers {@code null} because the file is on that server.
+   */
+  default java.nio.file.Path worldDirectory() {
+    return null;
+  }
+
+  /**
+   * The local player's full NBT as SNBT, or {@code null} when there is no local world to read it
+   * from. Used by checkpoints; a remote server owns its players and is not readable here.
+   */
+  default String playerNbt() {
+    return null;
+  }
+
+  /**
+   * Merges the given SNBT back onto the local player. Returns {@code false} when this client does
+   * not own a local player (no integrated server) or the NBT could not be parsed.
+   */
+  default boolean restorePlayerNbt(String snbt) {
+    return false;
+  }
+
+  /**
+   * The gamerules that make a test deterministic, as name to textual value. Empty when this client
+   * does not host the world.
+   */
+  default java.util.Map<String, String> gameRules() {
+    return java.util.Map.of();
+  }
+
+  /** Sets one gamerule on the hosted world; {@code false} when this client does not own it. */
+  default boolean setGameRule(String name, String value) {
+    return false;
+  }
+
+  /**
+   * Places a structure block at {@code (x,y,z)} and configures it directly, without a command. The
+   * checkpoint layer uses this where the block entity exists (1.9+); legacy nodes fall back to the
+   * compat layer.
+   */
+  default boolean configureStructureBlock(
+      int x,
+      int y,
+      int z,
+      String name,
+      int sizeX,
+      int sizeY,
+      int sizeZ,
+      int offsetX,
+      boolean ignoreEntities,
+      String mode,
+      boolean showBoundingBox) {
+    return false;
+  }
+
+  /** Triggers SAVE on the structure block at that position; false when there is no block entity. */
+  default boolean saveStructureBlock(int x, int y, int z) {
+    return false;
+  }
+
+  /** Triggers LOAD on the structure block at that position; false when there is no block entity. */
+  default boolean loadStructureBlock(int x, int y, int z) {
+    return false;
+  }
+
+  /**
+   * Captures a region straight through the structure-template API, without placing a block. The
+   * returned bytes are a compressed modern structure NBT, the same payload a structure block
+   * writes.
+   */
+  default byte[] captureStructure(
+      int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
+    return null;
+  }
+
+  /** Places a captured structure payload at {@code (x,y,z)}. */
+  default boolean placeStructure(int x, int y, int z, byte[] structure) {
+    return false;
   }
 
   /**

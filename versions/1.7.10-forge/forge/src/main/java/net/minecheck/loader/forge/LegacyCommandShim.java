@@ -109,7 +109,7 @@ final class LegacyCommandShim {
     for (Map.Entry<String, String> alias : MinecheckNames.legacyAliases().entrySet()) {
       out = out.replace(alias.getKey(), alias.getValue());
     }
-    return out;
+    return translateEntityIds(rewriteTimeNames(out));
   }
 
   /**
@@ -452,7 +452,10 @@ final class LegacyCommandShim {
       }
       if (!types.isEmpty()) {
         String name = EntityList.getEntityString(entity);
-        if (name == null || !types.contains(MinecheckNames.modernEntityId(name))) {
+        // The line reaching the shim has already been translated (`minecraft:cow` -> `Cow`), so a
+        // selector can arrive spelled either way and both are this entity's type.
+        if (name == null
+            || !(types.contains(name) || types.contains(MinecheckNames.modernEntityId(name)))) {
           continue;
         }
       }
@@ -476,5 +479,93 @@ final class LegacyCommandShim {
       return trimmed.substring(1, trimmed.length() - 1);
     }
     return trimmed;
+  }
+
+  /**
+   * Renames the entity ids a command names: {@code summon <id>} and a selector's {@code type=}. This
+   * line's entity table is keyed by CamelCase name, so {@code summon minecraft:pig} summons nothing
+   * at all — and a command that spawns nothing is a silent failure, not an error the script sees.
+   */
+  private static String translateEntityIds(String command) {
+    String out = command;
+    java.util.regex.Matcher summon =
+        java.util.regex.Pattern.compile("\\bsummon\\s+(minecraft:[a-z0-9_]+)").matcher(out);
+    if (summon.find()) {
+      out =
+          out.substring(0, summon.start(1))
+              + MinecheckNames.legacyEntityName(summon.group(1))
+              + out.substring(summon.end(1));
+    }
+    java.util.regex.Matcher type =
+        java.util.regex.Pattern.compile("\\btype=(!?)(minecraft:[a-z0-9_]+)").matcher(out);
+    StringBuffer buffer = new StringBuffer();
+    while (type.find()) {
+      type.appendReplacement(
+          buffer, "type=" + type.group(1) + MinecheckNames.legacyEntityName(type.group(2)));
+    }
+    type.appendTail(buffer);
+    return buffer.toString();
+  }
+
+  private static final Pattern KILL_COMMAND = Pattern.compile("^kill\\s+(\\S.*)$");
+
+  private static final Pattern TIME_SET = Pattern.compile("^time\\s+set\\s+(\\S+)$");
+
+  /**
+   * {@code kill <selector>}: this line's {@code /kill} only takes a player's name, so a selector
+   * run through it answers "You must specify which player you wish to perform this action on" and
+   * every entity a fixture expected dead stays alive. The selector is resolved here instead.
+   */
+  static Integer killCommand(World world, String command) {
+    Matcher match = KILL_COMMAND.matcher(command.trim());
+    if (!match.matches() || world == null) {
+      return null;
+    }
+    java.util.List<Entity> found = matchingEntities(world, match.group(1));
+    for (Entity entity : found) {
+      if (entity instanceof net.minecraft.entity.player.EntityPlayer) {
+        // A player is what this line's `/kill` already takes by name: leave it to vanilla.
+        return null;
+      }
+    }
+    int killed = 0;
+    for (Entity entity : found) {
+      entity.setDead();
+      killed++;
+    }
+    return killed;
+  }
+
+  /**
+   * {@code time set day|noon|night|midnight}: 1.8 added the words, and this line parses the
+   * argument as a tick count.
+   */
+  static String rewriteTimeNames(String command) {
+    Matcher match = TIME_SET.matcher(command.trim());
+    if (!match.matches()) {
+      return command;
+    }
+    switch (match.group(1).toLowerCase(java.util.Locale.ROOT)) {
+      case "day":
+        return "time set 1000";
+      case "noon":
+        return "time set 6000";
+      case "night":
+        return "time set 13000";
+      case "midnight":
+        return "time set 18000";
+      default:
+        return command;
+    }
+  }
+
+  /**
+   * The commands a server-side {@code fill} becomes, or {@code null} when the command is anything
+   * else. A run with no player in the script has nothing to resolve {@code @s} or {@code ~}
+   * against, so {@code @s} is left as it is and the coordinates are taken as absolute.
+   */
+  static List<String> expandFillForServer(String command) {
+    Matcher fill = FILL.matcher(command.trim());
+    return fill.matches() ? expandForLegacy(command, "@s", 0, 0, 0) : null;
   }
 }

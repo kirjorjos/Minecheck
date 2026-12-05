@@ -6,7 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -356,7 +356,7 @@ public final class ServerProcess {
       return;
     }
     try (var stream = Files.walk(dir)) {
-      for (Path p : stream.sorted(Comparator.reverseOrder()).toList()) {
+      for (Path p : stream.sorted(Collections.reverseOrder()).toList()) {
         Files.deleteIfExists(p);
       }
     }

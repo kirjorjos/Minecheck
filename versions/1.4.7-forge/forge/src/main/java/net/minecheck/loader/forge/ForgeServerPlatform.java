@@ -172,6 +172,17 @@ public class ForgeServerPlatform extends ServerPlatformBase {
         (Supplier<Integer>)
             () -> {
               MinecraftServer s = requireServer();
+              // The raw command: `/summon` arrives in 1.8, and this line's aliases rewrite the
+              // id inside it, so it is read before the rewrite.
+              LegacyCommandShim.Summon summon = LegacyCommandShim.parseSummon(command);
+              if (summon != null) {
+                int spawned =
+                    spawnEntityOnServerThread(summon.id, summon.x, summon.y, summon.z, summon.nbt);
+                if (spawned < 0) {
+                  LOG.warning("Minecheck: the summon of " + summon.id + " spawned nothing");
+                }
+                return spawned >= 0 ? 1 : 0;
+              }
               String line =
                   LegacyCommandShim.translate(
                       command.startsWith("/") ? command.substring(1) : command);
@@ -204,6 +215,24 @@ public class ForgeServerPlatform extends ServerPlatformBase {
               // count;
               // reaching here means the command was dispatched, which is the success this API
               // reports.
+          // The six-argument teleport (position and rotation) arrives after this line: the angles
+          // are dropped here and the position still lands, which is the part the scene pins.
+          String[] parts = line.trim().split("\\s+");
+          if (parts.length == 7 && parts[0].equals("tp")) {
+            line = String.join(" ", java.util.Arrays.copyOf(parts, 5));
+          }
+          // A client script's `/tp @s ...` names the player the client drives, but this side's
+          // sender is the console, which has no entity: `@s` resolves against the lone player
+          // before dispatch, or the command reports success and nothing moves.
+          if (line.contains("@s")) {
+            java.util.List connected = s.getConfigurationManager().playerEntityList;
+            if (!connected.isEmpty()) {
+              line =
+                  line.replace(
+                      "@s",
+                      ((net.minecraft.entity.player.EntityPlayerMP) connected.get(0)).username);
+            }
+          }
               s.getCommandManager().executeCommand(s, line);
               return 1;
             });
@@ -322,7 +351,63 @@ public class ForgeServerPlatform extends ServerPlatformBase {
 
   @Override
   public boolean setWorldTime(long ticks) {
-    return runCommand("time set " + ticks) > 0;
+    MinecraftServer s = server;
+    if (s == null) {
+      return false;
+    }
+    // The world itself, not `time set`: this line's command manager keeps its own copy, so the
+    // world a checkpoint reads back would never have seen the command.
+    return onServerThread(
+        () -> {
+          WorldServer level = overworld();
+          level.setWorldTime(ticks);
+          LOG.info(
+              "Minecheck: the world time is set to " + ticks + " and reads " + level.getWorldTime());
+          return true;
+        });
+  }
+
+  /** Total world time at the start of the tick, or -1 when nothing is being held. */
+  private volatile long heldTotalTime = -1L;
+
+  /**
+   * Remembers how many ticks the world has run, before it runs the next one.
+   *
+   * <p>1.4.7 advances the day time on every server tick and never consults {@code doDaylightCycle},
+   * where the newer lines stop when the cycle is off. The run pins the cycle off, so the tick it
+   * adds is taken back in {@link #holdWorldTime()}; the total time is the count of ticks the world
+   * itself ran, so a {@code time set} or a restore in between is left alone.
+   */
+  public void rememberWorldTime() {
+    heldTotalTime = -1L;
+    MinecraftServer s = server;
+    if (s == null) {
+      return;
+    }
+    WorldServer level = s.worldServerForDimension(0);
+    if (level == null || level.getGameRules().getGameRuleBooleanValue("doDaylightCycle")) {
+      return;
+    }
+    heldTotalTime = level.getWorldInfo().getWorldTotalTime();
+  }
+
+  /** Takes back the day-time ticks the world ran since {@link #rememberWorldTime()}. */
+  public void holdWorldTime() {
+    long total = heldTotalTime;
+    heldTotalTime = -1L;
+    MinecraftServer s = server;
+    if (total < 0L || s == null) {
+      return;
+    }
+    WorldServer level = s.worldServerForDimension(0);
+    if (level == null) {
+      return;
+    }
+    long added = level.getWorldInfo().getWorldTotalTime() - total;
+    if (added <= 0L) {
+      return;
+    }
+    level.setWorldTime(Math.floorMod(level.getWorldTime() - added, 24000L));
   }
 
   @Override
@@ -344,6 +429,155 @@ public class ForgeServerPlatform extends ServerPlatformBase {
   @Override
   public boolean setWeather(String weather) {
     return runCommand("weather " + weather) > 0;
+  }
+
+  // ------------------------------------------------------------ checkpoints
+
+  @Override
+  public java.nio.file.Path worldDirectory() {
+    if (server == null) {
+      return null;
+    }
+    return onServerThread(
+        () -> {
+          java.io.File levelDat = overworld().getSaveHandler().getMapFileFromName("level.dat");
+          java.io.File dir = levelDat == null ? null : levelDat.getParentFile();
+          return dir == null ? null : dir.toPath();
+        });
+  }
+
+  @Override
+  public java.util.Map<String, String> gameRules() {
+    if (server == null) {
+      return java.util.Collections.emptyMap();
+    }
+    return onServerThread(
+        () -> {
+          java.util.Map<String, String> out = new java.util.LinkedHashMap<String, String>();
+          net.minecraft.world.GameRules rules = overworld().getGameRules();
+          for (String rule : rules.getRules()) {
+            out.put(rule, rules.getGameRuleStringValue(rule));
+          }
+          return out;
+        });
+  }
+
+  @Override
+  public boolean setGameRule(String name, String value) {
+    return runCommand("gamerule " + name + " " + value) > 0;
+  }
+
+  @Override
+  public byte[] captureStructure(
+      int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
+    if (server == null) {
+      return null;
+    }
+    return onServerThread(
+        () -> {
+          NBTTagCompound tag =
+              net.minecheck.loader.forge.structure.LegacyStructureNbt.capture(
+                  overworld(), x, y, z, sizeX, sizeY, sizeZ, ignoreEntities);
+          java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+          try {
+            net.minecraft.nbt.CompressedStreamTools.writeCompressed(tag, out);
+            return out.toByteArray();
+          } catch (Exception e) {
+            LOG.log(java.util.logging.Level.WARNING, "Minecheck: could not write structure NBT", e);
+            return null;
+          }
+        });
+  }
+
+  @Override
+  public boolean placeStructure(int x, int y, int z, byte[] structure) {
+    if (server == null || structure == null) {
+      return false;
+    }
+    return onServerThread(
+        () -> {
+          try {
+            NBTTagCompound tag =
+                net.minecraft.nbt.CompressedStreamTools.readCompressed(
+                    new java.io.ByteArrayInputStream(structure));
+            return net.minecheck.loader.forge.structure.LegacyStructureNbt.place(
+                overworld(), x, y, z, tag);
+          } catch (Exception e) {
+            LOG.log(
+                java.util.logging.Level.WARNING, "Minecheck: could not read structure NBT", e);
+            return false;
+          }
+        });
+  }
+
+  @Override
+  public boolean configureStructureBlock(
+      int x,
+      int y,
+      int z,
+      String name,
+      int sizeX,
+      int sizeY,
+      int sizeZ,
+      int offsetX,
+      boolean ignoreEntities,
+      String mode,
+      boolean showBoundingBox) {
+    if (server == null) {
+      return false;
+    }
+    return onServerThread(
+        () -> {
+          WorldServer level = overworld();
+          level.setBlockAndMetadata(
+              x,
+              y,
+              z,
+              net.minecheck.loader.forge.structure.MinecheckStructureCompat.BLOCK_ID,
+              3);
+          net.minecheck.loader.forge.structure.TileEntityLegacyStructure tile =
+              net.minecheck.loader.forge.structure.MinecheckStructureCompat.at(level, x, y, z);
+          if (tile == null) {
+            // This line's world does not build a tile when a block is written, so the block is
+            // installed with one here; without it the block cannot be configured or triggered.
+            tile = new net.minecheck.loader.forge.structure.TileEntityLegacyStructure();
+            tile.xCoord = x;
+            tile.yCoord = y;
+            tile.zCoord = z;
+            tile.setWorldObj(level);
+            level.setBlockTileEntity(x, y, z, tile);
+          }
+          tile.configure(name, sizeX, sizeY, sizeZ, offsetX, ignoreEntities, mode, showBoundingBox);
+          return true;
+        });
+  }
+
+  @Override
+  public boolean saveStructureBlock(int x, int y, int z) {
+    if (server == null) {
+      return false;
+    }
+    return onServerThread(
+        () -> {
+          net.minecheck.loader.forge.structure.TileEntityLegacyStructure tile =
+              net.minecheck.loader.forge.structure.MinecheckStructureCompat.at(
+                  overworld(), x, y, z);
+          return tile != null && tile.save();
+        });
+  }
+
+  @Override
+  public boolean loadStructureBlock(int x, int y, int z) {
+    if (server == null) {
+      return false;
+    }
+    return onServerThread(
+        () -> {
+          net.minecheck.loader.forge.structure.TileEntityLegacyStructure tile =
+              net.minecheck.loader.forge.structure.MinecheckStructureCompat.at(
+                  overworld(), x, y, z);
+          return tile != null && tile.load();
+        });
   }
 
   @Override

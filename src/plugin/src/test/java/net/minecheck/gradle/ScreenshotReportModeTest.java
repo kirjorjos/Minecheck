@@ -83,6 +83,55 @@ class ScreenshotReportModeTest {
         Files.readAllLines(manifest(), StandardCharsets.UTF_8));
   }
 
+  /**
+   * A loader whose committed tree does not exist yet — a new node - is the first run of the flow:
+   * the comparison must still run against the base branch's tree and report every capture as an
+   * addition, because those additions are the only record of the set the post-merge chore has to
+   * write.
+   */
+  @Test
+  void aLoaderWithNoCommittedTreeReportsEveryCaptureAsAnAddition() throws Exception {
+    capture("world-settled", png(60));
+    capture("world-night", png(40));
+
+    task(true).compareScreenshots();
+
+    assertEquals(
+        List.of(
+            "{\"path\":\"tests/baselines/fabric/world-night.png\",\"class\":\"addition\"}",
+            "{\"path\":\"tests/baselines/fabric/world-settled.png\",\"class\":\"addition\"}"),
+        Files.readAllLines(manifest(), StandardCharsets.UTF_8));
+  }
+
+  /**
+   * A node of the single tree keeps its pictures under {@code versions/tests/<mc>/baselines}, so
+   * that is the path the manifest has to name: {@code tests/baselines/<loader>} is another
+   * version's tree, and the post-merge chore writes back exactly the paths the manifest carries.
+   */
+  @Test
+  void aNodeOfTheSingleTreeNamesItsOwnBaselineTree() throws Exception {
+    Project project = ProjectBuilder.builder().withProjectDir(tempDir.toFile()).build();
+    MinecheckScreenshotBaselines task =
+        project.getTasks().create("testNodeShots", MinecheckScreenshotBaselines.class);
+    task.getLoader().set("neoforge");
+    task.getCapturesDir().set(captures().toFile());
+    task.getBaselinesDir().set(tempDir.resolve("versions/tests/1.20.1/baselines").toFile());
+    task.getLocalBaselinesDir()
+        .set(tempDir.resolve("versions/tests/1.20.1/local-baselines").toFile());
+    task.getCiMode().set(true);
+    task.getReport().set(true);
+    task.getManifestFile().set(manifest().toFile());
+    capture("world-night", png(40));
+
+    task.compareScreenshots();
+
+    assertEquals(
+        List.of(
+            "{\"path\":\"versions/tests/1.20.1/baselines/neoforge/world-night.png\","
+                + "\"class\":\"addition\"}"),
+        Files.readAllLines(manifest(), StandardCharsets.UTF_8));
+  }
+
   @Test
   void aMismatchIsStillManifestedAsAChange() throws Exception {
     capture("world-settled", png(60));

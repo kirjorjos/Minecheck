@@ -76,6 +76,9 @@ end, 10)
 check(settled, "client back on top of the beacon")
 minecheck.look(90, 0)
 
+-- The raycast reads the renderer's crosshair, which is refreshed once per frame: a loaded runner
+-- draws far fewer frames than a workstation, so give it the ticks rather than failing on its frame
+-- rate.
 local beaconSeen = minecheck.waitFor(function()
   local pl = minecheck.getPlayer()
   if pl == nil then
@@ -83,7 +86,7 @@ local beaconSeen = minecheck.waitFor(function()
   end
   local t = minecheck.getTargetBlock(pl)
   return t ~= nil and t.x == bx and t.y == by and t.z == bz
-end, 30)
+end, 120)
 check(beaconSeen, "beacon visible in the client world")
 
 local beaconBlock = minecheck.getBlock({ x = bx, y = by, z = bz })
