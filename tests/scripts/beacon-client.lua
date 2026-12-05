@@ -43,6 +43,18 @@ local closed = minecheck.waitFor(function()
 end, 5)
 check(closed, "inventory closed after handshake")
 
+-- The pyramid and the beacon are placed relative to the player's stance, so that stance is where
+-- the beacon's coordinates come from — not the position the client is read at after the teleport
+-- below. A client that has just been moved reports a position that is still settling: CI read the
+-- pre-teleport height back, `- 1` then named the block under the beacon, and every check below
+-- aimed at the iron block instead. Nothing has moved the player since the join, so the stance and
+-- the server's `~` agree.
+local stance = minecheck.getPlayer()
+check(stance ~= nil, "player exists before the pyramid is built")
+local bx = math.floor(stance.pos.x)
+local by = math.floor(stance.pos.y) + 6
+local bz = math.floor(stance.pos.z)
+
 minecheck.runCommand("fill ~-4 ~2 ~-4 ~4 ~2 ~4 minecraft:iron_block")
 minecheck.runCommand("fill ~-3 ~3 ~-3 ~3 ~3 ~3 minecraft:iron_block")
 minecheck.runCommand("fill ~-2 ~4 ~-2 ~2 ~4 ~2 minecraft:iron_block")
@@ -56,15 +68,11 @@ local tpd = minecheck.waitFor(function()
 end, 10)
 check(tpd, "client sees the teleport onto the beacon")
 
-local landing = minecheck.getPlayer()
-check(landing ~= nil, "player exists after the teleport")
-local bx = math.floor(landing.pos.x)
-local by = math.floor(landing.pos.y) - 1
-local bz = math.floor(landing.pos.z)
-local chunkLoaded = minecheck.waitFor(function()
-  return minecheck.getBlock({ x = bx, y = by + 1, z = bz }) ~= nil
+local placed = minecheck.waitFor(function()
+  local b = minecheck.getBlock({ x = bx, y = by, z = bz })
+  return b ~= nil and b.id == "minecraft:beacon"
 end, 60)
-check(chunkLoaded, "client world loaded the chunk around the beacon")
+check(placed, "beacon placed at the stance's coordinates")
 
 minecheck.runCommand("setblock " .. bx .. " " .. by .. " " .. bz .. " minecraft:air")
 minecheck.runCommand("setblock " .. bx .. " " .. by .. " " .. bz .. " minecraft:beacon")

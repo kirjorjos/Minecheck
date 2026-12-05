@@ -39,16 +39,34 @@ minecheck.phase{
   timeout = 90,
   body = function()
     minecheck.expect(arena:apply(), "apply() restored the arena")
-    local chest = minecheck.getBlock({ x = o.x + 1, y = o.y + 1, z = o.z + 1 })
-    minecheck.expect(chest ~= nil and chest.id == "minecraft:chest", "the chest came back")
-    local leftover = minecheck.getBlock({ x = o.x, y = o.y + 1, z = o.z })
-    minecheck.expect(leftover ~= nil and leftover.id == "minecraft:air", "the added block was removed")
+    -- apply() writes the arena on the server thread, so the client receives the restored blocks a
+    -- tick or two later. Read them through a wait: a fast run otherwise checks the arena it has not
+    -- been sent yet, and reports the restore as having put nothing back.
+    minecheck.expect(
+      minecheck.waitFor(function()
+        local chest = minecheck.getBlock({ x = o.x + 1, y = o.y + 1, z = o.z + 1 })
+        return chest ~= nil and chest.id == "minecraft:chest"
+      end, 20),
+      "the chest came back"
+    )
+    minecheck.expect(
+      minecheck.waitFor(function()
+        local leftover = minecheck.getBlock({ x = o.x, y = o.y + 1, z = o.z })
+        return leftover ~= nil and leftover.id == "minecraft:air"
+      end, 20),
+      "the added block was removed"
+    )
     minecheck.expect(
       #minecheck.findNearbyEntities("minecraft:pig") > 0,
       "the arena pig came back"
     )
     minecheck.expect(minecheck.getWorldTime() == 6000, "world time was restored")
     minecheck.expect(minecheck.getWeather() == "clear", "weather was restored")
-    minecheck.expect(arena:matches(), "the arena matches after apply()")
+    minecheck.expect(
+      minecheck.waitFor(function()
+        return arena:matches()
+      end, 20),
+      "the arena matches after apply()"
+    )
   end,
 }
