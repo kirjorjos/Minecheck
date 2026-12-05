@@ -1,4 +1,7 @@
 {
+  "build": {
+    "jdk": 21
+  },
   "loaders": [
     "fabric",
     "forge",

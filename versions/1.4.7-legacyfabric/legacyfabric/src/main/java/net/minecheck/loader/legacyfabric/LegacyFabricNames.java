@@ -16,12 +16,12 @@ import net.minecraft.world.chunk.Chunk;
  * tile.stone}, {@code item.apple}). The lookups here translate between the two, so the rest of the
  * module can keep speaking the ids the Lua API documents.
  */
-final class LegacyFabricNames {
+public final class LegacyFabricNames {
 
   private LegacyFabricNames() {}
 
   /** This line's block for a modern id, or {@code null} when it has none. */
-  static Block block(String id) {
+  public static Block block(String id) {
     String wanted = gameId(LegacyFabricNbt.legacyId(id));
     // Air has no item form, so it has no name to look up in the table below.
     String bare = wanted.contains(":") ? wanted.substring(wanted.indexOf(':') + 1) : wanted;
@@ -60,7 +60,7 @@ final class LegacyFabricNames {
   }
 
   /** The modern id of a block, from this line's name for it. */
-  static String blockId(Block block) {
+  public static String blockId(Block block) {
     return block == null ? "minecraft:air" : LegacyFabricNbt.modernId(gameId(nameOf(block)));
   }
 
@@ -77,6 +77,11 @@ final class LegacyFabricNames {
    * block without an item form falls back to the single String field vanilla keeps beside the id.
    */
   private static String nameOf(Block block) {
+    if (block == net.minecheck.loader.legacyfabric.structure.MinecheckStructureCompat.BLOCK) {
+      // No item form to borrow a name from, and the name field this line keeps is the key its
+      // display name is looked up by — the block a script placed is the structure block.
+      return "structure_block";
+    }
     if (block.id >= 0 && block.id < Item.ITEMS.length && Item.ITEMS[block.id] != null) {
       return Item.ITEMS[block.id].getName();
     }

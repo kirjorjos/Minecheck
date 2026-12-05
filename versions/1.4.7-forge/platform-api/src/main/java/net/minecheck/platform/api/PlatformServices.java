@@ -26,20 +26,26 @@ public interface PlatformServices {
    * the {@code sendPacket}/{@code waitForPacket} script surface; scripts see an unavailable channel
    * as a false return rather than an error.
    */
-  net.minecheck.platform.api.net.NetworkPlatform network();
+  default net.minecheck.platform.api.net.NetworkPlatform network() {
+    return null;
+  }
 
   /**
    * The recipe viewer to bridge to (EMI/JEI/...), or {@code null} when none is installed or ready.
    * Loaders register one provider per installed viewer and resolve them via {@link
    * RecipeViewers#active(java.util.List)}, so an absent viewer is simply unavailable.
    */
-  RecipeViewer recipeViewer();
+  default RecipeViewer recipeViewer() {
+    return null;
+  }
 
   /**
    * A specific installed recipe viewer by id (see {@link RecipeViewers#byId(java.util.List,
    * String)}), or {@code null} when that viewer is not installed or ready.
    */
-  RecipeViewer recipeViewer(String id);
+  default RecipeViewer recipeViewer(String id) {
+    return null;
+  }
 
   /**
    * The client's saves directory as a script sees it, or {@code null} on a dedicated server — whose
@@ -54,5 +60,7 @@ public interface PlatformServices {
    * True when the loader has the mod with the given id loaded (e.g. {@code "jei"}), on either side.
    * Scripts branch on soft dependencies with this. Loaders override it with their own mod list.
    */
-  boolean isModLoaded(String modId);
+  default boolean isModLoaded(String modId) {
+    return false;
+  }
 }

@@ -74,7 +74,7 @@ public class ForgeEntrypoint {
     String mcVersion = Loader.instance().getMCVersionString().replace("Minecraft ", "").trim();
 
     dedicated = FMLCommonHandler.instance().getSide().isServer();
-    client = dedicated ? null : new ForgeClientPlatform(configDir);
+    client = dedicated ? null : new ForgeClientPlatform(configDir, this);
     clientHooks = dedicated ? null : new ForgeClientHooks();
     // Both sides have one. A dedicated server needs it to answer every server-side script action,
     // and a client needs it to query its integrated server; leaving it null when dedicated made the
@@ -144,6 +144,9 @@ public class ForgeEntrypoint {
             return false;
           }
         };
+
+    // The pre-1.9 backport: every node before 1.9 ships its own structure block.
+    net.minecheck.loader.forge.structure.MinecheckStructureCompat.register(this);
 
     TickClock.get().bind("forge");
 

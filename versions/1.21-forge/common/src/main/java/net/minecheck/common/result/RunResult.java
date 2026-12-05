@@ -49,7 +49,15 @@ public record RunResult(
   }
 
   public long passed() {
-    return expects.stream().filter(ExpectRecord::ok).count();
+    // A plain loop: this line ships to a Java 7 runtime, where a collection's stream() has no
+    // implementation to link against.
+    long passed = 0;
+    for (ExpectRecord record : expects) {
+      if (record.ok()) {
+        passed++;
+      }
+    }
+    return passed;
   }
 
   public long total() {

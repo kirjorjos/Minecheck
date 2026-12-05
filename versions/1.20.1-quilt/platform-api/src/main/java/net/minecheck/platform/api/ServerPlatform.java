@@ -127,6 +127,61 @@ public interface ServerPlatform {
   boolean setWeather(String weather);
 
   /**
+   * The directory of the server's world, where a structure block's saved {@code .nbt} file lives.
+   * {@code null} when the server has not started yet.
+   */
+  default java.nio.file.Path worldDirectory() {
+    return null;
+  }
+
+  /** The gamerules that make a test deterministic, as name to textual value. */
+  default java.util.Map<String, String> gameRules() {
+    return java.util.Map.of();
+  }
+
+  /** Sets one gamerule on the overworld; false when the server has no overworld. */
+  default boolean setGameRule(String name, String value) {
+    return false;
+  }
+
+  /** Places and configures a structure block directly, without a command. */
+  default boolean configureStructureBlock(
+      int x,
+      int y,
+      int z,
+      String name,
+      int sizeX,
+      int sizeY,
+      int sizeZ,
+      int offsetX,
+      boolean ignoreEntities,
+      String mode,
+      boolean showBoundingBox) {
+    return false;
+  }
+
+  /** Triggers SAVE on the structure block at that position. */
+  default boolean saveStructureBlock(int x, int y, int z) {
+    return false;
+  }
+
+  /** Triggers LOAD on the structure block at that position. */
+  default boolean loadStructureBlock(int x, int y, int z) {
+    return false;
+  }
+
+  /** Captures a region through the structure-template API; compressed structure NBT. */
+  default byte[] captureStructure(
+      int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
+    return null;
+  }
+
+  /** Places a captured structure payload at {@code (x,y,z)}. */
+  default boolean placeStructure(int x, int y, int z, byte[] structure) {
+    return false;
+  }
+
+  /**
    * True once this server's own overworld chunk generation has settled (no pending chunk work).
    * Mirrors {@link ClientPlatform#isWorldGenSettled()} for the dedicated-server case: a server
    * script can wait on this before e.g. asserting worldgen-related state, and it is never "not

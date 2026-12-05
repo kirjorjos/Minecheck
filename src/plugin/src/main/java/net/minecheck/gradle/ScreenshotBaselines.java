@@ -302,15 +302,20 @@ public final class ScreenshotBaselines {
   }
 
   /**
-   * The comparison list as labels: {@code <loader>/<file>.png}, from either that spelling or the
-   * {@code tests/baselines/…} paths the report writes. Anything else is dropped — this list decides
-   * a verdict and never touches a file.
+   * The comparison list as labels: {@code <loader>/<file>.png}, from either that spelling or a
+   * committed baseline path — {@code tests/baselines/…}, or {@code versions/tests/<mc>/baselines/…}
+   * for a node of the single tree. Anything else is dropped — this list decides a verdict and never
+   * touches a file.
    */
   private static Set<String> normalizeOnly(Set<String> only) {
     Set<String> labels = new TreeSet<>();
     for (String raw : only) {
       String label = raw.trim();
-      if (label.startsWith("tests/baselines/")) {
+      // Keep the label and drop whatever baseline root it was written under.
+      int baselines = label.lastIndexOf("/baselines/");
+      if (baselines >= 0) {
+        label = label.substring(baselines + "/baselines/".length());
+      } else if (label.startsWith("tests/baselines/")) {
         label = label.substring("tests/baselines/".length());
       }
       String[] parts = label.split("/");

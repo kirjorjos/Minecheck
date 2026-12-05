@@ -105,6 +105,32 @@ public class ForgeClientPlatform implements ClientPlatform {
     onClientThread(action);
   }
 
+  /**
+   * Runs {@code action} on the integrated server's thread — inline when already on it.
+   *
+   * <p>The world a client hosts is server state: its chunks, its block-change broadcasts, the
+   * entities the server ticks and the player it moves. A checkpoint capture or restore touches all
+   * of them, and that bookkeeping is plain maps the server thread updates as it ticks, so doing the
+   * same work from the client thread races that tick: a restore lands in the world yet its block
+   * updates are dropped, and the distance manager can see a chunk mid-update.
+   */
+  private <T> T onServerThread(java.util.function.Supplier<T> action) {
+    MinecraftServer server = mc().getSingleplayerServer();
+    if (server == null || server.isSameThread()) {
+      return action.get();
+    }
+    java.util.concurrent.CompletableFuture<T> done = new java.util.concurrent.CompletableFuture<>();
+    server.execute(
+        () -> {
+          try {
+            done.complete(action.get());
+          } catch (Throwable t) {
+            done.completeExceptionally(t);
+          }
+        });
+    return done.join();
+  }
+
   private volatile java.util.concurrent.CompletableFuture<Void> resourceReload;
   private volatile boolean reloadRequested;
 
@@ -1104,6 +1130,258 @@ public class ForgeClientPlatform implements ClientPlatform {
         p.getY(),
         p.getZ(),
         p.level.dimension().location().toString());
+  }
+
+  @Override
+  public java.nio.file.Path worldDirectory() {
+    MinecraftServer server = mc().getSingleplayerServer();
+    return server == null
+        ? null
+        : server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT);
+  }
+
+  @Override
+  public String playerNbt() {
+    return onServerThread(this::playerNbtNow);
+  }
+
+  private String playerNbtNow() {
+    Minecraft mc = mc();
+    MinecraftServer server = mc.getSingleplayerServer();
+    if (server == null || mc.player == null) {
+      return null;
+    }
+    net.minecraft.server.level.ServerPlayer player =
+        server.getPlayerList().getPlayer(mc.player.getUUID());
+    if (player == null) {
+      return null;
+    }
+    net.minecraft.nbt.CompoundTag tag = new net.minecraft.nbt.CompoundTag();
+    player.saveWithoutId(tag);
+    stripVolatile(tag);
+    return tag.toString();
+  }
+
+  @Override
+  public boolean restorePlayerNbt(String snbt) {
+    return onServerThread(() -> restorePlayerNbtNow(snbt));
+  }
+
+  private boolean restorePlayerNbtNow(String snbt) {
+    Minecraft mc = mc();
+    MinecraftServer server = mc.getSingleplayerServer();
+    if (server == null || mc.player == null || snbt == null) {
+      return false;
+    }
+    net.minecraft.server.level.ServerPlayer player =
+        server.getPlayerList().getPlayer(mc.player.getUUID());
+    if (player == null) {
+      return false;
+    }
+    try {
+      net.minecraft.nbt.CompoundTag tag = net.minecraft.nbt.TagParser.parseTag(snbt);
+      player.load(tag);
+      net.minecraft.nbt.ListTag pos = tag.getList("Pos", 6);
+      if (pos.size() == 3) {
+        player.teleportTo(pos.getDouble(0), pos.getDouble(1), pos.getDouble(2));
+      }
+      return true;
+    } catch (Exception e) {
+      LOG.log(java.util.logging.Level.WARNING, "Minecheck: could not restore player NBT", e);
+      return false;
+    }
+  }
+
+  @Override
+  public java.util.Map<String, String> gameRules() {
+    MinecraftServer server = mc().getSingleplayerServer();
+    if (server == null || server.overworld() == null) {
+      return java.util.Map.of();
+    }
+    java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
+    net.minecraft.nbt.CompoundTag rules = server.overworld().getGameRules().createTag();
+    for (String key : rules.getAllKeys()) {
+      out.put(key, rules.getString(key));
+    }
+    return out;
+  }
+
+  @Override
+  public boolean setGameRule(String name, String value) {
+    return integratedCommand("gamerule " + name + " " + value);
+  }
+
+  @Override
+  public byte[] captureStructure(
+      int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
+    return onServerThread(() -> captureStructureNow(x, y, z, sizeX, sizeY, sizeZ, ignoreEntities));
+  }
+
+  private byte[] captureStructureNow(
+      int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
+    MinecraftServer server = mc().getSingleplayerServer();
+    if (server == null) {
+      return null;
+    }
+    net.minecraft.server.level.ServerLevel level = server.overworld();
+    net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate template =
+        new net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate();
+    template.fillFromWorld(
+        level,
+        new net.minecraft.core.BlockPos(x, y, z),
+        new net.minecraft.core.BlockPos(sizeX, sizeY, sizeZ),
+        !ignoreEntities,
+        net.minecraft.world.level.block.Blocks.AIR);
+    net.minecraft.nbt.CompoundTag tag = template.save(new net.minecraft.nbt.CompoundTag());
+    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+    try {
+      net.minecraft.nbt.NbtIo.writeCompressed(tag, out);
+      return out.toByteArray();
+    } catch (java.io.IOException e) {
+      LOG.log(java.util.logging.Level.WARNING, "Minecheck: could not write structure NBT", e);
+      return null;
+    }
+  }
+
+  @Override
+  public boolean placeStructure(int x, int y, int z, byte[] structure) {
+    return onServerThread(() -> placeStructureNow(x, y, z, structure));
+  }
+
+  private boolean placeStructureNow(int x, int y, int z, byte[] structure) {
+    MinecraftServer server = mc().getSingleplayerServer();
+    if (server == null || structure == null) {
+      return false;
+    }
+    net.minecraft.server.level.ServerLevel level = server.overworld();
+    try {
+      net.minecraft.nbt.CompoundTag tag =
+          net.minecraft.nbt.NbtIo.readCompressed(new java.io.ByteArrayInputStream(structure));
+      net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate template =
+          new net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate();
+      template.load(tag);
+      net.minecraft.core.BlockPos pos = new net.minecraft.core.BlockPos(x, y, z);
+      template.placeInWorld(
+          level,
+          pos,
+          new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings(),
+          level.random);
+      return true;
+    } catch (java.io.IOException e) {
+      LOG.log(java.util.logging.Level.WARNING, "Minecheck: could not read structure NBT", e);
+      return false;
+    }
+  }
+
+  private static final java.util.Set<String> VOLATILE_PLAYER_TAGS =
+      java.util.Set.of(
+          "Air",
+          "Motion",
+          "XpSeed",
+          "foodTickTimer",
+          "foodExhaustionLevel",
+          "HurtTime",
+          "DeathTime",
+          "FallDistance",
+          "Fire",
+          "OnGround",
+          "PortalCooldown",
+          "TicksSinceLastVibration",
+          "LastDeathLocation",
+          "enteredNetherPosition",
+          "Score",
+          "warning_level",
+          "ticks_since_last_warning",
+          "last_warning");
+
+  private static void stripVolatile(net.minecraft.nbt.CompoundTag tag) {
+    for (String key : new java.util.ArrayList<>(tag.getAllKeys())) {
+      if (VOLATILE_PLAYER_TAGS.contains(key)) {
+        tag.remove(key);
+        continue;
+      }
+      net.minecraft.nbt.Tag value = tag.get(key);
+      if (value instanceof net.minecraft.nbt.CompoundTag child) {
+        stripVolatile(child);
+      } else if (value instanceof net.minecraft.nbt.ListTag list) {
+        for (net.minecraft.nbt.Tag element : list) {
+          if (element instanceof net.minecraft.nbt.CompoundTag child) {
+            stripVolatile(child);
+          }
+        }
+      }
+    }
+  }
+
+  @Override
+  public boolean configureStructureBlock(
+      int x,
+      int y,
+      int z,
+      String name,
+      int sizeX,
+      int sizeY,
+      int sizeZ,
+      int offsetX,
+      boolean ignoreEntities,
+      String mode,
+      boolean showBoundingBox) {
+    MinecraftServer server = mc().getSingleplayerServer();
+    if (server == null) {
+      return false;
+    }
+    net.minecraft.server.level.ServerLevel level = server.overworld();
+    net.minecraft.core.BlockPos pos = new net.minecraft.core.BlockPos(x, y, z);
+    net.minecraft.world.level.block.state.properties.StructureMode structureMode =
+        net.minecraft.world.level.block.state.properties.StructureMode.valueOf(mode);
+    level.setBlockAndUpdate(pos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+    level.setBlockAndUpdate(
+        pos,
+        net.minecraft.world.level.block.Blocks.STRUCTURE_BLOCK
+            .defaultBlockState()
+            .setValue(net.minecraft.world.level.block.StructureBlock.MODE, structureMode));
+    net.minecraft.world.level.block.entity.BlockEntity blockEntity = level.getBlockEntity(pos);
+    if (!(blockEntity
+        instanceof net.minecraft.world.level.block.entity.StructureBlockEntity structure)) {
+      return false;
+    }
+    structure.setStructureName(name);
+    structure.setStructureSize(new net.minecraft.core.BlockPos(sizeX, sizeY, sizeZ));
+    structure.setStructurePos(new net.minecraft.core.BlockPos(offsetX, 0, 0));
+    structure.setIgnoreEntities(ignoreEntities);
+    structure.setShowBoundingBox(showBoundingBox);
+    structure.setMode(structureMode);
+    structure.setChanged();
+    return true;
+  }
+
+  @Override
+  public boolean saveStructureBlock(int x, int y, int z) {
+    MinecraftServer server = mc().getSingleplayerServer();
+    if (server == null) {
+      return false;
+    }
+    net.minecraft.world.level.block.entity.BlockEntity blockEntity =
+        server.overworld().getBlockEntity(new net.minecraft.core.BlockPos(x, y, z));
+    return blockEntity
+            instanceof net.minecraft.world.level.block.entity.StructureBlockEntity structure
+        && structure.saveStructure();
+  }
+
+  @Override
+  public boolean loadStructureBlock(int x, int y, int z) {
+    MinecraftServer server = mc().getSingleplayerServer();
+    if (server == null) {
+      return false;
+    }
+    net.minecraft.server.level.ServerLevel level = server.overworld();
+    net.minecraft.world.level.block.entity.BlockEntity blockEntity =
+        level.getBlockEntity(new net.minecraft.core.BlockPos(x, y, z));
+    if (!(blockEntity
+        instanceof net.minecraft.world.level.block.entity.StructureBlockEntity structure)) {
+      return false;
+    }
+    return structure.loadStructure(level);
   }
 
   @Override

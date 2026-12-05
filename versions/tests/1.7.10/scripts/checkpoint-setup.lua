@@ -1,0 +1,115 @@
+-- The setup half of the checkpoint suite: a small arena with a block, a block entity, an entity,
+-- and pinned world state, captured as "arena" for every test in this session.
+minecheck.manifest{
+  phases = {
+    { name = "world", expectedSeconds = 20 },
+    { name = "arena", expectedSeconds = 10 },
+    { name = "capture", expectedSeconds = 8 },
+  },
+}
+
+minecheck.phase{
+  name = "world",
+  expectedSeconds = 20,
+  timeout = 180,
+  body = function()
+    if not minecheck.createWorld({ name = "minecheck_world", seed = 42, reuse = true }) then
+      minecheck.fail("createWorld failed")
+    end
+    minecheck.expect(minecheck.waitFor(minecheck.worldGenSettled, 120), "worldgen settled")
+    minecheck.expect(minecheck.setWorldTime(6000), "time pinned to noon")
+    minecheck.expect(minecheck.setWeather("clear"), "weather pinned to clear")
+    minecheck.runCommand("gamerule randomTickSpeed 3")
+  end,
+}
+
+-- The arena sits beside the player's spawn column, low enough that its chunks are already loaded.
+local p = minecheck.getPlayer()
+local origin = { x = math.floor(p.pos.x) + 8, y = math.floor(p.pos.y), z = math.floor(p.pos.z) + 8 }
+local region = {
+  origin = origin,
+  size = { x = 4, y = 3, z = 4 },
+}
+_G.CHECKPOINT_ARENA = { origin = origin, region = region }
+
+minecheck.phase{
+  name = "arena",
+  expectedSeconds = 10,
+  timeout = 120,
+  body = function()
+    local o = origin
+    minecheck.runCommand(
+      "fill " .. o.x .. " " .. o.y .. " " .. o.z .. " "
+        .. (o.x + 3) .. " " .. (o.y + 2) .. " " .. (o.z + 3) .. " minecraft:air"
+    )
+    local function set(dx, dy, dz, block)
+      minecheck.runCommand(
+        "setblock " .. (o.x + dx) .. " " .. (o.y + dy) .. " " .. (o.z + dz) .. " " .. block
+      )
+    end
+    for x = 0, 3 do
+      for z = 0, 3 do
+        set(x, 0, z, "minecraft:stone")
+      end
+    end
+    set(1, 1, 1, "minecraft:chest")
+    set(2, 1, 2, "minecraft:oak_sign")
+    minecheck.runCommand(
+      "summon minecraft:pig "
+        .. (o.x + 1.5) .. " " .. (o.y + 1) .. " " .. (o.z + 2.5)
+        .. " {NoAI:1b,NoGravity:1b,Silent:1b,CustomName:\"arena-pig\"}"
+    )
+    minecheck.expect(
+      minecheck.waitFor(function()
+        local chest = minecheck.getBlock({ x = o.x + 1, y = o.y + 1, z = o.z + 1 })
+        return chest ~= nil and chest.id == "minecraft:chest"
+      end, 10),
+      "the arena chest reached the client"
+    )
+    minecheck.expect(
+      minecheck.waitFor(function()
+        return #minecheck.findNearbyEntities("minecraft:pig") > 0
+      end, 10),
+      "the arena pig reached the client"
+    )
+  end,
+}
+
+minecheck.phase{
+  name = "capture",
+  expectedSeconds = 8,
+  timeout = 60,
+  body = function()
+    -- This line has no `NoGravity` (it arrives in 1.8), so the pig keeps settling onto the arena
+    -- floor for a few ticks after `summon`, and its Pos/Motion/OnGround are part of the captured
+    -- entity: read twice a tick apart, the same arena differs. Let it come to rest first.
+    minecheck.wait(0.5)
+    minecheck.structureBlock{
+      pos = { x = origin.x - 1, y = origin.y, z = origin.z },
+      size = { x = 4, y = 3, z = 4 },
+      name = "minecheck:debug",
+      mode = "SAVE",
+      ignoreEntities = true,
+      showBoundingBox = false,
+    }
+    minecheck.expect(
+      minecheck.waitFor(function()
+        local b = minecheck.getBlock({ x = origin.x - 1, y = origin.y, z = origin.z })
+        return b ~= nil and b.id == "minecraft:structure_block"
+      end, 10),
+      "the structure block helper placed its block"
+    )
+    local arena = minecheck.checkpoint{
+      name = "arena",
+      region = region,
+      entities = true,
+      player = true,
+      world = true,
+    }
+    minecheck.observe("checkpoint_digest", arena:digest())
+    minecheck.expect(arena:matches(), "the freshly captured arena matches itself")
+    if not arena:matches() then
+      minecheck.fail("the arena did not match immediately after capture")
+    end
+  end,
+}

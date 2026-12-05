@@ -3,6 +3,7 @@ import java.io.FileInputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import java.util.zip.ZipFile
 import net.minecheck.gradle.LaunchDescriptor
 
 plugins {
@@ -96,7 +97,36 @@ val jeiVersion = "19.8.2.99"
 val reiVersion = "16.0.799+fabric"
 val clothConfigVersion = "15.0.140+fabric"
 val architecturyVersion = "13.0.12+fabric"
+
+// Cloth Config ships its `me.shedaniel.math` library as a nested jar, and a development run does
+// not expand Jar-in-Jar for classpath mods — while REI links against those classes directly
+// (`me.shedaniel/math/Point` in `ClientInternals`). So the dev launch is handed the library as a
+// mod of its own. The Forge build of the same Cloth version has the classes merged in, so only the
+// loaders Quilt shares its dependencies with need it.
 val basicMathVersion = "0.6.1"
+val basicMathJar = layout.buildDirectory.file("minecheck/cloth-basic-math-$basicMathVersion.jar")
+val extractBasicMath =
+  tasks.register("extractBasicMath") {
+    val cloth =
+      configurations.detachedConfiguration(
+        dependencies.create("maven.modrinth:cloth-config:$clothConfigVersion") {
+          isTransitive = false
+        }
+      )
+    inputs.files(cloth)
+    outputs.file(basicMathJar)
+    doLast {
+      val out = basicMathJar.get().asFile
+      out.parentFile.mkdirs()
+      val nested = "META-INF/jars/basic-math-$basicMathVersion.jar"
+      ZipFile(cloth.singleFile).use { zip ->
+        val entry =
+          zip.getEntry(nested)
+            ?: throw GradleException("$nested is not in ${cloth.singleFile.name}")
+        zip.getInputStream(entry).use { input -> out.outputStream().use { input.copyTo(it) } }
+      }
+    }
+  }
 
 dependencies {
 
@@ -118,6 +148,9 @@ dependencies {
   // A plain library (no Minecraft classes), so it goes on the classpath rather than through
   // unimined's mod remapping; the development loader still discovers it by its fabric.mod.json.
   implementation(fabricClasses)
+  // A plain library (no Minecraft classes), so it goes on the classpath rather than through
+  // unimined's mod remapping; the development loader still discovers it by its quilt.mod.json.
+  implementation(files(basicMathJar).builtBy(extractBasicMath))
   // Fabric API, not QFAPI: QFAPI has no 1.21.1 release (issue #288), so a 1.21.1 Quilt instance
   // could not install what a jar built against it demands. Quilt Loader loads Fabric API as-is.
   add("modImplementation", "net.fabricmc.fabric-api:fabric-api:0.116.18+1.21.1")

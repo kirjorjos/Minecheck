@@ -87,10 +87,19 @@ for _ = 1, 40 do
   end
   -- pos is the entity's feet, so aim a little above them rather than at the feet themselves.
   minecheck.lookAt(t.pos.x, t.pos.y + 0.4, t.pos.z)
-  minecheck.press("key.attack", 0.7)
+  -- Hold the attack until the swing lands: a press that starts and ends between two client ticks is
+  -- never sampled, and a busy runner draws few of them.
+  minecheck.press("key.attack", 2, function()
+    return target() == nil
+  end)
 end
 minecheck.expect(killed, "punched the target to death")
-minecheck.expect(#minecheck.findNearbyEntities(TARGET_TYPE) == 0, "the client no longer sees it")
+minecheck.expect(
+  minecheck.waitFor(function()
+    return #minecheck.findNearbyEntities(TARGET_TYPE) == 0
+  end, 30),
+  "the client no longer sees it"
+)
 
 if not phase then
   local left = minecheck.leaveWorld(60)

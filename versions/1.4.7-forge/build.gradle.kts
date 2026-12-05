@@ -345,7 +345,16 @@ val buildServerMcpClasses by
         for (entry in jar.entries()) {
           if (entry.isDirectory || !entry.name.endsWith(".class")) continue
           val internal = entry.name.removeSuffix(".class")
-          if (!(classes[internal] ?: internal).startsWith("net/minecraft/")) continue
+          if (!(classes[internal] ?: internal).startsWith("net/minecraft/")) {
+            // Anonymous inner classes are not in `joined.srg`: `amq$1` belongs to `amq`, and MCP
+            // keeps the inner part, so the outer class supplies the name. Leaving them out dropped
+            // the class from the overlay while `Block` kept referring to it, which was a
+            // `NoClassDefFoundError` the first time a plant grew near spawn.
+            val cut = internal.lastIndexOf('$')
+            val outer = if (cut > 0) classes[internal.substring(0, cut)] else null
+            if (outer == null || !outer.startsWith("net/minecraft/")) continue
+            classes[internal] = outer + internal.substring(cut)
+          }
           serverClasses[internal] = jar.getInputStream(entry).use { it.readBytes() }
         }
       }

@@ -132,6 +132,9 @@ public final class LegacyFabricEntrypoint implements ModInitializer {
           }
         };
 
+    // The pre-1.9 backport: every node before 1.9 ships its own structure block.
+    net.minecheck.loader.legacyfabric.structure.MinecheckStructureCompat.register();
+
     TickClock.get().bind("legacyfabric");
 
     MinecheckBootstrap.init(services, engine -> this.engine = engine);

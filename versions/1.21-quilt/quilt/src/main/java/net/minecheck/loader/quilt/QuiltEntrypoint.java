@@ -21,6 +21,8 @@ import net.minecheck.platform.api.RecipeViewers;
 import net.minecheck.platform.api.ServerPlatform;
 import net.minecheck.platform.api.net.NetworkPlatform;
 import net.minecheck.platform.yarn.EmiRecipeViewer;
+import net.minecheck.platform.yarn.JeiRecipeViewer;
+import net.minecheck.platform.yarn.ReiRecipeViewer;
 import net.minecheck.platform.yarn.YarnClientNetworkPlatform;
 import net.minecheck.platform.yarn.YarnClientPlatform;
 import net.minecheck.platform.yarn.YarnServerNetworkPlatform;
@@ -50,6 +52,13 @@ public class QuiltEntrypoint implements ModInitializer {
     final List<RecipeViewer> viewers = new ArrayList<>();
     if (!server && QuiltLoader.isModLoaded("emi")) {
       viewers.add(new EmiRecipeViewer());
+    }
+    if (!server && QuiltLoader.isModLoaded("jei")) {
+      viewers.add(new JeiRecipeViewer());
+    }
+    // REI's mod id is `roughlyenoughitems`; the provider reports the short id `rei`.
+    if (!server && QuiltLoader.isModLoaded("roughlyenoughitems")) {
+      viewers.add(new ReiRecipeViewer());
     }
 
     PlatformServices services =

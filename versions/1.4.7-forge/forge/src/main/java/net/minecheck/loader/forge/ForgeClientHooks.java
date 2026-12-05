@@ -1,7 +1,9 @@
 package net.minecheck.loader.forge;
 
+import java.util.Locale;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityClientPlayerMP;
+import net.minecraft.client.settings.GameSettings;
 import net.minecraft.util.MovementInput;
 import net.minecraftforge.client.event.sound.PlaySoundEvent;
 import net.minecraftforge.event.ForgeSubscribe;
@@ -34,6 +36,30 @@ public final class ForgeClientHooks {
   @ForgeSubscribe
   public void onPlaySound(PlaySoundEvent event) {
     ForgeSilentSound.refuse(event);
+  }
+
+  /**
+   * Canonicalises the language code the client is about to load.
+   *
+   * <p>1.4.7 reads its translations by exact file name ({@code lang/xx_YY.lang}) and hands the
+   * {@code options.txt} value straight to that lookup, while a modern client — and so the pinned
+   * capture profile — writes the lowercase {@code en_us}. The lookup then finds no file, and the
+   * client's own startup dies before a world exists. The code is canonicalised here, before the
+   * client reads its settings, which is what the newer lines' case-insensitive lookup does.
+   */
+  static void canonicaliseLanguage() {
+    Minecraft client = Minecraft.getMinecraft();
+    if (client == null) {
+      return;
+    }
+    GameSettings settings = client.gameSettings;
+    if (settings == null || settings.language == null) {
+      return;
+    }
+    String code = settings.language;
+    if (code.matches("[a-z]{2}_[a-z]{2}")) {
+      settings.language = code.substring(0, 2) + "_" + code.substring(3).toUpperCase(Locale.ROOT);
+    }
   }
 
   /** Polls the camera's input and clears the movement input vanilla is about to tick. */

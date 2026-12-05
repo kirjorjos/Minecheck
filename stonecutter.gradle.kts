@@ -3,19 +3,97 @@
 // evaluated in this tree, which is how 4.0.0 shipped without any suite running.
 
 import net.minecheck.gradle.MinecheckLifecycleTest
+import net.minecheck.gradle.MinecheckPathCheck
 import net.minecheck.gradle.MinecheckScreenshotBaselines
 
 plugins {
   id("dev.kikugie.stonecutter")
   id("net.minecheck")
+  id("com.diffplug.spotless") version "8.10.2"
 }
 
+repositories { mavenCentral() }
+
+// The formatting gate every suite runs. The 3.x single-loader root applied spotless in
+// build.gradle.kts; in this tree that file is never evaluated (Stonecutter installs this one), so
+// the gate was silently gone and a passing run could leave unformatted sources behind. These are
+// the sources every node builds from - the plugin is its own build with its own check, and the
+// per-node build scripts are imported, not ours to reflow - so one gate per run is one gate per
+// node.
+configure<com.diffplug.gradle.spotless.SpotlessExtension> {
+  java {
+    target("src/**/*.java")
+    targetExclude("src/plugin/**")
+    googleJavaFormat("1.28.0")
+    removeUnusedImports()
+    importOrder()
+    formatAnnotations()
+    replaceRegex(
+      "collapseEmptyCatch",
+      "(catch\\s*\\([^)]*\\)[ \\t]*)\\{[ \\t]*\\r?\\n[ \\t]*\\}",
+      "$1{ }",
+    )
+    trimTrailingWhitespace()
+    endWithNewline()
+  }
+}
+
+// The shared node matrix's module job asks the root for one task - `checkModule` unless
+// `.github/metadata.json` renames it - and this tree cannot answer that from the file the 3.x root
+// kept it in, because Stonecutter installs this script and never evaluates that one. The plugin is
+// an included build rather than a subproject, so its formatting and its tests are reached through
+// it.
+val pluginBuild = gradle.includedBuilds.first { it.projectDir.name == "plugin" }
+
+tasks.register("checkModule") {
+  group = "minecheck"
+  description = "Runs the formatting gate and the Gradle plugin's own tests"
+  dependsOn("spotlessCheck", pluginBuild.task(":spotlessCheck"), pluginBuild.task(":test"))
+}
+
+val loaderModules = listOf("fabric-mod", "quilt-mod", "forge-mod", "neoforge-mod")
+
+fun loaderJarDir(module: String): File = file("src/${module.removeSuffix("-mod")}/mod/build/libs")
+
+/**
+ * The `<n>` of a `-dev-<n>` jar name built from [version], or null for anything else.
+ *
+ * Scoping on the version is what resets the counter: bump major, minor or patch and no jar matches,
+ * so the next local build starts at 1 again instead of continuing a number that belonged to the
+ * previous release.
+ */
+fun devTagOf(name: String, version: String): Int? =
+  Regex("-${Regex.escape(version)}-dev-(\\d+)\\.jar$").find(name)?.groupValues?.get(1)?.toInt()
+
+/**
+ * The tag this build's drop-in jars carry, or 0 in CI.
+ *
+ * `-dev-<n>` is local-only and auto-incrementing: CI builds unclassified so a release asset name
+ * stays stable, while a local build takes the next free number across every loader's `build/libs`,
+ * so several local builds can sit in one mods folder at once and one build pairs all three of its
+ * jars under the same tag. The 3.x root computed this in build.gradle.kts, which this tree never
+ * evaluates, so every module's `productionJar` - which reads it while being created, and which any
+ * task listing creates - failed on the missing key.
+ */
+val localDevTag: Int =
+  if (providers.environmentVariable("CI").orNull?.isNotBlank() == true) 0
+  else
+    (loaderModules
+      .map(::loaderJarDir)
+      .filter { it.isDirectory }
+      .flatMap { dir -> dir.listFiles()?.toList().orEmpty() }
+      .mapNotNull { devTagOf(it.name, project.version.toString()) }
+      .maxOrNull() ?: 0) + 1
+
+extra["localDevTag"] = localDevTag
+
+// Settings decides which nodes this build includes (see `scopedNodes` there). Registering a suite
+// for a node outside that list would make the build resolve a project that does not exist, and
+// registering all 65 is what made every build configure the whole tree.
 val nodeNames: List<String> =
-  ((groovy.json.JsonSlurper().parse(file("versions.json")) as Map<*, *>)["versions"] as List<*>)
-    .mapNotNull { raw ->
-      val parts = (raw as String).split(':')
-      if (parts.size == 3) parts[0] else null
-    }
+  (gradle.extensions.extraProperties.properties["minecheck.nodes"] as? List<*>)?.map {
+    it.toString()
+  } ?: error("settings.gradle.kts did not publish the node list")
 
 /**
  * The tests tree a node runs. The 1.21.4 nodes use the tree's own `tests/`; every other node uses
@@ -58,6 +136,38 @@ val nodeProfileScale =
 val nodeProfileChat =
   providers.gradleProperty("minecheck.screenshot.chat").map(String::toBoolean).orElse(false)
 
+/**
+ * Whether a run shows its frames on the machine's own display. The frames go to Minecheck's view
+ * window and the game's own window stays unmapped, so a watched run cannot be focused and cannot
+ * take the mouse. `MINECHECK_VISIBLE=true` is the local switch; `-Pminecheck.visible` is the same
+ * answer for a caller that already passes properties.
+ */
+val nodeVisible =
+  providers
+    .gradleProperty("minecheck.visible")
+    .orElse(providers.environmentVariable("MINECHECK_VISIBLE"))
+    .map { it.trim().toBoolean() }
+    .orElse(false)
+
+/** The in-script tests a run keeps (`MINECHECK_TESTS=a,b`); absent means the script's own plan. */
+val nodeTests =
+  providers
+    .gradleProperty("minecheck.tests")
+    .orElse(providers.environmentVariable("MINECHECK_TESTS"))
+
+/** The suite tasks each node's aggregate runs, split by the side they test (see [nodeLifecycle]). */
+val nodeClientSuites = mutableMapOf<String, List<String>>()
+val nodeServerSuites = mutableMapOf<String, List<String>>()
+val suiteHasServer = mutableMapOf<String, Boolean>()
+
+/**
+ * The per-node shape checks ([MinecheckPathCheck]), one per side the node has suites for. They are
+ * not part of a side: they read what the side's suites left in the run dirs, so a general run of
+ * both sides verifies both shapes and a `-client`/`-server` alias verifies only its own.
+ */
+val nodeClientPathChecks = mutableMapOf<String, String>()
+val nodeServerPathChecks = mutableMapOf<String, String>()
+
 /** Registers one game-boot suite for [node] and returns its task name. */
 fun nodeLifecycle(
   node: String,
@@ -76,9 +186,23 @@ fun nodeLifecycle(
   tasks.register<MinecheckLifecycleTest>(taskName) {
     group = "minecheck"
     this.description = description
+    // A suite is the last chance to notice the tree is not formatted, and the first thing that
+    // compiles it: apply before, so what passes here is what a push would carry.
+    dependsOn(":spotlessApply")
 
     loaderTask.set(":$node:runClient")
     dependsOn(":$node:devHelperClientLaunch")
+
+    providers.gradleProperty("minecheck.viewWindow").orNull?.let { value ->
+      getViewWindow().set(value.trim().toBoolean())
+    }
+    providers.gradleProperty("minecheck.progressBar").orNull?.let { value ->
+      getProgressBar().set(value.trim().toBoolean())
+    }
+    if (nodeVisible.get()) {
+      getVisible().set(true)
+    }
+    nodeTests.orNull?.let { value -> getTests().set(value) }
     clientLaunchFile.set(layout.projectDirectory.file("$runRoot/build/minecheck/client-launch.txt"))
 
     this.script.set(script)
@@ -103,10 +227,23 @@ fun nodeLifecycle(
       )
       serverRunDir.set(file("$runRoot/run/server").absolutePath)
       worldName.set("minecheck_world")
+      // One template per node. A world another line generated is not this line's world: 1.4.7
+      // reads no `generatorName` from a newer level and falls back to generated terrain, and a
+      // level it wrote is not the chunk format a 1.21 line expects to read back.
+      serverWorldTemplate.set(file("$runRoot/build/minecheck/server-world-template").absolutePath)
       serverPort.set("25565")
       levelSeed.set("0")
+      // 1.4.7's flat generator reads `generator-settings` as its own layer string, not as the flat
+      // world's JSON declaration: given the JSON it gives up and generates the default terrain,
+      // which put the fixtures' fixed coordinates inside generated ground. Its built-in flat preset
+      // is exactly the declared layers (bedrock, two dirt, grass), so asking for no declaration is
+      // the same world.
+      if (node.startsWith("1.4.7-")) {
+        serverGeneratorSettings.set("")
+      }
     }
   }
+  suiteHasServer[taskName] = serverScript != null
   return taskName
 }
 
@@ -120,6 +257,7 @@ fun nodeShots(node: String, loader: String): String {
   tasks.register<MinecheckLifecycleTest>(runTask) {
     group = "minecheck"
     description = "Captures the $loader screenshots from the $node client"
+    dependsOn(":spotlessApply")
     loaderTask.set(":$node:runClient")
     dependsOn(":$node:devHelperClientLaunch")
     clientLaunchFile.set(layout.projectDirectory.file("$runRoot/build/minecheck/client-launch.txt"))
@@ -316,29 +454,146 @@ nodeNames.forEach { node ->
     }
     suites += taskName
   }
-  if (has("screenshots-client.lua") && file("$testsRoot/baselines/$loader").isDirectory) {
+  if (has("checkpoint-client.lua")) {
+    suites +=
+      nodeLifecycle(
+        node,
+        "checkpoint",
+        "Runs the $node checkpoint suite (structure-block capture, matches/apply, entry restore)",
+        "checkpoint-client.lua",
+        coordinator = "checkpoint-client.lua",
+      )
+  }
+  if (has("checkpoint-server-client.lua") && has("checkpoint-server.lua")) {
+    suites +=
+      nodeLifecycle(
+        node,
+        "checkpoint-server",
+        "Runs the $node checkpoint suite on the dedicated server (region, entities, world state)",
+        "checkpoint-server-client.lua",
+        serverScript = "checkpoint-server.lua",
+      )
+  }
+  if (has("checkpoint-fail-client.lua")) {
+    suites +=
+      nodeLifecycle(
+        node,
+        "checkpoint-fail",
+        "Verifies the $node checkpoint suite restores a failed test's entry and keeps running",
+        "checkpoint-fail-client.lua",
+        coordinator = "checkpoint-fail-client.lua",
+        expectFailure = true,
+      )
+  }
+  // A node declares its screenshots by vendoring the script, not by owning a baseline tree. A loader
+  // whose tree does not exist yet has to run all the same: every capture then reports as an addition,
+  // and the post-merge chore writes that tree from the run - the first commit a new loader's
+  // baselines ever get. Gating on the directory left such a node without a shots task at all, so
+  // nothing reported the captures and nothing could ever create the tree they belong in.
+  if (has("screenshots-client.lua")) {
     suites += nodeShots(node, loader)
   }
 
-  // The aggregate runs the same six tasks each 3.x branch's CI ran: the standard lifecycle, the
-  // fail path, the two multi-suite sessions and the screenshots. The individual per-suite tasks stay
+  // The aggregate runs the same set each 3.x branch's CI ran: the standard lifecycle, the fail
+  // path, the multi-suite sessions and the screenshots. The individual per-suite tasks stay
   // registered for debugging one scenario, but running them all here would boot the same server
   // twice for every phase.
+  //
+  // That set is also what the `test:` aliases are built from, split by the side a suite tests: one
+  // with a server script drives a dedicated server, one without runs in the client's own integrated
+  // one. Splitting by the scripts a node actually has, rather than by a list of names, is what
+  // keeps `test:<node>-client` and `test-<node>` from drifting apart.
+  val aggregateSuffixes =
+    listOf("lifecycle", "fail", "server", "client", "handoff", "checkpoint", "shots")
+  val aggregateSuites = suites.filter { suite -> aggregateSuffixes.any { suite.endsWith("-$it") } }
+  nodeClientSuites[node] = aggregateSuites.filter { suiteHasServer[it] != true }
+  nodeServerSuites[node] = aggregateSuites.filter { suiteHasServer[it] == true }
+
+  // The shape each side claims is checked from the logs it just wrote: the client-side suites must
+  // have run with the client hosting the world (nothing written to the server run dir while they
+  // ran), and the server-side suites must have launched a dedicated server that ran a script. The
+  // client check is ordered into the gap between the sides - the server suites' logs come after it,
+  // and would otherwise look like a server that ran during an integrated one.
+  val clientSuites = nodeClientSuites[node].orEmpty()
+  val serverSuites = nodeServerSuites[node].orEmpty()
+  if (clientSuites.isNotEmpty()) {
+    val check = "test-$node-path-client"
+    tasks.register<MinecheckPathCheck>(check) {
+      group = "minecheck"
+      description = "Verifies the $node client suites ran with the client hosting the world"
+      dedicated.set(false)
+      clientLog.set(
+        layout.projectDirectory.file("versions/$node/run/client/logs/client-client.log")
+      )
+      serverLogs.set(layout.projectDirectory.dir("versions/$node/run/server/logs"))
+      report.set(
+        layout.projectDirectory.file("versions/$node/build/minecheck/shape-client.txt")
+      )
+      mustRunAfter(*clientSuites.toTypedArray())
+    }
+    // Gradle only has "after": the ordering is declared on the side that has to wait, so the server
+    // suites wait for the client check rather than the check racing ahead of them.
+    serverSuites.forEach { suite -> tasks.getByPath(":$suite").mustRunAfter(check) }
+    nodeClientPathChecks[node] = check
+  }
+  if (serverSuites.isNotEmpty()) {
+    val check = "test-$node-path-server"
+    tasks.register<MinecheckPathCheck>(check) {
+      group = "minecheck"
+      description = "Verifies the $node dedicated-server suites launched and scripted a server"
+      dedicated.set(true)
+      clientLog.set(layout.projectDirectory.file("versions/$node/run/client/logs/client.log"))
+      serverLogs.set(layout.projectDirectory.dir("versions/$node/run/server/logs"))
+      report.set(
+        layout.projectDirectory.file("versions/$node/build/minecheck/shape-server.txt")
+      )
+      mustRunAfter(*serverSuites.toTypedArray())
+    }
+    nodeServerPathChecks[node] = check
+  }
+
   val aggregate = "test-$node"
   tasks.register(aggregate) {
     group = "minecheck"
-    description = "Runs every lifecycle suite for the $node node"
-    dependsOn(
-      suites.filter { it.endsWith("-lifecycle") || it.endsWith("-fail") || it.endsWith("-server") || it.endsWith("-client") || it.endsWith("-handoff") || it.endsWith("-shots") }
-    )
+    description = "Runs every lifecycle suite for the $node node and verifies both shapes"
+    dependsOn(aggregateSuites)
+    dependsOn(listOfNotNull(nodeClientPathChecks[node], nodeServerPathChecks[node]))
   }
   nodeAggregates += aggregate
 }
+
+// The alias projects turn these into `test:<node>`, `test:<loader>` and `test:<version>`.
+gradle.extensions.extraProperties.set("minecheck.nodeClientSuites", nodeClientSuites)
+
+gradle.extensions.extraProperties.set("minecheck.nodeServerSuites", nodeServerSuites)
+
+gradle.extensions.extraProperties.set("minecheck.nodeClientPathChecks", nodeClientPathChecks)
+
+gradle.extensions.extraProperties.set("minecheck.nodeServerPathChecks", nodeServerPathChecks)
 
 tasks.register("testNodes") {
   group = "minecheck"
   description = "Runs the lifecycle suites of every Stonecutter node (scripts/test_all_nodes.sh)"
   dependsOn(nodeAggregates)
+}
+
+// The aggregate the shared CI runs once per loader. Before every version lived in one tree it was
+// the loader's only node; in the tree that is its 1.21.4 node, and `testNodes` runs the rest.
+listOf("fabric", "forge", "neoforge", "quilt").forEach { loader ->
+  val node = "1.21.4-$loader"
+  if (node in nodeNames) {
+    // The loader name in `.github/metadata.json` is lowercase (`neoforge`), so the task the matrix
+    // derives is `testNeoforgeAll`; the historical spelling stays as an alias.
+    val names = mutableListOf("test${loader.replaceFirstChar { it.uppercase() }}All")
+    if (loader == "neoforge") names += "testNeoForgeAll"
+    names.forEach { name ->
+      tasks.register(name) {
+        group = "minecheck"
+        description = "Runs every lifecycle suite of the $loader 1.21.4 node"
+        dependsOn("test-$node")
+      }
+    }
+  }
 }
 
 // The node whose state the committed sources are written in. Stonecutter rewrites this line when

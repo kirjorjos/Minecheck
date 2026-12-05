@@ -1,7 +1,7 @@
 package net.minecheck.common.bootstrap;
 
-import java.io.File;
 import java.io.IOException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -79,6 +79,7 @@ public final class MinecheckBootstrap {
 
       // Run-level client switches, read once before the engine starts so nothing in a tick can
       // disagree with the config the run was given.
+      net.minecheck.platform.api.ViewWindow viewWindow = null;
       if (services.client() != null) {
         services.client().setVanillaCameraRestored(config.restoreVanillaCamera());
         // At most one window, ever: the view window replaces the game's own (hideGameWindow) and
@@ -88,12 +89,12 @@ public final class MinecheckBootstrap {
               "Minecheck: viewWindow is on but hideGameWindow is off — the client's own window is"
                   + " the run's one window, so no view window is opened");
         } else if (config.viewWindow()) {
-          net.minecheck.platform.api.ViewWindow window =
+          viewWindow =
               net.minecheck.platform.api.ViewWindow.open(
                   String.format("Minecheck — %s", services.minecraftVersion()),
                   services.client()::virtualKey);
-          if (window != null) {
-            services.client().setViewWindow(window);
+          if (viewWindow != null) {
+            services.client().setViewWindow(viewWindow);
           }
         }
       }
@@ -119,6 +120,9 @@ public final class MinecheckBootstrap {
               configManager.resultFile(),
               System::currentTimeMillis,
               plugins);
+      engine.setProgressListener(
+          new net.minecheck.common.progress.ProgressReporter(
+              config.progressBar() ? viewWindow : null));
       if (onEngineStarted != null) {
         onEngineStarted.accept(engine);
       }
@@ -148,31 +152,29 @@ public final class MinecheckBootstrap {
       return;
     }
     Files.createDirectories(runDir);
-    copyTree(source.toFile(), runDir.toFile());
+    copyTree(source, runDir);
     LOG.info(String.format("Minecheck: staged server run dir from %s into %s", source, runDir));
   }
 
   /**
-   * Copies {@code source} over {@code target}, one directory at a time.
+   * Copies a directory tree into the run dir.
    *
-   * <p>Plain recursion rather than {@code Files.walk}: this module ships as Java 7 bytecode (see
-   * {@code minecheck.downgradeTo}), and the downgrader's Java 8 stubs for the stream-returning
-   * methods have no body, so walking the tree that way crashed the dedicated server at preInit with
-   * {@code MissingStubError}. Files and directories are the only things it copies either way.
+   * <p>Deliberately a recursive {@link DirectoryStream} walk rather than {@code Files.walk}: the
+   * 1.4.7 build is downgraded to Java 7, and jvmdg replaces every Java 8 API call with a stub — its
+   * {@code Files.walk} stub has no body, so the dedicated server threw {@code MissingStubError}
+   * while staging a handoff world, during {@code preInit}, before it could listen.
    */
-  private static void copyTree(File source, File target) throws IOException {
-    File[] children = source.listFiles();
-    if (children == null) {
-      return;
-    }
-    for (File child : children) {
-      File destination = new File(target, child.getName());
-      if (child.isDirectory()) {
-        Files.createDirectories(destination.toPath());
-        copyTree(child, destination);
-      } else {
-        Files.createDirectories(destination.getParentFile().toPath());
-        Files.copy(child.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING);
+  private static void copyTree(Path dir, Path runDir) throws IOException {
+    try (DirectoryStream<Path> children = Files.newDirectoryStream(dir)) {
+      for (Path child : children) {
+        Path target = runDir.resolve(child.getFileName().toString());
+        if (Files.isDirectory(child)) {
+          Files.createDirectories(target);
+          copyTree(child, target);
+        } else {
+          Files.createDirectories(target.getParent());
+          Files.copy(child, target, StandardCopyOption.REPLACE_EXISTING);
+        }
       }
     }
   }

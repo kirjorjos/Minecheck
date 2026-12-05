@@ -162,7 +162,7 @@ val strippedForgeJar = layout.buildDirectory.file("minecheck/forge/forge-run.jar
  */
 fun forgeJarSource(): File {
   fileTree(gradle.gradleUserHomeDir.resolve("caches/unimined")) {
-      include("**/forge-$mcVersion*-mcp-at.jar")
+      include("**/forge-$mcVersion-*-mcp-at.jar")
     }
     .files
     .maxByOrNull { it.lastModified() }
