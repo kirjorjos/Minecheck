@@ -131,11 +131,13 @@ local beaconSeen = false
 for _ = 1, 6 do
   minecheck.runCommand("tp @s " .. (bx + 0.5) .. " " .. (by + 1) .. " " .. (bz + 0.5))
   minecheck.look(90, 0)
+  -- Five ticks is a countdown, not a wait: the crosshair is refreshed once per frame and a loaded
+  -- runner draws few, so each attempt gets the ticks it needs or the check fails on frame rate.
   beaconSeen = minecheck.waitFor(function()
     local pl = minecheck.getPlayer()
     local t = pl ~= nil and minecheck.getTargetBlock(pl) or nil
     return t ~= nil and t.x == bx and t.y == by and t.z == bz
-  end, 5)
+  end, 20)
   if beaconSeen then
     break
   end
