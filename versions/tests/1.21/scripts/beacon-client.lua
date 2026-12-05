@@ -26,6 +26,20 @@ local function check(result, name)
   end
 end
 
+-- EMI clears the screen geometry its sidebar positions widgets from while it rebakes its index, and
+-- the rebake starts when the client's recipes sync after a join. A screen opened in that window dies
+-- inside EMI's `Screen.init` hook (a null `this.space` in `updateWidgetPosition`), which
+-- takes the whole client down: the 1.21-quilt leg crashed half a second into this phase, before its
+-- first assertion. Wait for the index to be back before opening one.
+if minecheck.recipeViewer("emi") ~= nil then
+  check(
+    minecheck.waitFor(function()
+      return #minecheck.getRecipeSlots("minecraft:stick", "emi") > 0
+    end, 120),
+    "EMI finished baking its index before the first screen"
+  )
+end
+
 local p0 = minecheck.getPlayer()
 check(p0 ~= nil, "player exists after join")
 local py0 = p0.pos.y

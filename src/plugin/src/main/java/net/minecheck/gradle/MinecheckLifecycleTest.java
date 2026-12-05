@@ -1228,6 +1228,12 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
     sb.append("gamemode=").append(getGamemode().getOrElse("survival")).append('\n');
     sb.append("difficulty=").append(getDifficulty().getOrElse("easy")).append('\n');
     sb.append("max-tick-time=").append(getMaxTickTime().getOrElse(60000)).append('\n');
+    // The suites teleport an op player around and then punch from wherever it lands, so a survival
+    // client is airborne for a tick or two — and vanilla kicks a survival player it sees flying
+    // ("Flying is not enabled on this server"). On 1.11 that kick lands mid-session and drops the
+    // connection the merged server-features suite runs over, after which both halves wait on each
+    // other's cues until their timeouts. A test server has no use for the anti-flight check.
+    sb.append("allow-flight=true\n");
     String seed = getLevelSeed().getOrNull();
     if (seed != null && !seed.isBlank()) {
       sb.append("level-seed=").append(seed).append('\n');

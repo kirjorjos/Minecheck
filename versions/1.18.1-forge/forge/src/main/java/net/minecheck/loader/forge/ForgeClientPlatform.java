@@ -1116,6 +1116,15 @@ public class ForgeClientPlatform implements ClientPlatform {
       net.minecraft.nbt.CompoundTag tag =
           net.minecraft.nbt.TagParser.parseTag(snbt);
       player.load(tag);
+      // `load` does not carry the recipe book on 1.18.1: a player restored onto the arena checkpoint
+      // still held the smelting unlocks the mutated run had earned, so the read-back showed
+      // `recipes:[...]` where the capture had `recipes:[]`. Apply the captured book explicitly and
+      // push the difference, so the client's book follows the server's.
+      net.minecraft.nbt.CompoundTag book = tag.getCompound("recipeBook");
+      if (!book.isEmpty()) {
+        player.getRecipeBook().fromNbt(book, server.getRecipeManager());
+        player.getRecipeBook().sendInitialRecipeBook(player);
+      }
       net.minecraft.nbt.ListTag pos =
           tag.getList("Pos", net.minecraft.nbt.Tag.TAG_DOUBLE);
       if (pos.size() == 3) {
