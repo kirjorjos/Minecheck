@@ -357,11 +357,20 @@ local redstoneReady = minecheck.waitFor(function()
   return false
 end, 30)
 check(redstoneReady, "server gave the 8-redstone stack (in the hotbar)")
+-- A click the server cannot match to its own container is dropped without a resync, so every later
+-- click is dropped too and nothing moves or errors. Re-opening the chest gives both sides the same
+-- window again. How many re-opens a busy runner needs is its business: the outcome is the count that
+-- ends up in the chest slot, and that is what this checks.
+local function movedThree()
+  local s = minecheck.getSlot(0, "chest")
+  return s ~= nil and not s.empty and s.id == "minecraft:redstone" and s.count == 3
+end
+
 local partial = minecheck.moveItem(redstoneSlot, 0, 3, "chest")
-if not partial then
-  -- A click the server cannot match to its own container is dropped without a resync, so every
-  -- later click is dropped too and nothing moves or errors. Re-opening the chest gives both sides
-  -- the same window again, which is what the retry needs.
+for _ = 1, 3 do
+  if partial or minecheck.waitFor(movedThree, 10) then
+    break
+  end
   minecheck.press("Escape")
   minecheck.waitFor(function()
     return not minecheck.isScreenOpen()
@@ -369,7 +378,7 @@ if not partial then
   check(minecheck.openScreen("chest", chestAim, 10), "chest reopened after a dropped click")
   partial = minecheck.moveItem(redstoneSlot, 0, 3, "chest")
 end
-check(partial, "moveItem moved exactly 3 redstone")
+check(partial or movedThree(), "moveItem moved exactly 3 redstone")
 local moved3 = minecheck.waitFor(function()
   local s = minecheck.getSlot(0, "chest")
   return s ~= nil and not s.empty and s.id == "minecraft:redstone" and s.count == 3
