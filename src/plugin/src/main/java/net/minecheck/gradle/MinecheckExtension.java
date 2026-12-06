@@ -35,7 +35,10 @@ public abstract class MinecheckExtension {
   /** Optional client coordinator (multi-phase single session; wins over script). */
   public abstract Property<String> getCoordinator();
 
-  /** Optional server Lua script; setting it enables the parallel server phase. */
+  /**
+   * Optional server Lua script; setting it launches a dedicated server beside the client. Leave it
+   * unset when a client script starts the run's server itself (`minecheck.startServer`).
+   */
   public abstract Property<String> getServerScript();
 
   /** The loader Gradle task to drive for the dedicated server. */

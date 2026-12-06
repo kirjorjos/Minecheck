@@ -311,6 +311,12 @@ assert(minecheck.startServer({ script = "suite-server.lua", timeout = 120 }))
 > A child JVM is killed by a shutdown hook if the client exits without stopping it, so a failed run
 > cannot leave a server on the port behind it.
 
+> **Wiring.** This shape is the client-only one with a server staged behind it: set the lifecycle
+> task's `serverLaunchFile` (and `serverRunDir`) so the build hands the client the descriptor, the
+> template, the port and the world, and leave `serverScript` unset. A set `serverScript` is what
+> makes the task launch a dedicated server of its own, in parallel with the client, and then this
+> call has no server left to start.
+
 ### `minecheck.serverStatus() → string`
 
 One of `"stopped"`, `"starting"`, `"ready"` (its log says `Done`) or `"failed"` (it exited first).
