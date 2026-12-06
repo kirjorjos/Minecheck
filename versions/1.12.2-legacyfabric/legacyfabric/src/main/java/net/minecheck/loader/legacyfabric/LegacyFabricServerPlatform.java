@@ -1,5 +1,6 @@
 package net.minecheck.loader.legacyfabric;
 
+import net.minecheck.platform.api.BlockInfo;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -655,5 +656,31 @@ public class LegacyFabricServerPlatform implements ServerPlatform {
         }
       }
     }
+  }
+
+  /**
+   * The server's own view of the block, with the block entity's saved NBT — see
+   * {@link net.minecheck.platform.api.ServerPlatform#getBlock}.
+   */
+  @Override
+  public net.minecheck.platform.api.BlockInfo getBlock(
+      net.minecheck.platform.api.BlockPosition pos) {
+    if (server == null) {
+      return null;
+    }
+    return onServerThread(
+        () -> {
+          ServerWorld world = overworld();
+          BlockPos blockPos = new BlockPos(pos.x(), pos.y(), pos.z());
+          if (!isChunkLoaded(pos.x() >> 4, pos.z() >> 4)) {
+            return null;
+          }
+          BlockState state = world.getBlockState(blockPos);
+          BlockEntity blockEntity = world.getBlockEntity(blockPos);
+          Identifier blockId = Block.REGISTRY.getIdentifier(state.getBlock());
+          return new BlockInfo(
+              LegacyFabricNbt.modernId(blockId == null ? "minecraft:air" : blockId.toString()),
+              blockEntity == null ? null : LegacyFabricNbt.toMap(blockEntity.toNbt(new NbtCompound())));
+        });
   }
 }

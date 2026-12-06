@@ -1,5 +1,6 @@
 package net.minecheck.loader.forge;
 
+import net.minecheck.platform.api.BlockInfo;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -645,6 +646,43 @@ public class ForgeServerPlatform implements ServerPlatform {
         () -> {
           throw new IllegalArgumentException(
               "unknown structure: " + id + " (this line has no bundled structure templates)");
+        });
+  }
+
+  /**
+   * The server's own view of the block, with the block entity's saved NBT — see
+   * {@link net.minecheck.platform.api.ServerPlatform#getBlock}.
+   */
+  @Override
+  public net.minecheck.platform.api.BlockInfo getBlock(
+      net.minecheck.platform.api.BlockPosition pos) {
+    if (server == null) {
+      return null;
+    }
+    return onServerThread(
+        () -> {
+          WorldServer world = overworld();
+          if (!isChunkLoaded(pos.x() >> 4, pos.z() >> 4)) {
+            return null;
+          }
+          // No block states here: the block, placed with its metadata, is what the newer lines' state
+          // resolves to, and the id a script reads is the block's own.
+          Block block =
+              world
+                  .getBlockState(new net.minecraft.util.BlockPos(pos.x(), pos.y(), pos.z()))
+                  .getBlock();
+          TileEntity blockEntity =
+              world.getTileEntity(new net.minecraft.util.BlockPos(pos.x(), pos.y(), pos.z()));
+          Object rawBlockId = Block.blockRegistry.getNameForObject(block);
+          String blockId = rawBlockId == null ? null : rawBlockId.toString();
+          NBTTagCompound blockEntityTag = new NBTTagCompound();
+          if (blockEntity != null) {
+            // This line writes a block entity's NBT into a compound and answers nothing.
+            blockEntity.writeToNBT(blockEntityTag);
+          }
+          return new BlockInfo(
+              MinecheckNames.modernId(blockId == null ? "minecraft:air" : blockId),
+              blockEntity == null ? null : MinecheckNames.toMap(blockEntityTag));
         });
   }
 }

@@ -1675,6 +1675,24 @@ assert(below ~= nil and below.id == "minecraft:iron_block", "pyramid block under
 
 Client-only; calling it from a server script raises `"client-only function called on dedicated server"`.
 
+### `minecheck.getBlockData(pos) → table | nil`
+
+The same block, read **the way the server sees it**: the registry id plus the block entity's *saved* NBT compound, not the partial update tag a client is sent. Assert capability state with this one — a `mekanism:basic_fluid_tank`'s contents and a `mekanism:basic_energy_cube`'s stored energy are only in the saved data, so [`getBlock`](#minecheckgetblockpos--table--nil) reports them as absent no matter what the server holds.
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `pos` | table | Block position; non-integer coordinates are floored. |
+
+**Returns:** the same shape as [`getBlock`](#minecheckgetblockpos--table--nil) (`id`, and `nbt` when the block has a block entity), or `nil` when that position is not loaded on the server. On a client this reads the world it *hosts*; a client joined to somebody else's server owns none of that server's data and gets `nil` (the counterpart there is a server script, which reads its own world).
+
+```lua
+minecheck.step(200) -- let the server tick the transfer
+local tank = minecheck.getBlockData({ x = 8, y = 64, z = -4 })
+assert(tank ~= nil and tank.nbt.tanks[1].stored > 0, "the fluid never crossed the tunnel")
+```
+
+Both sides: on a client it needs the integrated server (a hosted world), on a dedicated server it reads the overworld directly.
+
 ### `minecheck.groundHeight(x, z) → integer | nil`
 
 Where a player standing on block column `(x, z)` would stand: the y of the **first air block above the surface**, read from the vanilla `MOTION_BLOCKING` heightmap. Use it instead of a per-version constant — the harness's flat world tops out at -60 where its layers start at -64, and at 4 on 1.16.5, which has no negative Y at all.
@@ -2081,7 +2099,7 @@ refused, and a missing file raises rather than silently doing nothing.
 | `findEntities` (server) + `findNearbyEntities` (client) | ✅ | ✅ | ✅ | ✅ |
 | `openScreen` / `isScreenOpen` / `slotCount` / `getSlot` / `clickGui` / `moveItem` / `typeText` | ✅ | ✅ | ✅ | ✅ |
 | `press` / `pressCombination` / `mouse` / `keyPress` / `mousePress` | ✅ | ✅ | ✅ | ✅ |
-| `getPlayer` / `look` / `lookAt` / `getTargetBlock` / `getCrosshairBlock` / `getBlock` / `groundHeight` / `isChunkLoaded` / `waitForChunk` | ✅ | ✅ | ✅ | ✅ |
+| `getPlayer` / `look` / `lookAt` / `getTargetBlock` / `getCrosshairBlock` / `getBlock` / `getBlockData` / `groundHeight` / `isChunkLoaded` / `waitForChunk` | ✅ | ✅ | ✅ | ✅ |
 | `loadChunk` (server: force-loads a chunk) | ✅ | ✅ | ✅ | ✅ |
 | `isModLoaded` | ✅ | ✅ | ✅ | ✅ |
 | `recipeViewer` / `getRecipeSlots` / `fillFromRecipe` (soft dep on a viewer) | ✅ EMI, JEI, REI | ✅ EMI | ✅ JEI | ✅ EMI, JEI, REI |
