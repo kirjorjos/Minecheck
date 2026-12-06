@@ -41,7 +41,8 @@ import org.gradle.api.tasks.TaskAction;
  * <p>Runs the headless Minecraft lifecycle test, driven through the mod's Lua scripts and the
  * {@code run-result.json} verdict each run writes.
  *
- * <p>Two modes:
+ * <p>The shape is chosen by {@link #getServerScript()} <em>alone</em>: a server script is the only
+ * thing that asks this task to run a server of its own.
  *
  * <ul>
  *   <li><b>Parallel</b> (when {@code serverScript} is set): the client and the dedicated server are
@@ -50,8 +51,12 @@ import org.gradle.api.tasks.TaskAction;
  *       jar + installed world-gen mods still generate the world; Minecheck never drives
  *       generation). The server's own script waits for the player to join/leave, asserts, and stops
  *       itself; the client runs {@code script} (or {@code coordinator}) joining the server.
- *   <li><b>Client-only</b>: a single client runs {@code coordinator} (multi-phase, via {@code
- *       minecheck.disconnect()} returning to the title screen) or {@code script}.
+ *   <li><b>Client-only</b> (when it is not): a single client runs {@code coordinator} (multi-phase,
+ *       via {@code minecheck.disconnect()} returning to the title screen) or {@code script}. With
+ *       {@link #getServerLaunchFile()} also set, the client is handed the server's descriptor, run
+ *       dir, template, port and world, so its script can boot the run's dedicated server itself
+ *       ({@code minecheck.startServer}) after the integrated phases — the descriptor stages that
+ *       server, it does not launch one.
  * </ul>
  *
  * Verdict: the client run is the primary pass/fail and a server run is secondary <em>in role</em>,
@@ -92,7 +97,12 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
   @Optional
   public abstract Property<String> getCoordinator();
 
-  /** Optional server Lua script; setting it enables the parallel server phase. */
+  /**
+   * Optional server Lua script. Setting it is what selects the <b>parallel</b> shape: the task
+   * launches this script's dedicated server beside the client. Leave it unset to keep the run in
+   * the client-only shape — including when {@link #getServerLaunchFile()} is set so the client's
+   * own script can start that server with {@code minecheck.startServer}.
+   */
   @Input
   @Optional
   public abstract Property<String> getServerScript();
@@ -391,6 +401,11 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
   /**
    * Server launch descriptor (see {@link #getClientLaunchFile()}); written by the loader's {@code
    * devHelperServerLaunch} task.
+   *
+   * <p>This property stages a dedicated server, it does not launch one: it is the server {@code
+   * minecheck.startServer} boots from a client script, and it is also the descriptor the parallel
+   * shape runs. Which shape this task runs is {@link #getServerScript()}'s answer, so setting the
+   * descriptor with no server script leaves the client on its own — with a server it may start.
    */
   @InputFile
   @Optional
@@ -517,6 +532,19 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
     }
   }
 
+  /**
+   * True when this run launches the client and a dedicated server together.
+   *
+   * <p>{@link #getServerScript()} is the only switch: it names the script the second process runs,
+   * and a run with no script for a server to run has nothing to launch. {@link
+   * #getServerLaunchFile()} is a different question — it stages the descriptor the client needs to
+   * start that server from its own script — so keying the shape off it made "the client hosts the
+   * world, then starts the run's own dedicated server" impossible (#405).
+   */
+  boolean parallelShape() {
+    return getServerScript().isPresent();
+  }
+
   @TaskAction
   public void runLifecycle() {
     String entry =
@@ -547,8 +575,12 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
       // The scripts are the same either way - a client call means what it says in both - so nothing
       // inside them has to know; `minecheck.isIntegratedServer()` exists for the rare one that
       // asks.
-      boolean integrated = descriptorPath(getServerLaunchFile()) == null;
-      if (integrated) {
+      // The switch is the server script, not the launch descriptor. The descriptor answers a
+      // different question ("stage the server this client may start itself"), and answering the
+      // shape from it made that combination unreachable: a build that wired the descriptor so
+      // `startServer` could work went parallel and failed on the absent server script before the
+      // client ever launched.
+      if (!parallelShape()) {
         stage(configDir, entry, getCoordinator().isPresent());
         runClientOnce(configDir, "client");
       } else {
