@@ -1588,6 +1588,22 @@ public class FabricClientPlatform implements ClientPlatform {
     return new net.minecheck.platform.api.BlockInfo(
         BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString(), nbt);
   }
+  /**
+   * The hosted world's own view of the block, read on the server thread — see {@link
+   * net.minecheck.platform.api.ClientPlatform#getServerBlock}.
+   */
+  @Override
+  public net.minecheck.platform.api.BlockInfo getServerBlock(
+      net.minecheck.platform.api.BlockPosition pos) {
+    MinecraftServer server = mc().getSingleplayerServer();
+    if (server == null) {
+      return null;
+    }
+    FabricServerPlatform view = new FabricServerPlatform();
+    view.setServer(server);
+    return view.getBlock(pos);
+  }
+
 
   @Override
   public Long worldTime() {

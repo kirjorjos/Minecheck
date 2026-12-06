@@ -574,6 +574,16 @@ class ScriptEngineTest {
       blockReads.add(pos.x() + "," + pos.y() + "," + pos.z());
       return blockInfo;
     }
+
+    final java.util.List<String> serverBlockReads = new java.util.ArrayList<>();
+    net.minecheck.platform.api.BlockInfo serverBlockInfo;
+
+    @Override
+    public net.minecheck.platform.api.BlockInfo getServerBlock(
+        net.minecheck.platform.api.BlockPosition pos) {
+      serverBlockReads.add(pos.x() + "," + pos.y() + "," + pos.z());
+      return serverBlockInfo;
+    }
   }
 
   /** Fake saves directory: a set of world names, and the deletes it was asked for. */
@@ -708,6 +718,16 @@ class ScriptEngineTest {
     boolean refuseReplace;
 
     java.util.List<net.minecheck.platform.api.EntityInfo> entities = new java.util.ArrayList<>();
+
+    final java.util.List<String> blockReads = new java.util.ArrayList<>();
+    net.minecheck.platform.api.BlockInfo blockInfo;
+
+    @Override
+    public net.minecheck.platform.api.BlockInfo getBlock(
+        net.minecheck.platform.api.BlockPosition pos) {
+      blockReads.add(pos.x() + "," + pos.y() + "," + pos.z());
+      return blockInfo;
+    }
 
     boolean rulesApplied;
 
@@ -2418,6 +2438,70 @@ class ScriptEngineTest {
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
     assertEquals(java.util.List.of("8,64,-4"), client.blockReads);
+  }
+
+  /**
+   * The server's saved data, not the partial update tag the client was sent: a tank's contents only
+   * exist on the server, so a capability suite has to read them there.
+   */
+  @Test
+  void getBlockDataReadsTheHostedServersSavedData() throws Exception {
+    FakeClient client = new FakeClient();
+    client.blockInfo =
+        new net.minecheck.platform.api.BlockInfo(
+            "mekanism:basic_fluid_tank", java.util.Map.of("Empty", true));
+    client.serverBlockInfo =
+        new net.minecheck.platform.api.BlockInfo(
+            "mekanism:basic_fluid_tank",
+            java.util.Map.of("tanks", java.util.List.of(java.util.Map.of("stored", 4000.0))));
+    ScriptEngine engine =
+        engine(
+            client,
+            ConfigData.defaults(),
+            "local b = minecheck.getBlockData({ x = 8.5, y = 64, z = -4 })\n"
+                + "assert(b ~= nil, 'server block read')\n"
+                + "assert(b.id == 'mekanism:basic_fluid_tank', 'block id: ' .. tostring(b.id))\n"
+                + "assert(b.nbt.tanks[1].stored == 4000, 'tank contents: ' .. tostring(b.nbt))\n");
+    runUntilFinished(engine, 10);
+    assertTrue(engine.isFinished());
+    assertFalse(engine.isFailed());
+    assertEquals(java.util.List.of("8,64,-4"), client.serverBlockReads);
+    assertEquals(
+        0, client.blockReads.size(), "the client's own partial copy is not what this reads");
+  }
+
+  /** A client on somebody else's server owns none of that server's data, so the read is nil. */
+  @Test
+  void getBlockDataIsNilWithoutAHostedWorld() throws Exception {
+    FakeClient client = new FakeClient();
+    ScriptEngine engine =
+        engine(
+            client,
+            ConfigData.defaults(),
+            "assert(minecheck.getBlockData({ x = 0, y = 64, z = 0 }) == nil, 'no hosted world')\n");
+    runUntilFinished(engine, 10);
+    assertTrue(engine.isFinished());
+    assertFalse(engine.isFailed());
+  }
+
+  @Test
+  void getBlockDataReadsTheServersWorldFromAServerScript() throws Exception {
+    FakeServer server = new FakeServer();
+    server.blockInfo =
+        new net.minecheck.platform.api.BlockInfo(
+            "minecraft:chest", java.util.Map.of("Items", java.util.List.of()));
+    ScriptEngine engine =
+        serverEngine(
+            server,
+            ConfigData.defaults(),
+            "local b = minecheck.getBlockData({ x = 1, y = 2, z = 3 })\n"
+                + "assert(b ~= nil and b.id == 'minecraft:chest', 'server block id')\n"
+                + "assert(b.nbt.Items ~= nil, 'server nbt')\n",
+            new AtomicLong(0));
+    runUntilFinished(engine, 10);
+    assertTrue(engine.isFinished());
+    assertFalse(engine.isFailed());
+    assertEquals(java.util.List.of("1,2,3"), server.blockReads);
   }
 
   @Test
