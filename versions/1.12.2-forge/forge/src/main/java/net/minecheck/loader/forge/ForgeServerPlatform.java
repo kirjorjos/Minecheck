@@ -1,5 +1,18 @@
 package net.minecheck.loader.forge;
 
+import net.minecraft.nbt.NBTTagString;
+import net.minecraft.nbt.NBTTagShort;
+import net.minecraft.nbt.NBTTagLong;
+import net.minecraft.nbt.NBTTagList;
+import net.minecraft.nbt.NBTTagIntArray;
+import net.minecraft.nbt.NBTTagInt;
+import net.minecraft.nbt.NBTTagFloat;
+import net.minecraft.nbt.NBTTagDouble;
+import net.minecraft.nbt.NBTTagByteArray;
+import net.minecraft.nbt.NBTTagByte;
+import net.minecraft.nbt.NBTBase;
+import java.lang.reflect.Method;
+import net.minecheck.platform.api.BlockInfo;
 import java.util.function.Supplier;
 import net.minecheck.platform.api.ServerPlatform;
 import net.minecraft.block.Block;
@@ -684,4 +697,104 @@ public class ForgeServerPlatform implements ServerPlatform {
     }
     return null;
   }
-}
+
+  /**
+   * The server's own view of the block, with the block entity's saved NBT — see
+   * {@link net.minecheck.platform.api.ServerPlatform#getBlock}.
+   */
+  @Override
+  public net.minecheck.platform.api.BlockInfo getBlock(
+      net.minecheck.platform.api.BlockPosition pos) {
+    if (server == null) {
+      return null;
+    }
+    return onServerThread(
+        () -> {
+          WorldServer world = overworld();
+          BlockPos blockPos = new BlockPos(pos.x(), pos.y(), pos.z());
+          if (!world.isBlockLoaded(blockPos)) {
+            return null;
+          }
+          net.minecraft.block.state.IBlockState state = world.getBlockState(blockPos);
+          TileEntity blockEntity = world.getTileEntity(blockPos);
+          java.util.Map<String, Object> nbt =
+              blockEntity == null ? null : nbtToMap(blockEntity.writeToNBT(new NBTTagCompound()));
+          return new net.minecheck.platform.api.BlockInfo(
+              LegacyCommandShim.modernId(Block.REGISTRY.getNameForObject(state.getBlock()).toString()),
+              nbt);
+        });
+  }
+
+  private static java.util.Map<String, Object> nbtToMap(NBTTagCompound compound) {
+    java.util.Map<String, Object> out = new java.util.HashMap<>();
+    for (String key : compound.getKeySet()) {
+      out.put(key, nbtValue(compound.getTag(key)));
+    }
+    return out;
+  }
+
+  private static Object nbtValue(NBTBase tag) {
+    if (tag == null) {
+      return null;
+    }
+    switch (tag.getId()) {
+      case 1:
+        return ((NBTTagByte) tag).getByte();
+      case 2:
+        return ((NBTTagShort) tag).getShort();
+      case 3:
+        return ((NBTTagInt) tag).getInt();
+      case 4:
+        return ((NBTTagLong) tag).getLong();
+      case 5:
+        return ((NBTTagFloat) tag).getFloat();
+      case 6:
+        return ((NBTTagDouble) tag).getDouble();
+      case 7:
+        {
+          java.util.List<Object> out = new java.util.ArrayList<>();
+          for (byte value : ((NBTTagByteArray) tag).getByteArray()) {
+            out.add(value);
+          }
+          return out;
+        }
+      case 8:
+        return ((NBTTagString) tag).getString();
+      case 9:
+        {
+          NBTTagList list = (NBTTagList) tag;
+          java.util.List<Object> out = new java.util.ArrayList<>();
+          for (int i = 0; i < list.tagCount(); i++) {
+            out.add(nbtValue(list.get(i)));
+          }
+          return out;
+        }
+      case 10:
+        return nbtToMap((NBTTagCompound) tag);
+      case 11:
+        {
+          java.util.List<Object> out = new java.util.ArrayList<>();
+          for (int value : ((NBTTagIntArray) tag).getIntArray()) {
+            out.add(value);
+          }
+          return out;
+        }
+      case 12:
+        {
+          // The long-array tag's accessor is not in every 1.12.2 build's MCP mapping set, so it is
+          // read reflectively; a build without it simply leaves the key out of the map.
+          java.util.List<Object> out = new java.util.ArrayList<>();
+          try {
+            Method longs = tag.getClass().getMethod("getLongArray");
+            for (long value : (long[]) longs.invoke(tag)) {
+              out.add(value);
+            }
+          } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return null;
+          }
+          return out;
+        }
+      default:
+        return null;
+    }
+  }}

@@ -539,6 +539,23 @@ public interface ClientPlatform {
   BlockInfo getBlock(BlockPosition pos);
 
   /**
+   * Read the block at integer position {@code pos} from the world this client <b>hosts</b> — the
+   * integrated server's own view of it, with the block entity's saved NBT compound — instead of
+   * from the copy the client was sent.
+   *
+   * <p>{@link #getBlock(BlockPosition)} answers from the update tag in the client's world, which is
+   * a deliberately partial thing: a block entity's inventory can be in it while its tank contents
+   * and stored energy are not. This is the same read a server script gets from {@link
+   * ServerPlatform#getBlock(BlockPosition)}, so one fixture can assert the same state on both
+   * sides.
+   *
+   * @return the block and its block entity's save NBT, or {@code null} when this client hosts no
+   *     world (a client on somebody else's server owns none of its data), when that position is not
+   *     loaded there, or when the position is not in a world at all
+   */
+  BlockInfo getServerBlock(BlockPosition pos);
+
+  /**
    * The y of the first air block above the surface at block column {@code (x, z)}, read from the
    * vanilla {@code MOTION_BLOCKING} heightmap — the height a player standing on that column stands
    * at (one above the top solid layer of the harness's flat world).

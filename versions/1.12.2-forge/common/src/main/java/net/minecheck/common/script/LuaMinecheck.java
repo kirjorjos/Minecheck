@@ -182,6 +182,7 @@ public final class LuaMinecheck {
     minecheck.set("getTargetBlock", new GetTargetBlock());
     minecheck.set("getCrosshairBlock", new GetCrosshairBlock());
     minecheck.set("getBlock", new GetBlock());
+    minecheck.set("getBlockData", new GetBlockData());
     minecheck.set("groundHeight", new GroundHeight());
     minecheck.set("isChunkLoaded", new IsChunkLoaded());
     minecheck.set("loadChunk", new LoadChunk());
@@ -2316,6 +2317,53 @@ public final class LuaMinecheck {
                     (int) Math.floor(xyz[0]), (int) Math.floor(xyz[1]), (int) Math.floor(xyz[2])));
       } catch (RuntimeException e) {
         throw wrap("getBlock", e);
+      }
+      if (info == null) {
+        return LuaValue.NIL;
+      }
+      LuaTable t = new LuaTable();
+      t.set("id", LuaValue.valueOf(info.id()));
+      if (info.nbt() != null) {
+        t.set("nbt", nbtToLua(info.nbt()));
+      }
+      return t;
+    }
+  }
+
+  /**
+   * minecheck.getBlockData(pos) -> table|nil
+   *
+   * <p>The <em>server's</em> view of the block at integer position {@code pos} ({@code { x =, y =,
+   * z = }}): {@code { id = <registry id>, nbt = <table|nil> }} where {@code nbt} is the block
+   * entity's saved NBT compound. A client is only sent a partial update tag — a tank's contents
+   * and a machine's stored energy are not in it — so this is the read to assert capability state
+   * with, on either side. {@code nil} when the position is not loaded on the server, or when this
+   * client hosts no world to read (a client on somebody else's server owns none of its data).
+   */
+  private final class GetBlockData extends VarArgFunction {
+    @Override
+    public Varargs invoke(Varargs args) {
+      double[] xyz = parsePos(args.arg1());
+      net.minecheck.platform.api.BlockInfo info;
+      try {
+        if (client != null) {
+          info =
+              client.getServerBlock(
+                  new net.minecheck.platform.api.BlockPosition(
+                      (int) Math.floor(xyz[0]),
+                      (int) Math.floor(xyz[1]),
+                      (int) Math.floor(xyz[2])));
+        } else {
+          requireServer();
+          info =
+              server.getBlock(
+                  new net.minecheck.platform.api.BlockPosition(
+                      (int) Math.floor(xyz[0]),
+                      (int) Math.floor(xyz[1]),
+                      (int) Math.floor(xyz[2])));
+        }
+      } catch (RuntimeException e) {
+        throw wrap("getBlockData", e);
       }
       if (info == null) {
         return LuaValue.NIL;

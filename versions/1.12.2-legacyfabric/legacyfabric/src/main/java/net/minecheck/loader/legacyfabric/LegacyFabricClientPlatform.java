@@ -1518,6 +1518,22 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
         LegacyFabricNbt.modernId(blockId == null ? "minecraft:air" : blockId.toString()),
         blockEntity == null ? null : LegacyFabricNbt.toMap(blockEntity.toNbt(new NbtCompound())));
   }
+  /**
+   * The hosted world's own view of the block, read on the server thread — see {@link
+   * net.minecheck.platform.api.ClientPlatform#getServerBlock}.
+   */
+  @Override
+  public net.minecheck.platform.api.BlockInfo getServerBlock(
+      net.minecheck.platform.api.BlockPosition pos) {
+    MinecraftServer server = mc().getServer();
+    if (server == null) {
+      return null;
+    }
+    LegacyFabricServerPlatform view = new LegacyFabricServerPlatform();
+    view.setServer(server);
+    return view.getBlock(pos);
+  }
+
 
   @Override
   public Integer groundHeight(int x, int z) {

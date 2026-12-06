@@ -1,5 +1,6 @@
 package net.minecheck.loader.forge;
 
+import net.minecraft.server.MinecraftServer;
 import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -1838,6 +1839,22 @@ public final class ForgeClientPlatform implements ClientPlatform {
         MinecheckNames.modernId(blockId == null ? "minecraft:air" : blockId),
         blockEntity == null ? null : MinecheckNames.toMap(blockEntityTag));
   }
+  /**
+   * The hosted world's own view of the block, read on the server thread — see {@link
+   * net.minecheck.platform.api.ClientPlatform#getServerBlock}.
+   */
+  @Override
+  public net.minecheck.platform.api.BlockInfo getServerBlock(
+      net.minecheck.platform.api.BlockPosition pos) {
+    MinecraftServer server = mc().getIntegratedServer();
+    if (server == null) {
+      return null;
+    }
+    ForgeServerPlatform view = new ForgeServerPlatform();
+    view.setServer(server);
+    return view.getBlock(pos);
+  }
+
 
   @Override
   public Integer groundHeight(int x, int z) {

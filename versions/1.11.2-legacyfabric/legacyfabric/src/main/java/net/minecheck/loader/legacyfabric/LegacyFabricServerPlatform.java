@@ -1,5 +1,6 @@
 package net.minecheck.loader.legacyfabric;
 
+import net.minecheck.platform.api.BlockInfo;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -733,5 +734,39 @@ public class LegacyFabricServerPlatform implements ServerPlatform {
     }
     out.add(path.replace('/', '_'));
     return out;
+  }
+
+  /**
+   * The server's own view of the block, with the block entity's saved NBT — see
+   * {@link net.minecheck.platform.api.ServerPlatform#getBlock}.
+   */
+  @Override
+  public net.minecheck.platform.api.BlockInfo getBlock(
+      net.minecheck.platform.api.BlockPosition pos) {
+    if (server == null) {
+      return null;
+    }
+    return onServerThread(
+        () -> {
+          ServerWorld level = overworld();
+          BlockPos blockPos = new BlockPos(pos.x(), pos.y(), pos.z());
+          if (!isChunkLoaded(pos.x() >> 4, pos.z() >> 4)) {
+            return null;
+          }
+          // No block states here: the block, placed with its metadata, is what the newer lines' state
+          // resolves to, and the id a script reads is the block's own.
+          Block block = level.getBlockState(blockPos).getBlock();
+          BlockEntity blockEntity = level.getBlockEntity(blockPos);
+          Object rawBlockId = Block.REGISTRY.getIdentifier(block);
+          String blockId = rawBlockId == null ? null : rawBlockId.toString();
+          NbtCompound blockEntityTag = new NbtCompound();
+          if (blockEntity != null) {
+            // This line writes a block entity's NBT into a compound and answers nothing.
+            blockEntity.toNbt(blockEntityTag);
+          }
+          return new BlockInfo(
+              LegacyFabricNbt.modernId(blockId == null ? "minecraft:air" : blockId),
+              blockEntity == null ? null : LegacyFabricNbt.toMap(blockEntityTag));
+        });
   }
 }

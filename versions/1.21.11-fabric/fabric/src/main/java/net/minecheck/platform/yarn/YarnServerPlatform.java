@@ -1,5 +1,6 @@
 package net.minecheck.platform.yarn;
 
+import net.minecheck.platform.api.BlockInfo;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.util.function.Supplier;
 import net.minecheck.platform.api.ServerPlatform;
@@ -522,4 +523,94 @@ public class YarnServerPlatform implements ServerPlatform {
     StructurePlacementData placementData = new StructurePlacementData().setIgnoreEntities(true);
     return template.place(world, pos, pos, placementData, world.getRandom(), 2);
   }
-}
+
+  /**
+   * The server's own view of the block, with the block entity's saved NBT — see
+   * {@link net.minecheck.platform.api.ServerPlatform#getBlock}.
+   */
+  @Override
+  public net.minecheck.platform.api.BlockInfo getBlock(
+      net.minecheck.platform.api.BlockPosition pos) {
+    if (server == null) {
+      return null;
+    }
+    return onServerThread(
+        () -> {
+          ServerWorld world = overworld();
+          net.minecraft.util.math.BlockPos blockPos =
+              new net.minecraft.util.math.BlockPos(pos.x(), pos.y(), pos.z());
+          if (!world.getChunkManager().isChunkLoaded(blockPos.getX() >> 4, blockPos.getZ() >> 4)) {
+            return null;
+          }
+          net.minecraft.block.BlockState state = world.getBlockState(blockPos);
+          net.minecraft.block.entity.BlockEntity blockEntity = world.getBlockEntity(blockPos);
+          java.util.Map<String, Object> nbt =
+              blockEntity == null ? null : nbtToMap(blockEntity.createNbt(world.getRegistryManager()));
+          return new net.minecheck.platform.api.BlockInfo(
+              net.minecraft.registry.Registries.BLOCK.getId(state.getBlock()).toString(), nbt);
+        });
+  }
+
+  private static java.util.Map<String, Object> nbtToMap(net.minecraft.nbt.NbtCompound compound) {
+    java.util.Map<String, Object> out = new java.util.HashMap<>();
+    for (String key : compound.getKeys()) {
+      out.put(key, nbtValue(compound.get(key)));
+    }
+    return out;
+  }
+
+  private static Object nbtValue(net.minecraft.nbt.NbtElement el) {
+    if (el == null) {
+      return null;
+    }
+    if (el instanceof net.minecraft.nbt.NbtString s) {
+      return s.asString();
+    }
+    if (el instanceof net.minecraft.nbt.AbstractNbtNumber n) {
+      if (el instanceof net.minecraft.nbt.NbtLong l) {
+        return l.longValue();
+      }
+      if (el instanceof net.minecraft.nbt.NbtInt i) {
+        return i.intValue();
+      }
+      if (el instanceof net.minecraft.nbt.NbtByte b) {
+        return b.byteValue();
+      }
+      if (el instanceof net.minecraft.nbt.NbtShort sh) {
+        return sh.shortValue();
+      }
+      return n.doubleValue();
+    }
+    if (el instanceof net.minecraft.nbt.NbtCompound c) {
+      return nbtToMap(c);
+    }
+    if (el instanceof net.minecraft.nbt.NbtList l) {
+      java.util.List<Object> out = new java.util.ArrayList<>();
+      for (net.minecraft.nbt.NbtElement e : l) {
+        out.add(nbtValue(e));
+      }
+      return out;
+    }
+    if (el instanceof net.minecraft.nbt.NbtByteArray b) {
+      java.util.List<Object> out = new java.util.ArrayList<>();
+      for (byte v : b.getByteArray()) {
+        out.add(v);
+      }
+      return out;
+    }
+    if (el instanceof net.minecraft.nbt.NbtIntArray a) {
+      java.util.List<Object> out = new java.util.ArrayList<>();
+      for (int v : a.getIntArray()) {
+        out.add(v);
+      }
+      return out;
+    }
+    if (el instanceof net.minecraft.nbt.NbtLongArray a) {
+      java.util.List<Object> out = new java.util.ArrayList<>();
+      for (long v : a.getLongArray()) {
+        out.add(v);
+      }
+      return out;
+    }
+    return null;
+  }}

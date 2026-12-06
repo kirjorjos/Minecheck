@@ -57,6 +57,21 @@ public interface ServerPlatform {
   boolean spawnStructure(String id, int x, int y, int z);
 
   /**
+   * Read the block at integer position {@code pos} as <em>this server</em> knows it: its registry
+   * id and, when the block has one, the block entity's saved NBT compound.
+   *
+   * <p>This is the server's own state, not the partial update tag a client is sent: a tank's
+   * contents and a machine's stored energy live only here, which is why a capability suite has to
+   * assert them on this side rather than through {@link ClientPlatform#getBlock(BlockPosition)}. A
+   * client that hosts the world can read the same data with {@link
+   * ClientPlatform#getServerBlock(BlockPosition)}.
+   *
+   * @return the block and its block entity's save NBT, or {@code null} when that position is not
+   *     loaded (the same "no answer yet" a client read reports, never a guess)
+   */
+  BlockInfo getBlock(BlockPosition pos);
+
+  /**
    * Apply the deterministic-world gamerules (mob spawning, daylight cycle, weather cycle, insomnia
    * all disabled) to every loaded dimension. Called by the loader right after the server starts,
    * before any script runs, so a test world matches the client-side {@code createWorld}
