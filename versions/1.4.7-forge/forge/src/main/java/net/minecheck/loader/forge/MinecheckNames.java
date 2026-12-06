@@ -26,7 +26,7 @@ import net.minecraft.nbt.NBTTagString;
  * block rather than {@code standing_sign}/{@code wall_sign}, and calls the plank block {@code
  * wood}.
  */
-final class MinecheckNames {
+public final class MinecheckNames {
 
   /** 1.13 names for blocks and items this line only knows under the old id. */
   private static final Map<String, String> LEGACY_IDS = new HashMap<>();
@@ -124,7 +124,7 @@ final class MinecheckNames {
   private MinecheckNames() {}
 
   /** The id this line knows a renamed block or item by. */
-  static String legacyId(String id) {
+  public static String legacyId(String id) {
     return LEGACY_IDS.getOrDefault(id, id);
   }
 
@@ -139,7 +139,7 @@ final class MinecheckNames {
   }
 
   /** The name the newer lines use, so one fixture can name a block and read it back. */
-  static String modernId(String id) {
+  public static String modernId(String id) {
     String mapped = MODERN_IDS.get(id);
     if (mapped != null) {
       return mapped;
@@ -164,7 +164,7 @@ final class MinecheckNames {
   }
 
   /** This line's block for a legacy id, or {@code null} when it has none. */
-  static Block block(String id) {
+  public static Block block(String id) {
     String wanted = legacyId(id);
     for (Block block : Block.blocksList) {
       if (block != null && gameId(block.getBlockName()).equals(wanted)) {
@@ -266,7 +266,7 @@ final class MinecheckNames {
   }
 
   /** The modern id of a block, from this line's name for it. */
-  static String blockId(Block block) {
+  public static String blockId(Block block) {
     return modernId(gameId(block.getBlockName()));
   }
 

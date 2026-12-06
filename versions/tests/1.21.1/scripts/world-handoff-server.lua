@@ -35,6 +35,12 @@ local function surfaceKnown()
   return height ~= nil and height ~= 0
 end
 check(minecheck.waitFor(surfaceKnown, 90), "the marker's surface is known")
+
+-- A joined client cannot ask for a chunk (`loadChunk` is server-only) and is not op, so its own
+-- `tp @s` is refused: when it spawns away from the marker's column it never receives it, and the
+-- handoff check fails on a world that is fine. The console may teleport, so stand the player on the
+-- column here and the server sends it.
+minecheck.runCommand("tp " .. player .. " 0.5 " .. (SURFACE_Y + 1) .. " 0.5")
 local MARKER_Y = SURFACE_Y + 160
 minecheck.observe("surfaceY", SURFACE_Y)
 minecheck.observe("markerY", MARKER_Y)

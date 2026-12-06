@@ -26,6 +26,7 @@ import net.minecraft.nbt.StringNbtReader;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.level.LevelProperties;
 
 /**
  * The server-side half of the Legacy Fabric platform.
@@ -55,7 +56,15 @@ public class LegacyFabricServerPlatform implements ServerPlatform {
   /** Calls made off the server thread, drained at the end of the next server tick. */
   private final ConcurrentLinkedQueue<Runnable> pending = new ConcurrentLinkedQueue<>();
 
+  /** The process's server platform, so the client platform can hand it server-thread work. */
+  private static volatile LegacyFabricServerPlatform current;
+
+  public static LegacyFabricServerPlatform current() {
+    return current;
+  }
+
   public void setServer(MinecraftServer server) {
+    current = this;
     this.server = server;
     if (server == null) {
       return;
@@ -81,7 +90,7 @@ public class LegacyFabricServerPlatform implements ServerPlatform {
     return s;
   }
 
-  private <T> T onServerThread(Supplier<T> action) {
+  public <T> T onServerThread(Supplier<T> action) {
     requireServer();
     Thread thread = serverThread;
     // Before the first tick there is no server thread to hand work to, and nothing else is running
@@ -183,6 +192,20 @@ public class LegacyFabricServerPlatform implements ServerPlatform {
           Integer conditional = LegacyCommandShim.executeIfBlock(world, line);
           if (conditional != null) {
             return conditional;
+          }
+          // A client script's `/tp @s ...` names the player the client drives, but this side's
+          // sender is the console, which has no entity: `@s` resolves against the lone player
+          // before dispatch, or the command reports success and nothing moves.
+          if (line.contains("@s")) {
+            java.util.List connected = s.getPlayerManager().getPlayers();
+            if (!connected.isEmpty()) {
+              line =
+                  line.replace(
+                      "@s",
+                      ((net.minecraft.entity.player.ServerPlayerEntity) connected.get(0))
+                          .getGameProfile()
+                          .getName());
+            }
           }
           return s.getCommandManager().execute(s, line);
         });
@@ -300,6 +323,159 @@ public class LegacyFabricServerPlatform implements ServerPlatform {
         });
   }
 
+  // ------------------------------------------------------------ checkpoints
+
+  @Override
+  public java.nio.file.Path worldDirectory() {
+    MinecraftServer s = server;
+    if (s == null) {
+      return null;
+    }
+    return onServerThread(() -> overworld().getSaveHandler().getWorldFolder().toPath());
+  }
+
+  @Override
+  public java.util.Map<String, String> gameRules() {
+    MinecraftServer s = server;
+    if (s == null) {
+      return java.util.Collections.emptyMap();
+    }
+    return onServerThread(
+        () -> {
+          java.util.Map<String, String> out = new java.util.LinkedHashMap<String, String>();
+          NbtCompound rules = overworld().getGameRules().getNbt();
+          for (Object rawKey : rules.getKeys()) {
+            out.put((String) rawKey, rules.getString((String) rawKey));
+          }
+          return out;
+        });
+  }
+
+  @Override
+  public boolean setGameRule(String name, String value) {
+    return runCommand("gamerule " + name + " " + value) > 0;
+  }
+
+  @Override
+  public byte[] captureStructure(
+      int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
+    MinecraftServer s = server;
+    if (s == null) {
+      return null;
+    }
+    return onServerThread(
+        () -> {
+          NbtCompound tag =
+              net.minecheck.loader.legacyfabric.structure.LegacyStructureNbt.capture(
+                  overworld(),
+                  new net.minecraft.util.math.BlockPos(x, y, z),
+                  sizeX,
+                  sizeY,
+                  sizeZ,
+                  ignoreEntities);
+          java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+          try {
+            net.minecraft.nbt.NbtIo.writeCompressed(tag, out);
+            return out.toByteArray();
+          } catch (Exception e) {
+            LOG.log(java.util.logging.Level.WARNING, "Minecheck: could not write structure NBT", e);
+            return null;
+          }
+        });
+  }
+
+  @Override
+  public boolean placeStructure(int x, int y, int z, byte[] structure) {
+    MinecraftServer s = server;
+    if (s == null || structure == null) {
+      return false;
+    }
+    return onServerThread(
+        () -> {
+          try {
+            NbtCompound tag =
+                net.minecraft.nbt.NbtIo.readCompressed(new java.io.ByteArrayInputStream(structure));
+            return net.minecheck.loader.legacyfabric.structure.LegacyStructureNbt.place(
+                overworld(), new net.minecraft.util.math.BlockPos(x, y, z), tag);
+          } catch (Exception e) {
+            LOG.log(java.util.logging.Level.WARNING, "Minecheck: could not read structure NBT", e);
+            return false;
+          }
+        });
+  }
+
+  @Override
+  public boolean configureStructureBlock(
+      int x,
+      int y,
+      int z,
+      String name,
+      int sizeX,
+      int sizeY,
+      int sizeZ,
+      int offsetX,
+      boolean ignoreEntities,
+      String mode,
+      boolean showBoundingBox) {
+    MinecraftServer s = server;
+    if (s == null) {
+      return false;
+    }
+    return onServerThread(
+        () -> {
+          net.minecraft.util.math.BlockPos pos = new net.minecraft.util.math.BlockPos(x, y, z);
+          ServerWorld level = overworld();
+          level.setBlockState(
+              pos,
+              net.minecheck.loader.legacyfabric.structure.MinecheckStructureCompat.BLOCK
+                  .getDefaultState(),
+              3);
+          // This line's world never creates the block entity on its own: `getBlockEntity`
+          // only looks one up, so the placement writes the entity the block is for.
+          if (level.getBlockEntity(pos) == null) {
+            level.setBlockEntity(
+                pos, new net.minecheck.loader.legacyfabric.structure.LegacyStructureBlockEntity());
+          }
+          net.minecheck.loader.legacyfabric.structure.LegacyStructureBlockEntity tile =
+              net.minecheck.loader.legacyfabric.structure.MinecheckStructureCompat.at(level, pos);
+          if (tile == null) {
+            return false;
+          }
+          tile.configure(name, sizeX, sizeY, sizeZ, offsetX, ignoreEntities, mode, showBoundingBox);
+          return true;
+        });
+  }
+
+  @Override
+  public boolean saveStructureBlock(int x, int y, int z) {
+    MinecraftServer s = server;
+    if (s == null) {
+      return false;
+    }
+    return onServerThread(
+        () -> {
+          net.minecheck.loader.legacyfabric.structure.LegacyStructureBlockEntity tile =
+              net.minecheck.loader.legacyfabric.structure.MinecheckStructureCompat.at(
+                  overworld(), new net.minecraft.util.math.BlockPos(x, y, z));
+          return tile != null && tile.save();
+        });
+  }
+
+  @Override
+  public boolean loadStructureBlock(int x, int y, int z) {
+    MinecraftServer s = server;
+    if (s == null) {
+      return false;
+    }
+    return onServerThread(
+        () -> {
+          net.minecheck.loader.legacyfabric.structure.LegacyStructureBlockEntity tile =
+              net.minecheck.loader.legacyfabric.structure.MinecheckStructureCompat.at(
+                  overworld(), new net.minecraft.util.math.BlockPos(x, y, z));
+          return tile != null && tile.load();
+        });
+  }
+
   @Override
   public Integer groundHeight(int x, int z) {
     return onServerThread(
@@ -370,17 +546,31 @@ public class LegacyFabricServerPlatform implements ServerPlatform {
     }
     return onServerThread(
         () -> {
-          ServerWorld level = overworld();
-          if (level.isThundering()) {
+          // The level's setting, not the eased gradient the world reports while it catches up.
+          LevelProperties props = overworld().getLevelProperties();
+          if (props.isThundering()) {
             return "thunder";
           }
-          return level.isRaining() ? "rain" : "clear";
+          return props.isRaining() ? "rain" : "clear";
         });
   }
 
   @Override
   public boolean setWeather(String weather) {
-    return runCommand("weather " + weather) > 0;
+    // The duration pins the state against this line's own weather cycle, and the gradient is set
+    // with it because isRaining() eases over ticks while a restore is read back in the same tick.
+    boolean queued = runCommand("weather " + weather + " 1000000") > 0;
+    onServerThread(
+        () -> {
+          LevelProperties props = overworld().getLevelProperties();
+          boolean wet = "rain".equals(weather) || "thunder".equals(weather);
+          props.setRaining(wet);
+          props.setRainTime(1000000);
+          props.setThundering("thunder".equals(weather));
+          props.setThunderTime(1000000);
+          return true;
+        });
+    return queued;
   }
 
   @Override

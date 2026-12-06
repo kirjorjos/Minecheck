@@ -41,6 +41,9 @@ import net.minecraft.world.gen.ChunkProviderServer;
  */
 final class LegacyCommandShim {
 
+  private static final java.util.logging.Logger LOG =
+      java.util.logging.Logger.getLogger("Minecheck");
+
   /**
    * The scoreboard tags a script has set, keyed by entity id, because 1.7.10 has no scoreboard tags
    * of its own: the {@code /tag} command arrives in 1.13, and the tag list it drives arrives with
@@ -79,6 +82,27 @@ final class LegacyCommandShim {
 
   private static final Pattern TAG_COMMAND =
       Pattern.compile("^tag\\s+(\\S+)\\s+(add|remove)\\s+(\\S+)$");
+
+  /** The {@code summon} command, which arrives in 1.8; this line has none. */
+  private static final Pattern SUMMON =
+      Pattern.compile("summon\\s+(\\S+)\\s+(\\S+)\\s+(\\S+)\\s+(\\S+)(?:\\s+(\\{.*\\}))?\\s*");
+
+  /** Spawns an entity for this line, wired by the loader at startup. */
+  interface Spawner {
+    int spawn(String id, int x, int y, int z, String nbt);
+  }
+
+  /**
+   * Where a {@code summon} is spawned.
+   *
+   * <p>1.4.7 has no command to spawn an entity with, so the entity is spawned through the
+   * platform, which is the same spawn a script's own `spawn` surface uses.
+   */
+  private static volatile Spawner spawner;
+
+  static void setSpawner(Spawner value) {
+    spawner = value;
+  }
 
   private static final Pattern SELECTOR_ARG = Pattern.compile("([a-zA-Z]+)=([^,\\]]+)");
 
@@ -140,6 +164,46 @@ final class LegacyCommandShim {
   }
 
   /** Every rewrite this line needs before a command reaches 1.7.10's parser. */
+  /** A parsed {@code summon}: the id, the spot and the script's fields, if any. */
+  static final class Summon {
+    final String id;
+    final double x;
+    final double y;
+    final double z;
+    final String nbt;
+
+    Summon(String id, double x, double y, double z, String nbt) {
+      this.id = id;
+      this.x = x;
+      this.y = y;
+      this.z = z;
+      this.nbt = nbt;
+    }
+  }
+
+  /**
+   * The {@code summon} a command names, or null when it names none.
+   *
+   * <p>Only the absolute form is read: a relative coordinate belongs to whoever ran the command,
+   * which is not known where this parser is used, and answering null leaves the line untouched.
+   */
+  static Summon parseSummon(String command) {
+    Matcher matcher = SUMMON.matcher(command.startsWith("/") ? command.substring(1) : command);
+    if (!matcher.matches()) {
+      return null;
+    }
+    try {
+      return new Summon(
+          matcher.group(1),
+          Double.parseDouble(matcher.group(2)),
+          Double.parseDouble(matcher.group(3)),
+          Double.parseDouble(matcher.group(4)),
+          matcher.group(5) == null ? null : normalizeQuotes(matcher.group(5)));
+    } catch (NumberFormatException e) {
+      return null;
+    }
+  }
+
   static String translate(String command) {
     String out = rewriteGive(command);
     // Selectors spell the game mode `m=` on this line and `gamemode=` from 1.13, and cap the match
@@ -167,6 +231,19 @@ final class LegacyCommandShim {
    */
   static List<String> expandForLegacy(
       String command, String playerName, double feetX, double feetY, double feetZ) {
+    // The entity is spawned rather than run as a command: 1.4.7 has no `/summon`, and sending it
+    // to the command manager answers "command not found" without spawning anything.
+    Matcher summon = SUMMON.matcher(command.startsWith("/") ? command.substring(1) : command);
+    Spawner target = spawner;
+    if (summon.matches() && target != null) {
+      target.spawn(
+          summon.group(1),
+          coordinate(summon.group(2), feetX),
+          coordinate(summon.group(3), feetY),
+          coordinate(summon.group(4), feetZ),
+          summon.group(5) == null ? null : normalizeQuotes(summon.group(5)));
+      return Collections.emptyList();
+    }
     String rewritten = command.replace("@s", playerName);
     Matcher teleport = TELEPORT.matcher(rewritten.trim());
     if (teleport.matches()) {
@@ -682,7 +759,10 @@ final class LegacyCommandShim {
       }
       if (!types.isEmpty()) {
         String name = EntityList.getEntityString(entity);
-        if (name == null || !types.contains(MinecheckNames.modernEntityId(name))) {
+        // The line reaching the shim has already been translated (`minecraft:cow` -> `Cow`), so a
+        // selector can arrive spelled either way and both are this entity's type.
+        if (name == null
+            || !(types.contains(name) || types.contains(MinecheckNames.modernEntityId(name)))) {
           continue;
         }
       }

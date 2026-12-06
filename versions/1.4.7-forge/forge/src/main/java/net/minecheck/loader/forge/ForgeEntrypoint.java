@@ -14,7 +14,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecheck.common.bootstrap.MinecheckBootstrap;
 import net.minecheck.common.script.ScriptEngine;
@@ -94,6 +93,37 @@ public class ForgeEntrypoint {
   /** The running dedicated or integrated server, published for the client platform's queries. */
   private volatile MinecraftServer server;
 
+  /**
+   * The worker an engine step runs on.
+   *
+   * <p>One at a time, on its own thread: the client tick cannot resume the script inline (LuaJ
+   * refuses to yield on the JVM's main thread, and every {@code waitFor} does), and a shared pool
+   * gives no way to say why a step never ran — this thread's name and its failures are in the log.
+   */
+  /**
+   * A throwable as one log line.
+   *
+   * <p>This line's FML formatter prints a record's message and nothing else, so a throwable handed
+   * to the logger on its own showed up as a bare sentence with no type and no stack: the name of
+   * the failure has to be in the message.
+   */
+  private static String describe(Throwable thrown) {
+    StringBuilder out = new StringBuilder(String.valueOf(thrown));
+    StackTraceElement[] frames = thrown.getStackTrace();
+    for (int i = 0; i < Math.min(8, frames.length); i++) {
+      out.append("\n    at ").append(frames[i]);
+    }
+    return out.toString();
+  }
+
+  private static final java.util.concurrent.ExecutorService SCRIPT_WORKER =
+      java.util.concurrent.Executors.newSingleThreadExecutor(
+          task -> {
+            Thread thread = new Thread(task, "Minecheck script tick");
+            thread.setDaemon(true);
+            return thread;
+          });
+
   private final AtomicBoolean serverTickRunning = new AtomicBoolean();
   private final AtomicBoolean clientTickRunning = new AtomicBoolean();
   private final AtomicBoolean clientTickSkippedReported = new AtomicBoolean();
@@ -108,6 +138,9 @@ public class ForgeEntrypoint {
           }
           if (types.contains(TickType.SERVER)) {
             TickClock.get().awaitTick();
+            if (serverPlatform != null) {
+              serverPlatform.rememberWorldTime();
+            }
           }
           if (types.contains(TickType.RENDER) && client != null) {
             client.pinRenderTickDelta();
@@ -150,6 +183,11 @@ public class ForgeEntrypoint {
     dedicated = FMLCommonHandler.instance().getSide().isServer();
     client = dedicated ? null : new ForgeClientPlatform(configDir);
     clientHooks = dedicated ? null : new ForgeClientHooks();
+    if (!dedicated) {
+      // 1.4.7 loads translations by exact case, and the pinned options.txt carries the modern
+      // lowercase code; the client reads these settings right after this event.
+      ForgeClientHooks.canonicaliseLanguage();
+    }
     // Both sides have one. A dedicated server needs it to answer every server-side script action,
     // and a client needs it to query its integrated server.
     serverPlatform = new ForgeServerPlatform();
@@ -217,7 +255,20 @@ public class ForgeEntrypoint {
           }
         };
 
+    // The pre-1.9 backport: every node before 1.9 ships its own structure block.
+    net.minecheck.loader.forge.structure.MinecheckStructureCompat.register();
+
     TickClock.get().bind("forge");
+
+    // `/summon` is spawned through the platform: 1.4.7 has no command to spawn an entity with,
+    // and this is the same spawn the Lua surface's own `spawn` uses.
+    LegacyCommandShim.setSpawner(
+        new LegacyCommandShim.Spawner() {
+          @Override
+          public int spawn(String id, int x, int y, int z, String nbt) {
+            return serverPlatform.spawnEntity(id, x, y, z, nbt);
+          }
+        });
 
     MinecheckBootstrap.init(services, engine -> this.engine = engine);
     // Ticks arrive through FML's tick registry on 1.4.7: one handler instance on each side, so the
@@ -278,10 +329,13 @@ public class ForgeEntrypoint {
       // coroutine resumed there ("cannot yield main thread") — which every waitFor does. Hand the
       // tick to a worker like the server path does, one at a time.
       if (clientTickRunning.compareAndSet(false, true)) {
-        CompletableFuture.runAsync(
+        SCRIPT_WORKER.execute(
             () -> {
               try {
                 e.tick();
+              } catch (Throwable thrown) {
+                LOG.log(java.util.logging.Level.WARNING,
+                "Minecheck: the client tick threw: " + describe(thrown));
               } finally {
                 clientTickRunning.set(false);
               }
@@ -300,6 +354,9 @@ public class ForgeEntrypoint {
       return;
     }
     this.server = s;
+    // Before the queue below runs: a script read must see the clock the run holds, not the tick the
+    // world just added to it.
+    serverPlatform.holdWorldTime();
     serverPlatform.setServer(s);
     // `/setblock` and `/fill` are not commands this line has; they are registered once the server
     // exists so a client's chat commands reach them. Idempotent, so ticking is harmless.
@@ -320,10 +377,13 @@ public class ForgeEntrypoint {
       return;
     }
     if (serverTickRunning.compareAndSet(false, true)) {
-      CompletableFuture.runAsync(
+      SCRIPT_WORKER.execute(
           () -> {
             try {
               e.tick();
+            } catch (Throwable thrown) {
+              LOG.log(java.util.logging.Level.WARNING,
+                "Minecheck: the server tick threw: " + describe(thrown));
             } finally {
               serverTickRunning.set(false);
             }
@@ -335,5 +395,11 @@ public class ForgeEntrypoint {
   public static MinecraftServer server() {
     ForgeEntrypoint entrypoint = instance;
     return entrypoint == null ? null : entrypoint.server;
+  }
+
+  /** The server-side platform, or {@code null} before the run built one. */
+  public static ForgeServerPlatform serverPlatform() {
+    ForgeEntrypoint entrypoint = instance;
+    return entrypoint == null ? null : entrypoint.serverPlatform;
   }
 }

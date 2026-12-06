@@ -2,6 +2,7 @@ package net.minecheck.common.script;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.Gson;
@@ -35,6 +36,7 @@ class ScriptEngineTest {
 
   /** Fake client: a join completes after {@code joinTicks} isInWorld() calls. */
   static final class FakeClient implements ClientPlatform {
+    boolean integratedServer;
     Integer groundY = 64;
     String groundArgs;
 
@@ -252,6 +254,11 @@ class ScriptEngineTest {
     @Override
     public void runCommand(String command) {
       clientCommands.add(command);
+    }
+
+    @Override
+    public boolean isIntegratedServer() {
+      return integratedServer;
     }
 
     @Override
@@ -2762,6 +2769,41 @@ class ScriptEngineTest {
   }
 
   @Test
+  void isIntegratedServerReportsWhetherTheClientHostsTheWorld() throws Exception {
+    FakeClient hosted = new FakeClient();
+    hosted.integratedServer = true;
+    ScriptEngine local =
+        engine(
+            hosted,
+            ConfigData.defaults(),
+            "assert(minecheck.isIntegratedServer(), 'a client hosting its own world says so')\n");
+    runUntilFinished(local, 10);
+    assertTrue(local.isFinished());
+    assertFalse(local.isFailed());
+
+    FakeClient remote = new FakeClient();
+    ScriptEngine joined =
+        engine(
+            remote,
+            ConfigData.defaults(),
+            "assert(not minecheck.isIntegratedServer(), 'a client on a remote server says no')\n");
+    runUntilFinished(joined, 10);
+    assertTrue(joined.isFinished());
+    assertFalse(joined.isFailed());
+
+    FakeServer server = new FakeServer();
+    ScriptEngine dedicated =
+        serverEngine(
+            server,
+            ConfigData.defaults(),
+            "assert(not minecheck.isIntegratedServer(), 'a dedicated server runs no integrated one')\n",
+            new java.util.concurrent.atomic.AtomicLong(0));
+    runUntilFinished(dedicated, 10);
+    assertTrue(dedicated.isFinished());
+    assertFalse(dedicated.isFailed());
+  }
+
+  @Test
   void guiActionsRequireClient() throws Exception {
     FakeServer server = new FakeServer();
     ScriptEngine engine =
@@ -3231,9 +3273,9 @@ class ScriptEngineTest {
     Path scriptFile = tempDir.resolve("phase-script.lua");
     Files.writeString(
         scriptFile,
-        "minecheck.phase('tunnels', function()\n"
+        "minecheck.phase{ name = 'tunnels', expectedSeconds = 30, timeout = 30, body = function()\n"
             + "  minecheck.expect(true, 'inside')\n"
-            + "end, 30)\n"
+            + "end }\n"
             + "minecheck.expect(true, 'outside')\n");
     ScriptEngine engine =
         new ScriptEngine(
@@ -3260,9 +3302,9 @@ class ScriptEngineTest {
         engine(
             new FakeClient(),
             ConfigData.defaults(),
-            "minecheck.phase('slow transfer', function()\n"
+            "minecheck.phase{ name = 'slow transfer', expectedSeconds = 1, timeout = 1, body = function()\n"
                 + "  while true do minecheck.wait() end\n"
-                + "end, 1)\n",
+                + "end }\n",
             clock);
 
     engine.tick(); // starts the phase; its body parks at a waiting action
@@ -3282,11 +3324,11 @@ class ScriptEngineTest {
         engine(
             new FakeClient(),
             ConfigData.defaults(),
-            "minecheck.phase('outer', function()\n"
+            "minecheck.phase{ name = 'outer', expectedSeconds = 300, timeout = 300, body = function()\n"
                 + "  minecheck.withDeadline(1, function()\n"
                 + "    while true do minecheck.wait() end\n"
                 + "  end)\n"
-                + "end, 300)\n",
+                + "end }\n",
             clock);
 
     engine.tick();
@@ -4017,5 +4059,59 @@ class ScriptEngineTest {
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
+  }
+
+  @Test
+  void selectingTestsKeepsThePlanOrderAndLeavesSetupAlone() throws Exception {
+    String previous = System.getProperty("minecheck.tests");
+    System.setProperty("minecheck.tests", "third, first");
+    try {
+      ScriptEngine engine = engine(new FakeClient(), ConfigData.defaults(), "");
+      TestSpec setup = new TestSpec("setup", "setup.lua", true, false, false, null);
+      TestSpec first = new TestSpec("first", "first.lua", false, false, false, "arena");
+      TestSpec second = new TestSpec("second", "second.lua", false, false, false, "arena");
+      TestSpec third = new TestSpec("third", "third.lua", false, false, false, "arena");
+
+      engine.setPlan(
+          new TestPlan(java.util.List.of(setup), java.util.List.of(first, second, third)));
+
+      assertEquals(
+          java.util.List.of("setup"), engine.plan().setups().stream().map(TestSpec::name).toList());
+      assertEquals(
+          java.util.List.of("first", "third"),
+          engine.plan().tests().stream().map(TestSpec::name).toList());
+    } finally {
+      if (previous == null) {
+        System.clearProperty("minecheck.tests");
+      } else {
+        System.setProperty("minecheck.tests", previous);
+      }
+    }
+  }
+
+  @Test
+  void anUnknownSelectedTestIsRefusedWithTheKnownNames() throws Exception {
+    String previous = System.getProperty("minecheck.tests");
+    System.setProperty("minecheck.tests", "missing");
+    try {
+      ScriptEngine engine = engine(new FakeClient(), ConfigData.defaults(), "");
+      IllegalArgumentException error =
+          assertThrows(
+              IllegalArgumentException.class,
+              () ->
+                  engine.setPlan(
+                      new TestPlan(
+                          java.util.List.of(),
+                          java.util.List.of(
+                              new TestSpec("first", "first.lua", false, false, false, null)))));
+      assertTrue(error.getMessage().contains("missing"));
+      assertTrue(error.getMessage().contains("first"));
+    } finally {
+      if (previous == null) {
+        System.clearProperty("minecheck.tests");
+      } else {
+        System.setProperty("minecheck.tests", previous);
+      }
+    }
   }
 }

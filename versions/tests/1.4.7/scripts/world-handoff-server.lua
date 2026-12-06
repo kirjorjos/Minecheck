@@ -35,6 +35,12 @@ local function surfaceKnown()
   return height ~= nil and height ~= 0
 end
 check(minecheck.waitFor(surfaceKnown, 90), "the marker's surface is known")
+
+-- A joined client cannot ask for a chunk (`loadChunk` is server-only) and is not op, so its own
+-- `tp @s` is refused: when it spawns away from the marker's column it never receives it, and the
+-- handoff check fails on a world that is fine. The console may teleport, so stand the player on the
+-- column here and the server sends it.
+minecheck.runCommand("tp " .. player .. " 0.5 " .. (SURFACE_Y + 1) .. " 0.5")
 -- 1.4.7's world is 128 blocks tall, so a marker 160 above the surface would be outside it: this
 -- line's marker goes as high as its height allows and still sits above the heightmap's read.
 local MARKER_Y = SURFACE_Y + (minecheck.minecraftVersion():match("^1%.4%.") and 100 or 160)

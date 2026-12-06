@@ -311,15 +311,368 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
         new java.io.File(mc().mcDataDir, "saves").toPath());
   }
 
+  // ------------------------------------------------------------ checkpoints
+
+  /** The integrated server's overworld, or null before a world is hosted. */
+  private static net.minecraft.world.WorldServer checkpointWorld() {
+    net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getMinecraft();
+    return client.getIntegratedServer() == null
+        ? null
+        : client.getIntegratedServer().worldServerForDimension(0);
+  }
+
+  @Override
+  public Path worldDirectory() {
+    net.minecraft.world.WorldServer level = checkpointWorld();
+    if (level == null) {
+      return null;
+    }
+    java.io.File levelDat = level.getSaveHandler().getMapFileFromName("level.dat");
+    java.io.File dir = levelDat == null ? null : levelDat.getParentFile();
+    return dir == null ? null : dir.toPath();
+  }
+
+  /**
+   * Hands {@code action} to the server thread, where the hosted world lives.
+   *
+   * <p>A checkpoint capture or restore reads and writes world state the server thread owns: chunks,
+   * block updates, entities, and in the same tick the player the server moves. Done from the client
+   * thread it races that tick - a restore lands in the world while its block updates are dropped,
+   * and the distance manager can be mid-move of the player's section. These servers have no
+   * executor to hop with, so this reuses the hand-off the server platform already has.
+   */
+  private <T> T onServerThread(java.util.function.Supplier<T> action) {
+    ForgeServerPlatform platform = ForgeServerPlatform.current();
+    if (platform == null || mc().getIntegratedServer() == null) {
+      return action.get();
+    }
+    return platform.onServerThread(action);
+  }
+
+  @Override
+  public String playerNbt() {
+    return onServerThread(() -> playerNbtNow());
+  }
+
+  private String playerNbtNow() {
+    net.minecraft.entity.player.EntityPlayerMP player = serverPlayer();
+    if (player == null) {
+      return null;
+    }
+    NBTTagCompound tag = new NBTTagCompound();
+    player.writeToNBT(tag);
+    stripVolatile(tag);
+    return encodeNbt(tag);
+  }
+
+  /**
+   * The lists 1.4.7 reads through {@code tagAt(0)} without checking: a captured tag has its
+   * volatile fields stripped, and a missing list is read as an empty one, which throws.
+   */
+  private static NBTTagCompound completeTag(NBTTagCompound tag, EntityPlayerMP player) {
+    if (tag.getTag("Pos") == null) {
+      net.minecraft.nbt.NBTTagList pos = new net.minecraft.nbt.NBTTagList();
+      pos.appendTag(new net.minecraft.nbt.NBTTagDouble("", player.posX));
+      pos.appendTag(new net.minecraft.nbt.NBTTagDouble("", player.posY));
+      pos.appendTag(new net.minecraft.nbt.NBTTagDouble("", player.posZ));
+      tag.setTag("Pos", pos);
+    }
+    if (tag.getTag("Motion") == null) {
+      net.minecraft.nbt.NBTTagList motion = new net.minecraft.nbt.NBTTagList();
+      motion.appendTag(new net.minecraft.nbt.NBTTagDouble("", 0.0));
+      motion.appendTag(new net.minecraft.nbt.NBTTagDouble("", 0.0));
+      motion.appendTag(new net.minecraft.nbt.NBTTagDouble("", 0.0));
+      tag.setTag("Motion", motion);
+    }
+    if (tag.getTag("Rotation") == null) {
+      net.minecraft.nbt.NBTTagList rotation = new net.minecraft.nbt.NBTTagList();
+      rotation.appendTag(new net.minecraft.nbt.NBTTagFloat("", player.rotationYaw));
+      rotation.appendTag(new net.minecraft.nbt.NBTTagFloat("", player.rotationPitch));
+      tag.setTag("Rotation", rotation);
+    }
+    return tag;
+  }
+
+  /**
+   * The player's NBT as text that reads back exactly: 1.4.7 answers {@code toString} with a tag
+   * count, not SNBT, so the tag's own bytes are hex-encoded here.
+   */
+  private static String encodeNbt(NBTTagCompound tag) {
+    try {
+      java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+      net.minecraft.nbt.CompressedStreamTools.write(tag, new java.io.DataOutputStream(bytes));
+      StringBuilder text = new StringBuilder("nbt:");
+      for (byte b : bytes.toByteArray()) {
+        text.append(Character.forDigit((b >> 4) & 0xF, 16));
+        text.append(Character.forDigit(b & 0xF, 16));
+      }
+      return text.toString();
+    } catch (java.io.IOException e) {
+      throw new IllegalStateException("could not read the player's NBT", e);
+    }
+  }
+
+  private static NBTTagCompound decodeNbt(String text) throws java.io.IOException {
+    byte[] bytes = new byte[(text.length() - 4) / 2];
+    for (int i = 0; i < bytes.length; i++) {
+      int at = 4 + i * 2;
+      bytes[i] =
+          (byte)
+              ((Character.digit(text.charAt(at), 16) << 4)
+                  | Character.digit(text.charAt(at + 1), 16));
+    }
+    return net.minecraft.nbt.CompressedStreamTools.read(
+        new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes)));
+  }
+
+  @Override
+  public boolean restorePlayerNbt(String snbt) {
+    return onServerThread(() -> restorePlayerNbtNow(snbt));
+  }
+
+  private boolean restorePlayerNbtNow(String snbt) {
+    net.minecraft.entity.player.EntityPlayerMP player = serverPlayer();
+    if (player == null || snbt == null) {
+      return false;
+    }
+    try {
+      NBTTagCompound tag =
+          snbt.startsWith("nbt:")
+              ? decodeNbt(snbt)
+              : net.minecheck.loader.forge.structure.LegacySnbt.parse(snbt);
+      player.readFromNBT(completeTag(tag, player));
+      net.minecraft.nbt.NBTTagList pos = tag.getTagList("Pos");
+      if (pos.tagCount() == 3) {
+        // `setLocationAndAngles` moves the server player only. The client keeps the position the
+        // mutated checkpoint left it at, and its next move packet drags the server back, so a
+        // restored arena read as the mutated `Pos` again. `setPositionAndUpdate` is the teleport
+        // that tells the client (S18) as well as moving the server player.
+        player.setPositionAndUpdate(
+            ((net.minecraft.nbt.NBTTagDouble) pos.tagAt(0)).data,
+            ((net.minecraft.nbt.NBTTagDouble) pos.tagAt(1)).data,
+            ((net.minecraft.nbt.NBTTagDouble) pos.tagAt(2)).data);
+      }
+      return true;
+    } catch (Exception e) {
+      LOG.log(Level.WARNING, "Minecheck: could not restore player NBT: " + e, e);
+      return false;
+    }
+  }
+
+  private static net.minecraft.entity.player.EntityPlayerMP serverPlayer() {
+    net.minecraft.world.WorldServer level = checkpointWorld();
+    net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getMinecraft();
+    if (level == null || client.thePlayer == null) {
+      return null;
+    }
+    return level
+        .getMinecraftServer()
+        .getConfigurationManager()
+        .getPlayerForUsername(client.thePlayer.username);
+  }
+
+  @Override
+  public java.util.Map<String, String> gameRules() {
+    net.minecraft.world.WorldServer level = checkpointWorld();
+    if (level == null) {
+      return java.util.Collections.emptyMap();
+    }
+    java.util.Map<String, String> out = new java.util.LinkedHashMap<String, String>();
+    net.minecraft.world.GameRules rules = level.getGameRules();
+    for (String rule : rules.getRules()) {
+      out.put(rule, rules.getGameRuleStringValue(rule));
+    }
+    return out;
+  }
+
+  @Override
+  public boolean setGameRule(String name, String value) {
+    return integratedCommand("gamerule " + name + " " + value);
+  }
+
+  @Override
+  public byte[] captureStructure(
+      int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
+    return onServerThread(() -> captureStructureNow(x, y, z, sizeX, sizeY, sizeZ, ignoreEntities));
+  }
+
+  private byte[] captureStructureNow(
+      int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
+    net.minecraft.world.WorldServer level = checkpointWorld();
+    if (level == null) {
+      return null;
+    }
+    NBTTagCompound tag =
+        net.minecheck.loader.forge.structure.LegacyStructureNbt.capture(
+            level, x, y, z, sizeX, sizeY, sizeZ, ignoreEntities);
+    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+    try {
+      net.minecraft.nbt.CompressedStreamTools.writeCompressed(tag, out);
+      return out.toByteArray();
+    } catch (Exception e) {
+      LOG.log(Level.WARNING, "Minecheck: could not write structure NBT", e);
+      return null;
+    }
+  }
+
+  @Override
+  public boolean placeStructure(int x, int y, int z, byte[] structure) {
+    return onServerThread(() -> placeStructureNow(x, y, z, structure));
+  }
+
+  private boolean placeStructureNow(int x, int y, int z, byte[] structure) {
+    net.minecraft.world.WorldServer level = checkpointWorld();
+    if (level == null || structure == null) {
+      return false;
+    }
+    try {
+      NBTTagCompound tag =
+          net.minecraft.nbt.CompressedStreamTools.readCompressed(
+              new java.io.ByteArrayInputStream(structure));
+      return net.minecheck.loader.forge.structure.LegacyStructureNbt.place(level, x, y, z, tag);
+    } catch (Exception e) {
+      LOG.log(Level.WARNING, "Minecheck: could not read structure NBT", e);
+      return false;
+    }
+  }
+
+  @Override
+  public boolean configureStructureBlock(
+      int x,
+      int y,
+      int z,
+      String name,
+      int sizeX,
+      int sizeY,
+      int sizeZ,
+      int offsetX,
+      boolean ignoreEntities,
+      String mode,
+      boolean showBoundingBox) {
+    net.minecraft.world.WorldServer level = checkpointWorld();
+    if (level == null) {
+      return false;
+    }
+    level.setBlockAndMetadata(
+        x, y, z, net.minecheck.loader.forge.structure.MinecheckStructureCompat.BLOCK_ID, 3);
+    net.minecheck.loader.forge.structure.TileEntityLegacyStructure tile =
+        net.minecheck.loader.forge.structure.MinecheckStructureCompat.at(level, x, y, z);
+    if (tile == null) {
+      // This line's world does not build a tile when a block is written, so the block is installed
+      // with one here; without it the block cannot be configured or triggered.
+      tile = new net.minecheck.loader.forge.structure.TileEntityLegacyStructure();
+      tile.xCoord = x;
+      tile.yCoord = y;
+      tile.zCoord = z;
+      tile.setWorldObj(level);
+      level.setBlockTileEntity(x, y, z, tile);
+    }
+    tile.configure(name, sizeX, sizeY, sizeZ, offsetX, ignoreEntities, mode, showBoundingBox);
+    return true;
+  }
+
+  @Override
+  public boolean saveStructureBlock(int x, int y, int z) {
+    net.minecraft.world.WorldServer level = checkpointWorld();
+    if (level == null) {
+      return false;
+    }
+    net.minecheck.loader.forge.structure.TileEntityLegacyStructure tile =
+        net.minecheck.loader.forge.structure.MinecheckStructureCompat.at(level, x, y, z);
+    return tile != null && tile.save();
+  }
+
+  @Override
+  public boolean loadStructureBlock(int x, int y, int z) {
+    net.minecraft.world.WorldServer level = checkpointWorld();
+    if (level == null) {
+      return false;
+    }
+    net.minecheck.loader.forge.structure.TileEntityLegacyStructure tile =
+        net.minecheck.loader.forge.structure.MinecheckStructureCompat.at(level, x, y, z);
+    return tile != null && tile.load();
+  }
+
+  private static final java.util.Set<String> VOLATILE_PLAYER_TAGS =
+      new java.util.HashSet<String>(
+          java.util.Arrays.asList(
+              "Air",
+              "Motion",
+              "XpSeed",
+              "foodTickTimer",
+              "foodExhaustionLevel",
+              "HurtTime",
+              "DeathTime",
+              "FallDistance",
+              "Fire",
+              "OnGround",
+              "PortalCooldown",
+              "Score"));
+
+  private static void stripVolatile(NBTTagCompound tag) {
+    java.util.List<String> keys = new java.util.ArrayList<String>();
+    for (Object raw : tag.getTags()) {
+      keys.add(((net.minecraft.nbt.NBTBase) raw).getName());
+    }
+    for (String key : keys) {
+      if (VOLATILE_PLAYER_TAGS.contains(key)) {
+        tag.removeTag(key);
+        continue;
+      }
+      net.minecraft.nbt.NBTBase value = tag.getTag(key);
+      if (value instanceof NBTTagCompound) {
+        stripVolatile((NBTTagCompound) value);
+      } else if (value instanceof net.minecraft.nbt.NBTTagList) {
+        net.minecraft.nbt.NBTTagList list = (net.minecraft.nbt.NBTTagList) value;
+        for (int i = 0; i < list.tagCount(); i++) {
+          if (list.tagAt(i) instanceof NBTTagCompound) {
+            stripVolatile((NBTTagCompound) list.tagAt(i));
+          }
+        }
+      }
+    }
+  }
+
   @Override
   public Long worldTime() {
+    // On the server thread, through the platform's queue when there is one: the world keeps ticking
+    // while a script step runs on its worker, so a direct read could land a tick away from the
+    // value a restore just wrote.
+    ForgeServerPlatform platform = ForgeEntrypoint.serverPlatform();
+    if (platform != null) {
+      Long time = platform.worldTime();
+      if (time != null) {
+        return time;
+      }
+    }
+    // The world this run owns: a restore writes it, and the client's copy arrives on its own
+    // schedule, so reading the copy would answer a tick the restore never set.
+    net.minecraft.world.WorldServer level = checkpointWorld();
+    if (level != null) {
+      return level.getWorldTime() % 24000L;
+    }
     Minecraft client = mc();
     return client.theWorld == null ? null : client.theWorld.getWorldTime() % 24000L;
   }
 
   @Override
   public boolean setWorldTime(long ticks) {
-    return integratedCommand("time set " + ticks);
+    // On the server thread, through the platform's queue when there is one: a direct write can land
+    // between the world's tick and the hold that takes that tick back.
+    ForgeServerPlatform platform = ForgeEntrypoint.serverPlatform();
+    if (platform != null && ForgeEntrypoint.server() != null) {
+      return platform.setWorldTime(ticks);
+    }
+    // The world this run owns is set directly: this line's `time set` is answered by a command
+    // manager that keeps its own copy, so the world a checkpoint reads back never saw it.
+    net.minecraft.world.WorldServer level = checkpointWorld();
+    if (level == null) {
+      LOG.warning("Minecheck: no owned world to set the time of day in");
+      return integratedCommand("time set " + ticks);
+    }
+    level.setWorldTime(ticks);
+    LOG.info("Minecheck: the world time is set to " + ticks + " and reads " + level.getWorldTime());
+    return true;
   }
 
   @Override
@@ -1150,7 +1503,12 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
   @Override
   public List<EntityInfo> findNearbyEntities(String type) {
     Minecraft client = mc();
-    WorldClient level = client.theWorld;
+    // The world this run owns is the integrated server's: the client's copy arrives a packet later,
+    // so a script that spawns an entity and looks for it in the same breath would miss it.
+    net.minecraft.world.World level = checkpointWorld();
+    if (level == null) {
+      level = client.theWorld;
+    }
     if (level == null) {
       return java.util.Collections.emptyList();
     }
@@ -1680,7 +2038,13 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
   @Override
   public BlockInfo getBlock(BlockPosition pos) {
     Minecraft client = mc();
-    if (client.theWorld == null) {
+    // A run that owns a world is read from that world, for the same reason as the entity list: a
+    // restore writes it directly, and the client's copy reaches it a tick later.
+    net.minecraft.world.World level = checkpointWorld();
+    if (level == null) {
+      level = client.theWorld;
+    }
+    if (level == null) {
       throw new IllegalStateException("not in a world");
     }
     if (!isChunkLoaded(pos.x() >> 4, pos.z() >> 4)) {
@@ -1688,7 +2052,7 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
     }
     // No block states here: the block, placed with its metadata, is what the newer lines' state
     // resolves to, and the id a script reads is the block's own.
-    Block block = Block.blocksList[client.theWorld.getBlockId(pos.x(), pos.y(), pos.z())];
+    Block block = Block.blocksList[level.getBlockId(pos.x(), pos.y(), pos.z())];
     TileEntity blockEntity = client.theWorld.getBlockTileEntity(pos.x(), pos.y(), pos.z());
     String blockId = block == null ? "minecraft:air" : MinecheckNames.blockId(block);
     NBTTagCompound blockEntityTag = new NBTTagCompound();

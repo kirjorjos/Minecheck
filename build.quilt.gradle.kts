@@ -40,6 +40,11 @@ unimined.minecraft {
 val fabricClasses =
   project(":fabric-mod")
     .files(project(":fabric-mod").layout.buildDirectory.dir("classes/java/main"))
+
+// `fabricClasses` is a path, not a task output, so nothing ordered the module's compilation before
+// this node's. Only `shadowJar` asked for it, which left a clean tree reaching `compileJava` with an
+// empty directory and every `net.minecheck.platform.yarn` import unresolved.
+tasks.named("compileJava") { dependsOn(":fabric-mod:classes") }
 repositories {
   maven("https://api.modrinth.com/maven") { content { includeGroup("maven.modrinth") } }
   maven("https://maven.fabricmc.net/") { content { includeGroup("net.fabricmc.fabric-api") } }

@@ -35,6 +35,9 @@ import net.minecraft.world.World;
  */
 final class LegacyCommandShim {
 
+  private static final java.util.logging.Logger LOG =
+      java.util.logging.Logger.getLogger("Minecheck");
+
   /**
    * The scoreboard tags a script has set, keyed by entity id, because 1.7.10 has no scoreboard tags
    * of its own: the {@code /tag} command arrives in 1.13, and the tag list it drives arrives with
@@ -67,6 +70,27 @@ final class LegacyCommandShim {
 
   private static final Pattern TAG_COMMAND =
       Pattern.compile("^tag\\s+(\\S+)\\s+(add|remove)\\s+(\\S+)$");
+
+  /** The {@code summon} command, which arrives in 1.8; this line has none. */
+  private static final Pattern SUMMON =
+      Pattern.compile("summon\\s+(\\S+)\\s+(\\S+)\\s+(\\S+)\\s+(\\S+)(?:\\s+(\\{.*\\}))?\\s*");
+
+  /** Spawns an entity for this line, wired by the loader at startup. */
+  interface Spawner {
+    int spawn(String id, int x, int y, int z, String nbt);
+  }
+
+  /**
+   * Where a {@code summon} is spawned.
+   *
+   * <p>1.4.7 has no command to spawn an entity with, so the entity is spawned through the
+   * platform, which is the same spawn a script's own `spawn` surface uses.
+   */
+  private static volatile Spawner spawner;
+
+  static void setSpawner(Spawner value) {
+    spawner = value;
+  }
 
   private static final Pattern SELECTOR_ARG = Pattern.compile("([a-zA-Z]+)=([^,\\]]+)");
 
@@ -112,6 +136,46 @@ final class LegacyCommandShim {
   }
 
   /** Every rewrite this line needs before a command reaches 1.7.10's parser. */
+  /** A parsed {@code summon}: the id, the spot and the script's fields, if any. */
+  static final class Summon {
+    final String id;
+    final double x;
+    final double y;
+    final double z;
+    final String nbt;
+
+    Summon(String id, double x, double y, double z, String nbt) {
+      this.id = id;
+      this.x = x;
+      this.y = y;
+      this.z = z;
+      this.nbt = nbt;
+    }
+  }
+
+  /**
+   * The {@code summon} a command names, or null when it names none.
+   *
+   * <p>Only the absolute form is read: a relative coordinate belongs to whoever ran the command,
+   * which is not known where this parser is used, and answering null leaves the line untouched.
+   */
+  static Summon parseSummon(String command) {
+    Matcher matcher = SUMMON.matcher(command.startsWith("/") ? command.substring(1) : command);
+    if (!matcher.matches()) {
+      return null;
+    }
+    try {
+      return new Summon(
+          matcher.group(1),
+          Double.parseDouble(matcher.group(2)),
+          Double.parseDouble(matcher.group(3)),
+          Double.parseDouble(matcher.group(4)),
+          matcher.group(5) == null ? null : normalizeQuotes(matcher.group(5)));
+    } catch (NumberFormatException e) {
+      return null;
+    }
+  }
+
   static String translate(String command) {
     String out = rewriteGiveItemId(rewriteGive(command));
     // Selectors spell the game mode `m=` on this line and `gamemode=` from 1.13, and cap the match
@@ -130,7 +194,103 @@ final class LegacyCommandShim {
     for (Map.Entry<String, String> alias : LegacyFabricNbt.legacyAliases().entrySet()) {
       out = out.replace(alias.getKey(), alias.getValue());
     }
-    return out;
+    return translateEntityIds(rewriteTimeNames(out));
+  }
+
+  /** The entity id forms of a command: {@code summon <id>} and a selector's {@code type=<id>}. */
+  private static final Pattern SUMMON_ENTITY =
+      Pattern.compile("\\bsummon\\s+(minecraft:[a-z0-9_]+)");
+
+  private static final Pattern TYPE_ENTITY =
+      Pattern.compile("\\btype=(!?)(minecraft:[a-z0-9_]+)");
+
+  /**
+   * Rewrites the 1.13 entity ids a fixture names into this line's own type names.
+   *
+   * <p>This line's type table is keyed on the CamelCase, unnamespaced spelling ({@code Pig}), so
+   * {@code summon minecraft:pig} spawns nothing and {@code type=minecraft:pig} matches nothing: an
+   * empty arena that reads as a broken checkpoint rather than as a bad id.
+   */
+  private static String translateEntityIds(String command) {
+    Matcher summon = SUMMON_ENTITY.matcher(command);
+    StringBuffer out = new StringBuffer();
+    while (summon.find()) {
+      String legacy = LegacyFabricNbt.legacyEntityId(summon.group(1));
+      summon.appendReplacement(out, "summon " + (legacy == null ? summon.group(1) : legacy));
+    }
+    summon.appendTail(out);
+    Matcher type = TYPE_ENTITY.matcher(out.toString());
+    StringBuffer typed = new StringBuffer();
+    while (type.find()) {
+      String legacy = LegacyFabricNbt.legacyEntityId(type.group(2));
+      type.appendReplacement(
+          typed, "type=" + type.group(1) + (legacy == null ? type.group(2) : legacy));
+    }
+    type.appendTail(typed);
+    return typed.toString();
+  }
+
+  private static final Pattern KILL_COMMAND = Pattern.compile("^kill\\s+(\\S.*)$");
+
+  private static final Pattern TIME_SET = Pattern.compile("^time\\s+set\\s+(\\S+)$");
+
+  /**
+   * {@code kill <selector>}: this line's {@code /kill} only takes a player's name, so a selector
+   * run through it answers "You must specify which player you wish to perform this action on" and
+   * every entity a fixture expected dead stays alive. The selector is resolved here instead.
+   */
+  static Integer killCommand(World world, String command) {
+    Matcher match = KILL_COMMAND.matcher(command.trim());
+    if (!match.matches() || world == null) {
+      return null;
+    }
+    java.util.List<Entity> found = matchingEntities(world, match.group(1));
+    for (Entity entity : found) {
+      if (entity instanceof net.minecraft.entity.player.PlayerEntity) {
+        // A player is what this line's `/kill` already takes by name: leave it to vanilla.
+        return null;
+      }
+    }
+    int killed = 0;
+    for (Entity entity : found) {
+      // This line marks an entity for removal rather than setting it dead.
+      entity.remove();
+      killed++;
+    }
+    return killed;
+  }
+
+  /**
+   * {@code time set day|noon|night|midnight}: 1.8 added the words, and this line parses the
+   * argument as a tick count.
+   */
+  static String rewriteTimeNames(String command) {
+    Matcher match = TIME_SET.matcher(command.trim());
+    if (!match.matches()) {
+      return command;
+    }
+    switch (match.group(1).toLowerCase(java.util.Locale.ROOT)) {
+      case "day":
+        return "time set 1000";
+      case "noon":
+        return "time set 6000";
+      case "night":
+        return "time set 13000";
+      case "midnight":
+        return "time set 18000";
+      default:
+        return command;
+    }
+  }
+
+  /**
+   * The commands a server-side {@code fill} becomes, or {@code null} when the command is anything
+   * else. A run with no player in the script has nothing to resolve {@code @s} or {@code ~}
+   * against, so {@code @s} is left as it is and the coordinates are taken as absolute.
+   */
+  static List<String> expandFillForServer(String command) {
+    Matcher fill = FILL.matcher(command.trim());
+    return fill.matches() ? expandForLegacy(command, "@s", 0, 0, 0) : null;
   }
 
   /**
@@ -147,6 +307,19 @@ final class LegacyCommandShim {
 
   static List<String> expandForLegacy(
       String command, String playerName, double feetX, double feetY, double feetZ) {
+    // The entity is spawned rather than run as a command: 1.4.7 has no `/summon`, and sending it
+    // to the command manager answers "command not found" without spawning anything.
+    Matcher summon = SUMMON.matcher(command.startsWith("/") ? command.substring(1) : command);
+    Spawner target = spawner;
+    if (summon.matches() && target != null) {
+      target.spawn(
+          summon.group(1),
+          coordinate(summon.group(2), feetX),
+          coordinate(summon.group(3), feetY),
+          coordinate(summon.group(4), feetZ),
+          summon.group(5) == null ? null : normalizeQuotes(summon.group(5)));
+      return Collections.emptyList();
+    }
     String rewritten = command.replace("@s", playerName);
     // `tp <target> x y z yaw pitch`: this line's teleport takes the position only, and the six
     // argument form is rejected outright, which leaves the runner where it stood. The angles are
@@ -682,7 +855,10 @@ final class LegacyCommandShim {
       }
       if (!types.isEmpty()) {
         String name = EntityType.getEntityName(entity);
-        if (name == null || !types.contains(LegacyFabricNbt.modernEntityId(name))) {
+        // The line reaching the shim has already been translated (`minecraft:cow` -> `Cow`), so a
+        // selector can arrive spelled either way and both are this entity's type.
+        if (name == null
+            || !(types.contains(name) || types.contains(LegacyFabricNbt.modernEntityId(name)))) {
           continue;
         }
       }

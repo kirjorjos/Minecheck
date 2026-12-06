@@ -2,6 +2,8 @@ package net.minecheck.platform.api;
 
 import java.awt.Color;
 import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GraphicsEnvironment;
@@ -68,6 +70,9 @@ public final class ViewWindow {
 
   private final AtomicReference<Frame> pending = new AtomicReference<>();
 
+  /** Latest progress sample, or null when the run has not started a test yet. */
+  private final AtomicReference<ProgressSnapshot> progress = new AtomicReference<>();
+
   private JFrame frame;
   private FramePanel panel;
   private Timer timer;
@@ -124,6 +129,21 @@ public final class ViewWindow {
       return;
     }
     pending.set(new Frame(argb, width, height));
+  }
+
+  /**
+   * Publishes a progress sample. Called from the script's coroutine thread; the actual repaint is
+   * queued on the AWT event thread and never blocks the game.
+   */
+  public void setProgress(ProgressSnapshot snapshot) {
+    if (snapshot == null) {
+      return;
+    }
+    progress.set(snapshot);
+    JPanel current = panel;
+    if (current != null) {
+      SwingUtilities.invokeLater(current::repaint);
+    }
   }
 
   /** True while the window is on screen: a closed or disposed window stops the frame pumping. */
@@ -239,9 +259,135 @@ public final class ViewWindow {
       int height = Math.max(1, (int) Math.round(current.getHeight() * scale));
       g.setRenderingHint(
           RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-      g.drawImage(
-          current, (getWidth() - width) / 2, (getHeight() - height) / 2, width, height, null);
+      int x = (getWidth() - width) / 2;
+      int y = (getHeight() - height) / 2;
+      g.drawImage(current, x, y, width, height, null);
+      paintProgress(g, x, y, width, height);
     }
+  }
+
+  // ---------------------------------------------------------------- progress overlay
+
+  private static final Color PLATE = new Color(12, 12, 12, 205);
+  private static final Color TEXT = new Color(255, 255, 255);
+  private static final Color SHADOW = new Color(0, 0, 0, 220);
+  private static final Color BAR_BACKGROUND = new Color(28, 28, 28);
+  private static final Color BAR_BORDER = new Color(0, 0, 0);
+  private static final Color BAR_GREEN = new Color(0, 200, 0);
+  private static final Color BAR_RED = new Color(255, 0, 0);
+
+  /**
+   * Draws the heading, phase label and notched bossbar over the client frame. This is AWT on the
+   * view window; the framebuffer the game captures never contains it.
+   */
+  private void paintProgress(Graphics2D g, int x, int y, int width, int height) {
+    ProgressSnapshot snapshot = progress.get();
+    if (snapshot == null || snapshot.kind() == ProgressSnapshot.Kind.IDLE || height < 80) {
+      return;
+    }
+    int pad = Math.max(6, height / 80);
+    int headingSize = Math.max(12, height / 28);
+    int labelSize = Math.max(10, height / 38);
+    int barHeight = Math.max(7, height / 55);
+    Font headingFont = new Font(Font.SANS_SERIF, Font.BOLD, headingSize);
+    Font labelFont = new Font(Font.SANS_SERIF, Font.PLAIN, labelSize);
+
+    String heading = snapshot.setup() ? "Setup: " + snapshot.testName() : heading(snapshot);
+    String label = label(snapshot);
+    FontMetrics headingMetrics = g.getFontMetrics(headingFont);
+    FontMetrics labelMetrics = g.getFontMetrics(labelFont);
+    int plateHeight =
+        pad * 2 + headingMetrics.getHeight() + labelMetrics.getHeight() + barHeight + pad;
+    int plateWidth = Math.max(120, width - pad * 2);
+    int plateX = x + pad;
+    int plateY = y + pad;
+
+    g.setColor(PLATE);
+    g.fillRect(plateX, plateY, plateWidth, plateHeight);
+
+    int textX = plateX + pad;
+    int textWidth = plateWidth - pad * 2;
+    int cursor = plateY + pad + headingMetrics.getAscent();
+    g.setFont(headingFont);
+    drawShadowed(g, ellipsize(heading, headingMetrics, textWidth), textX, cursor);
+    cursor += headingMetrics.getDescent() + labelMetrics.getAscent();
+    g.setFont(labelFont);
+    drawShadowed(g, ellipsize(label, labelMetrics, textWidth), textX, cursor);
+    cursor += labelMetrics.getDescent() + pad / 2;
+
+    int barY = cursor;
+    int barWidth = textWidth;
+    g.setColor(BAR_BACKGROUND);
+    g.fillRect(textX, barY, barWidth, barHeight);
+    g.setColor(BAR_BORDER);
+    g.drawRect(textX, barY, barWidth, barHeight);
+
+    double fraction = snapshot.fraction(System.currentTimeMillis());
+    int filled = (int) Math.round(barWidth * fraction);
+    if (filled > 0) {
+      g.setColor(snapshot.kind() == ProgressSnapshot.Kind.FAILED ? BAR_RED : BAR_GREEN);
+      g.fillRect(textX + 1, barY + 1, Math.max(0, filled - 2), Math.max(0, barHeight - 1));
+    }
+    // Vanilla's bossbar shows twenty notches; they read as progress even when the fill is near a
+    // segment boundary and barely moving.
+    g.setColor(BAR_BORDER);
+    for (int notch = 1; notch < 20; notch++) {
+      int notchX = textX + Math.round(barWidth * (notch / 20f));
+      g.drawLine(notchX, barY + 1, notchX, barY + barHeight - 1);
+    }
+  }
+
+  private static String heading(ProgressSnapshot snapshot) {
+    if (snapshot.testName() == null) {
+      return "Minecheck";
+    }
+    if (snapshot.testTotal() > 0 && snapshot.testIndex() > 0) {
+      return "Test "
+          + snapshot.testIndex()
+          + " of "
+          + snapshot.testTotal()
+          + ": "
+          + snapshot.testName();
+    }
+    return "Test: " + snapshot.testName();
+  }
+
+  private static String label(ProgressSnapshot snapshot) {
+    if (snapshot.kind() == ProgressSnapshot.Kind.FAILED) {
+      return "FAILED: "
+          + (snapshot.phaseName() == null ? snapshot.testName() : snapshot.phaseName());
+    }
+    if (snapshot.phaseName() == null) {
+      return snapshot.kind() == ProgressSnapshot.Kind.DONE ? "done" : "starting";
+    }
+    if (snapshot.phaseTotal() > 0) {
+      return "Phase "
+          + snapshot.phaseIndex()
+          + " of "
+          + snapshot.phaseTotal()
+          + ": "
+          + snapshot.phaseName();
+    }
+    return "Phase: " + snapshot.phaseName();
+  }
+
+  private static void drawShadowed(Graphics2D g, String text, int x, int y) {
+    g.setColor(SHADOW);
+    g.drawString(text, x + 1, y + 1);
+    g.setColor(TEXT);
+    g.drawString(text, x, y);
+  }
+
+  private static String ellipsize(String text, FontMetrics metrics, int width) {
+    if (text == null || metrics.stringWidth(text) <= width) {
+      return text == null ? "" : text;
+    }
+    String suffix = "…";
+    int end = text.length();
+    while (end > 0 && metrics.stringWidth(text.substring(0, end) + suffix) > width) {
+      end--;
+    }
+    return text.substring(0, end) + suffix;
   }
 
   // ---------------------------------------------------------------- AWT → GLFW keys
