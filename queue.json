@@ -1,5 +1,20 @@
 {
-  "entries": [],
+  "entries": [
+    {
+      "compare": "development",
+      "enqueued_at": "2026-12-06T20:12:52Z",
+      "fork": false,
+      "head_repo": "kirjorjos/Minecheck",
+      "id": "e-23",
+      "kind": "pr",
+      "overtaken": 0,
+      "pr": "408",
+      "seq": 23,
+      "sha": "81277ee1f4280a79c1140ca19128f174bd73f05e",
+      "target": "development",
+      "tier": 0
+    }
+  ],
   "holder": {
     "granted_at": "2026-12-06T20:02:52Z",
     "id": "e-22",
@@ -19,5 +34,5 @@
     }
   },
   "mc": "unversioned",
-  "seq": 22
+  "seq": 23
 }
