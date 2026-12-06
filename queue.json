@@ -15,22 +15,15 @@
       "tier": 0
     }
   ],
-  "holder": {
-    "granted_at": "2026-12-06T20:02:52Z",
-    "id": "e-22",
-    "kind": "pr",
-    "lease_until": "2026-12-06T21:32:52Z",
-    "pr": "407",
-    "sha": "d67bb649f4bccea1d9314f21cd96514fa97f0ede"
-  },
+  "holder": null,
   "last_runs": {
     "403": {
       "at": "2026-12-05T21:43:48Z",
       "sha": "9bc932e4e4aa1b6c5a01b088946544fabdc662fb"
     },
     "407": {
-      "at": "2026-12-06T19:57:36Z",
-      "sha": "26d2b8e83208445e81adfba1f172d344f6b516ef"
+      "at": "2026-12-06T21:37:52Z",
+      "sha": "d67bb649f4bccea1d9314f21cd96514fa97f0ede"
     }
   },
   "mc": "unversioned",
