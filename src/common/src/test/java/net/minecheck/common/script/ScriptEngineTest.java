@@ -1394,7 +1394,8 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local ok = minecheck.client.joinServer('localhost:25565')\n" + "assert(ok, 'join failed')\n");
+            "local ok = minecheck.client.joinServer('localhost:25565')\n"
+                + "assert(ok, 'join failed')\n");
     runUntilFinished(engine, 20);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -1710,7 +1711,8 @@ class ScriptEngineTest {
   @Test
   void loadChunkRaisesOnAClientBecauseItCannotRequestChunks() throws Exception {
     FakeClient client = new FakeClient();
-    ScriptEngine engine = engine(client, ConfigData.defaults(), "minecheck.server.loadChunk(0, 0)\n");
+    ScriptEngine engine =
+        engine(client, ConfigData.defaults(), "minecheck.server.loadChunk(0, 0)\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertTrue(engine.isFailed());
@@ -3735,7 +3737,9 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local r = minecheck.client.mouse(0)\n" + "assert(r.pressed)\n" + "assert(r.held == nil)\n");
+            "local r = minecheck.client.mouse(0)\n"
+                + "assert(r.pressed)\n"
+                + "assert(r.held == nil)\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -3803,7 +3807,9 @@ class ScriptEngineTest {
     FakeClient client = new FakeClient();
     ScriptEngine engine =
         engine(
-            client, ConfigData.defaults(), "local ok = minecheck.client.look(90, 0)\n" + "assert(ok)\n");
+            client,
+            ConfigData.defaults(),
+            "local ok = minecheck.client.look(90, 0)\n" + "assert(ok)\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -3879,7 +3885,9 @@ class ScriptEngineTest {
     FakeClient client = new FakeClient();
     ScriptEngine engine =
         engine(
-            client, ConfigData.defaults(), "local ok = minecheck.client.mousePress(2)\n" + "assert(ok)\n");
+            client,
+            ConfigData.defaults(),
+            "local ok = minecheck.client.mousePress(2)\n" + "assert(ok)\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());

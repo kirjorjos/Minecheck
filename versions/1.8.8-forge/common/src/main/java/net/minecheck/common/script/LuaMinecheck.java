@@ -2643,8 +2643,8 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.client.clickGui(x, y[, button]) -> boolean minecheck.client.clickGui(elementId[, button[, index]])
-   * -> boolean
+   * minecheck.client.clickGui(x, y[, button]) -> boolean minecheck.client.clickGui(elementId[,
+   * button[, index]]) -> boolean
    *
    * <p>Client: clicks the currently open screen. With numeric arguments the click lands at scaled
    * GUI coordinates ({@code 0..scaledWidth} / {@code 0..scaledHeight}) and {@code mouseClicked} is
@@ -2686,8 +2686,8 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.client.moveItem(fromSlot, toSlot[, count][, screen]) -> boolean minecheck.client.moveItem(ghostRef,
-   * toSlot[, count][, screen]) -> boolean
+   * minecheck.client.moveItem(fromSlot, toSlot[, count][, screen]) -> boolean
+   * minecheck.client.moveItem(ghostRef, toSlot[, count][, screen]) -> boolean
    *
    * <p>Client: moves {@code count} items (or the whole stack when {@code count} is omitted or at
    * least the stack size) from {@code fromSlot} to {@code toSlot} of the open screen's container

@@ -2445,10 +2445,10 @@ public final class LuaMinecheck {
    *
    * <p>{@code dimension} is the dimension id to read in ({@code "minecraft:the_nether"}, {@code
    * "compactmachines:room_..."}): a scene standing inside a machine's room reads that machine with
-   * {@code minecheck.client.getBlockData(pos, minecheck.client.getPlayer().dimension)}, because a position in
-   * another dimension is air to the overworld — same coordinates, different blocks. Omitted or
-   * {@code nil} reads the overworld, which is where every position meant before this argument
-   * existed. {@code nil} when that dimension is not loaded.
+   * {@code minecheck.client.getBlockData(pos, minecheck.client.getPlayer().dimension)}, because a
+   * position in another dimension is air to the overworld — same coordinates, different blocks.
+   * Omitted or {@code nil} reads the overworld, which is where every position meant before this
+   * argument existed. {@code nil} when that dimension is not loaded.
    */
   private final class GetBlockData extends VarArgFunction {
     @Override
@@ -2744,8 +2744,8 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.client.clickGui(x, y[, button]) -> boolean minecheck.client.clickGui(elementId[, button[, index]])
-   * -> boolean
+   * minecheck.client.clickGui(x, y[, button]) -> boolean minecheck.client.clickGui(elementId[,
+   * button[, index]]) -> boolean
    *
    * <p>Client: clicks the currently open screen. With numeric arguments the click lands at scaled
    * GUI coordinates ({@code 0..scaledWidth} / {@code 0..scaledHeight}) and {@code mouseClicked} is
@@ -2787,8 +2787,8 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.client.moveItem(fromSlot, toSlot[, count][, screen]) -> boolean minecheck.client.moveItem(ghostRef,
-   * toSlot[, count][, screen]) -> boolean
+   * minecheck.client.moveItem(fromSlot, toSlot[, count][, screen]) -> boolean
+   * minecheck.client.moveItem(ghostRef, toSlot[, count][, screen]) -> boolean
    *
    * <p>Client: moves {@code count} items (or the whole stack when {@code count} is omitted or at
    * least the stack size) from {@code fromSlot} to {@code toSlot} of the open screen's container
