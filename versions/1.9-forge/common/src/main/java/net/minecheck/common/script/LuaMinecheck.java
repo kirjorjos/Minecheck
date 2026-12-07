@@ -3808,6 +3808,12 @@ public final class LuaMinecheck {
         // driving was left waiting for cues that never came. Only a dedicated server has a console;
         // a client sends the command as its player, which its platform routes to the world it is in.
         if (server != null && services.dedicatedServer()) {
+          // The verdict has to be on disk before the server is told to go: its stop saves the world
+          // and then exits the JVM, which can beat the write the engine does when the script
+          // returns, and the harness then has a server that exited with no result to read.
+          if (engine != null && cmd.trim().equals("stop")) {
+            engine.flushResult();
+          }
           t.set("result", LuaValue.valueOf(server.runCommand(cmd)));
         } else {
           onClientThread(() -> client.runCommand(cmd));

@@ -696,6 +696,19 @@ public final class ScriptEngine {
     live.clear();
   }
 
+  /**
+   * Puts the run's result on disk before the run is finished.
+   *
+   * <p>A dedicated server's script ends by telling its server to stop, and that stop saves the
+   * dimensions and then exits the JVM. The write {@link #finish(boolean)} does when the script
+   * returns can lose that race — 1.4.7's handoff did, leaving the harness a server that had exited
+   * with no result at all — so the verdict is written before the stop is handed over. The finish
+   * that follows rewrites the same file with the finished run's own content.
+   */
+  public void flushResult() {
+    writeResult();
+  }
+
   private void writeResult() {
     if (resultFile == null) {
       LOG.warning("Minecheck: no result file configured — run-result.json not written");

@@ -55,12 +55,33 @@ public final class TickClock {
   private volatile String owner;
   private volatile long lastTickNanos = Long.MIN_VALUE;
 
+  /** When the current tick started, for {@link #paceToTarget}: its period is measured from here. */
+  private volatile long tickStartNanos = Long.MIN_VALUE;
+
   /**
    * True when the server loop should run on the machine rather than on vanilla's 50 ms cadence.
    * Read by the loaders' pacing hook; cleared by {@link #resume()}, so a run that never asked for
    * it can never leave a server spinning.
    */
   private volatile boolean uncapped;
+
+  /**
+   * Ticks a second the loop paces itself to, or a non-positive value for "no target". Set once,
+   * from {@link #TARGET_TPS_VARIABLE}, at class load.
+   */
+  private volatile double targetTps;
+
+  /**
+   * The environment variable a watched run sets to slow the server down to a rate a human can
+   * follow. {@code -1} (the default) is uncapped: the loop runs on its own cadence, which for a run
+   * that never asked for uncapped ticks is vanilla's twenty a second.
+   *
+   * <p>It exists for the one case a lifecycle run is watched rather than trusted: a scene that
+   * strides a world in a few hundred stepped ticks finishes before an eye can follow it, and the
+   * same scene at five ticks a second is legible. Nothing in the scripts reads it - the clock just
+   * runs slower - so a run with it set is the same run.
+   */
+  public static final String TARGET_TPS_VARIABLE = "MINECHECK_TARGET_TPS";
 
   /** Set by the loader mixin that owns the loop's sleep; see {@link #pacingHook()}. */
   private volatile boolean pacingHookSeen;
@@ -69,7 +90,30 @@ public final class TickClock {
   private final AtomicBoolean scriptOwned = new AtomicBoolean();
 
   /** Package-private: one global clock per JVM, and tests make their own. */
-  TickClock() {}
+  TickClock() {
+    this(readTargetTps());
+  }
+
+  /** A clock that paces to {@code targetTps} instead of the environment's answer. */
+  TickClock(double targetTps) {
+    this.targetTps = targetTps;
+  }
+
+  /**
+   * The target rate from the environment, or {@code -1} when it is absent, blank or not a number -
+   * a mistyped variable must not stop a run, and an unreadable rate is the same as no rate.
+   */
+  private static double readTargetTps() {
+    String raw = System.getenv(TARGET_TPS_VARIABLE);
+    if (raw == null || raw.isBlank()) {
+      return -1;
+    }
+    try {
+      return Double.parseDouble(raw.trim());
+    } catch (NumberFormatException e) {
+      return -1;
+    }
+  }
 
   public static TickClock get() {
     return GLOBAL;
@@ -145,6 +189,65 @@ public final class TickClock {
   }
 
   /**
+   * The tick rate the loop paces itself to, or a non-positive value when it does not. Read by the
+   * loaders' pacing hook; set from {@link #TARGET_TPS_VARIABLE} at class load.
+   */
+  public double targetTps() {
+    return targetTps;
+  }
+
+  /** Sets the rate the loop paces itself to; a non-positive value turns the pacing off. */
+  public void setTargetTps(double targetTps) {
+    this.targetTps = targetTps;
+  }
+
+  /**
+   * Waits out the rest of the tick's period when a target rate <em>slower</em> than vanilla's is
+   * set, so a watched run advances at a rate an eye can follow.
+   *
+   * <p>Called from the loaders' pacing hook after the loop's own wait, never instead of it: that
+   * call is also what drains the server's task queue for the tick, and a hook that replaced it
+   * would stall everything the queue carries - world setup included. This only ever adds time, and
+   * adds none when the target is twenty a second or faster, so {@code 40} means "as fast as the
+   * loop can, up to forty" rather than a guaranteed forty.
+   *
+   * <p>The period is measured from the <em>start</em> of the tick, not from its end, so a tick that
+   * already took longer than the period waits not at all. That is what keeps a script's stepped
+   * runs quick: a burst of ticks costs what the ticks cost, where pacing from the end of each one
+   * would turn a two-thousand-tick scene at five a second into a two-hundred-second one.
+   *
+   * <p>Nothing is paced while the clock is held either: a step is the script's own timing, and the
+   * gate in {@link #awaitTick()} already decides when the next tick starts.
+   */
+  public void paceToTarget(java.util.function.BooleanSupplier running) {
+    double tps = targetTps;
+    if (tps <= 0 || uncapped || paused.get()) {
+      return;
+    }
+    long start = tickStartNanos;
+    if (start == Long.MIN_VALUE) {
+      // No tick has started through the gate yet: there is no period to wait out, and the first
+      // tick should not be delayed by the length of one.
+      return;
+    }
+    long deadline = start + (long) (1_000_000_000d / tps);
+    while (running.getAsBoolean()) {
+      long remaining = deadline - System.nanoTime();
+      if (remaining <= 0) {
+        return;
+      }
+      try {
+        // In slices, so a server stopped mid-wait hands its thread back promptly instead of after a
+        // whole period (a target of one tick a second would otherwise keep the JVM alive).
+        Thread.sleep(Math.min(remaining / 1_000_000L, 50L) + 1L);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        return;
+      }
+    }
+  }
+
+  /**
    * True when the running script asked for the clock with {@code minecheck.ownTickClock} rather
    * than the run's config asking for it.
    *
@@ -200,6 +303,7 @@ public final class TickClock {
    * the world from advancing between two captures.
    */
   public void awaitTick() {
+    tickStartNanos = System.nanoTime();
     if (!paused.get()) {
       return;
     }

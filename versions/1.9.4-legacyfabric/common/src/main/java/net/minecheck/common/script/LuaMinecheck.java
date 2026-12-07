@@ -3802,6 +3802,12 @@ public final class LuaMinecheck {
       LuaTable t = new LuaTable();
       try {
         if (server != null) {
+          // The verdict has to be on disk before the server is told to go: its stop saves the world
+          // and then exits the JVM, which can beat the write the engine does when the script
+          // returns, and the harness then has a server that exited with no result to read.
+          if (engine != null && cmd.trim().equals("stop")) {
+            engine.flushResult();
+          }
           try {
             t.set("result", LuaValue.valueOf(server.runCommand(cmd)));
           } catch (IllegalStateException e) {

@@ -16,6 +16,9 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * loop's only pacing; the {@code runAllTasks()} before it still drains the queue. Skipping the
  * blocking call is the lever the old {@code Thread.sleep} redirect pulled.
  *
+ * <p>It also carries the other direction: a run with {@code MINECHECK_TARGET_TPS} set paces to that
+ * rate through {@link TickClock#paceToTarget}.
+ *
  * <p>{@code require = 0}: an optimisation may not break a launch. {@link TickClock#pacingHook()}
  * reports whether it bound, which is what {@code uncappedTicks} warns on.
  */
@@ -40,5 +43,9 @@ public class ServerPacingMixin {
     // The wait also ends when the server is no longer running: a server halted while parked here
     // would otherwise keep its thread (and the whole JVM) alive after the client has stopped.
     server.managedBlock(() -> condition.getAsBoolean() || !server.isRunning());
+    // A watched run can ask for a rate slower than vanilla's (`MINECHECK_TARGET_TPS`). That time is
+    // slept after this wait, never instead of it: the call above also drains the server's task
+    // queue for the tick, and a hook that replaced it would stall world setup.
+    clock.paceToTarget(() -> condition.getAsBoolean() || !server.isRunning());
   }
 }

@@ -102,6 +102,76 @@ class TickClockTest {
     assertFalse(clock.paused());
   }
 
+  @Test
+  void noTargetRateLeavesTheLoopToVanilla() {
+    TickClock unpaced = new TickClock();
+
+    assertEquals(-1, unpaced.targetTps(), "an unset clock must not invent a rate");
+    long startedAt = System.nanoTime();
+
+    unpaced.paceToTarget(() -> true);
+
+    long elapsedMillis = (System.nanoTime() - startedAt) / 1_000_000;
+    assertTrue(elapsedMillis < 20, "a clock with no target waited " + elapsedMillis + " ms");
+  }
+
+  @Test
+  void aTargetRateWaitsOutTheTicksPeriod() {
+    TickClock paced = new TickClock(5);
+    paced.awaitTick();
+    paced.countTick();
+    long startedAt = System.nanoTime();
+
+    paced.paceToTarget(() -> true);
+
+    long elapsedMillis = (System.nanoTime() - startedAt) / 1_000_000;
+    // Five ticks a second is two hundred milliseconds a tick; a wait that returned at once would
+    // leave the loop at whatever rate the machine runs, which is the bug this guards.
+    assertTrue(elapsedMillis >= 150, "a five-tick-a-second wait took " + elapsedMillis + " ms");
+  }
+
+  @Test
+  void aTickThatOutranItsPeriodDoesNotWaitAtAll() {
+    TickClock paced = new TickClock(20);
+    paced.awaitTick();
+    // A stepped burst's ticks are longer than the period they are paced to; waiting anyway is what
+    // would turn two thousand of them into a hundred seconds.
+    sleep(80);
+    long startedAt = System.nanoTime();
+
+    paced.paceToTarget(() -> true);
+
+    long elapsedMillis = (System.nanoTime() - startedAt) / 1_000_000;
+    assertTrue(elapsedMillis < 20, "a late tick still waited " + elapsedMillis + " ms");
+  }
+
+  @Test
+  void aHeldClockIsNotPaced() {
+    TickClock paced = new TickClock(1);
+    paced.awaitTick();
+    paced.pause();
+    long startedAt = System.nanoTime();
+
+    paced.paceToTarget(() -> true);
+
+    long elapsedMillis = (System.nanoTime() - startedAt) / 1_000_000;
+    assertTrue(elapsedMillis < 20, "a held clock waited " + elapsedMillis + " ms");
+  }
+
+  @Test
+  void aStoppedServerEndsTheWaitWithoutSleepingOutThePeriod() {
+    TickClock paced = new TickClock(1);
+    paced.awaitTick();
+    paced.countTick();
+    long startedAt = System.nanoTime();
+
+    paced.paceToTarget(() -> false);
+
+    long elapsedMillis = (System.nanoTime() - startedAt) / 1_000_000;
+    // One tick a second: sleeping out a period that nobody will tick into keeps the JVM alive.
+    assertTrue(elapsedMillis < 500, "a stopped server still waited " + elapsedMillis + " ms");
+  }
+
   /** Waits until the loop has come to rest on the held clock, and returns that tick count. */
   private long restingTicks() {
     long previous = clock.ticks();
