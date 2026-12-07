@@ -2351,6 +2351,20 @@ public final class LuaMinecheck {
   }
 
   /**
+   * The optional dimension a block read takes as its second argument: that dimension id, or {@code
+   * null} for the overworld. A missing argument and {@code nil} are the same thing to Lua, so a
+   * read that does not name a dimension is exactly what it was before there was one.
+   */
+  private static String dimensionArg(Varargs args) {
+    LuaValue value = args.arg(2);
+    if (value.isnil()) {
+      return null;
+    }
+    String id = value.checkjstring().trim();
+    return id.isEmpty() ? null : id;
+  }
+
+  /**
    * minecheck.getBlock(pos) -> table|nil
    *
    * <p>Client: reads the block at integer position {@code pos} ({@code { x =, y =, z = }}) from the
@@ -2358,6 +2372,10 @@ public final class LuaMinecheck {
    * entity's NBT compound ({@code nil} for blocks without one). Returns {@code nil} when that
    * position is not loaded on the client (only chunks the server has sent are known) — poll until
    * it is non-{@code nil} after a server-side change. Raises an error when not in a world.
+   *
+   * <p>There is no dimension argument here: the client's copy of the world only ever holds the
+   * dimension the player is in. For a block outside it, read {@link GetBlockData} with a dimension
+   * name.
    */
   private final class GetBlock extends VarArgFunction {
     @Override
@@ -2386,7 +2404,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.getBlockData(pos) -> table|nil
+   * minecheck.getBlockData(pos[, dimension]) -> table|nil
    *
    * <p>The <em>server's</em> view of the block at integer position {@code pos} ({@code { x =, y =,
    * z = }}): {@code { id = <registry id>, nbt = <table|nil> }} where {@code nbt} is the block
@@ -2394,28 +2412,29 @@ public final class LuaMinecheck {
    * a machine's stored energy are not in it — so this is the read to assert capability state with,
    * on either side. {@code nil} when the position is not loaded on the server, or when this client
    * hosts no world to read (a client on somebody else's server owns none of its data).
+   *
+   * <p>{@code dimension} is the dimension id to read in ({@code "minecraft:the_nether"}, {@code
+   * "compactmachines:room_..."}): a scene standing inside a machine's room reads that machine with
+   * {@code minecheck.getBlockData(pos, minecheck.getPlayer().dimension)}, because a position in
+   * another dimension is air to the overworld — same coordinates, different blocks. Omitted or
+   * {@code nil} reads the overworld, which is where every position meant before this argument
+   * existed. {@code nil} when that dimension is not loaded.
    */
   private final class GetBlockData extends VarArgFunction {
     @Override
     public Varargs invoke(Varargs args) {
       double[] xyz = parsePos(args.arg1());
+      String dimension = dimensionArg(args);
+      net.minecheck.platform.api.BlockPosition pos =
+          new net.minecheck.platform.api.BlockPosition(
+              (int) Math.floor(xyz[0]), (int) Math.floor(xyz[1]), (int) Math.floor(xyz[2]));
       net.minecheck.platform.api.BlockInfo info;
       try {
         if (client != null) {
-          info =
-              client.getServerBlock(
-                  new net.minecheck.platform.api.BlockPosition(
-                      (int) Math.floor(xyz[0]),
-                      (int) Math.floor(xyz[1]),
-                      (int) Math.floor(xyz[2])));
+          info = client.getServerBlock(pos, dimension);
         } else {
           requireServer();
-          info =
-              server.getBlock(
-                  new net.minecheck.platform.api.BlockPosition(
-                      (int) Math.floor(xyz[0]),
-                      (int) Math.floor(xyz[1]),
-                      (int) Math.floor(xyz[2])));
+          info = server.getBlock(pos, dimension);
         }
       } catch (RuntimeException e) {
         throw wrap("getBlockData", e);

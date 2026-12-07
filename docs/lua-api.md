@@ -1681,13 +1681,14 @@ assert(below ~= nil and below.id == "minecraft:iron_block", "pyramid block under
 
 Client-only; calling it from a server script raises `"client-only function called on dedicated server"`.
 
-### `minecheck.getBlockData(pos) → table | nil`
+### `minecheck.getBlockData(pos[, dimension]) → table | nil`
 
 The same block, read **the way the server sees it**: the registry id plus the block entity's *saved* NBT compound, not the partial update tag a client is sent. Assert capability state with this one — a `mekanism:basic_fluid_tank`'s contents and a `mekanism:basic_energy_cube`'s stored energy are only in the saved data, so [`getBlock`](#minecheckgetblockpos--table--nil) reports them as absent no matter what the server holds.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `pos` | table | Block position; non-integer coordinates are floored. |
+| `dimension` | string, optional | Dimension to read in, e.g. `"minecraft:the_nether"`. Defaults to the overworld. |
 
 **Returns:** the same shape as [`getBlock`](#minecheckgetblockpos--table--nil) (`id`, and `nbt` when the block has a block entity), or `nil` when that position is not loaded on the server. On a client this reads the world it *hosts*; a client joined to somebody else's server owns none of that server's data and gets `nil` (the counterpart there is a server script, which reads its own world).
 
@@ -1697,7 +1698,17 @@ local tank = minecheck.getBlockData({ x = 8, y = 64, z = -4 })
 assert(tank ~= nil and tank.nbt.tanks[1].stored > 0, "the fluid never crossed the tunnel")
 ```
 
-Both sides: on a client it needs the integrated server (a hosted world), on a dedicated server it reads the overworld directly.
+**`dimension` is what makes a position outside the overworld readable.** Coordinates only name a block together with the dimension holding it: a compact machine's room, the Nether and the End all have their own copy of `(8, 64, -4)`, and the unnamed read answers for the overworld's — usually air. Pass the dimension you are standing in to read the block in front of you:
+
+```lua
+local here = minecheck.getPlayer().dimension -- e.g. "compactmachines:room_1a2b3c"
+local machine = minecheck.getBlockData({ x = 8, y = 64, z = -4 }, here)
+assert(machine ~= nil and machine.nbt.energy > 0, "the machine in this room has power")
+```
+
+An unknown name raises an error; a dimension the server has not loaded answers `nil`, like an unloaded position. [`getBlock`](#minecheckgetblockpos--table--nil) takes no dimension: a client's copy of the world only holds the one the player is in.
+
+Both sides: on a client it needs the integrated server (a hosted world), on a dedicated server it reads its own worlds directly.
 
 ### `minecheck.groundHeight(x, z) → integer | nil`
 
