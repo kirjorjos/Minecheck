@@ -152,8 +152,17 @@ public final class ServerProcess {
       for (String property : split(launch.get("systemProperties"))) {
         command.add("-D" + property);
       }
+      // A dedicated server never draws a window. `nogui` is the one spelling every version parses,
+      // and the loaders whose descriptor already passes it (unimined's legacy runs do) are not
+      // asked to pass it twice.
+      List<String> gameArgs = new ArrayList<>(split(launch.get("args")));
+      boolean nogui =
+          gameArgs.stream().anyMatch(arg -> arg.equals("nogui") || arg.equals("--nogui"));
+      if (!nogui) {
+        gameArgs.add("nogui");
+      }
       command.add(mainClass);
-      command.addAll(split(launch.get("args")));
+      command.addAll(gameArgs);
 
       ProcessBuilder builder = new ProcessBuilder(command);
       String workingDir = launch.get("workingDir");
