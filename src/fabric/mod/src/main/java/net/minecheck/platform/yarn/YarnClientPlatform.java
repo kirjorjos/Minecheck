@@ -1479,6 +1479,22 @@ public class YarnClientPlatform implements ClientPlatform {
   }
 
   /**
+   * The hosted world's own view of the block, read on the server thread — see {@link
+   * net.minecheck.platform.api.ClientPlatform#getServerBlock}.
+   */
+  @Override
+  public net.minecheck.platform.api.BlockInfo getServerBlock(
+      net.minecheck.platform.api.BlockPosition pos) {
+    MinecraftServer server = mc().getServer();
+    if (server == null) {
+      return null;
+    }
+    YarnServerPlatform view = new YarnServerPlatform();
+    view.setServer(server);
+    return view.getBlock(pos);
+  }
+
+  /**
    * The daylight time the client sees. Vanilla keeps a client's world time in step with the
    * server's, so this is the same clock a dedicated-server phase reads.
    */
