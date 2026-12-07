@@ -190,7 +190,6 @@ public final class LuaMinecheck {
     // Client-only state: where this client is, what it is showing, and what it holds.
     clientSide.set("isInWorld", new IsInWorld());
     clientSide.set("isOnTitleScreen", new IsOnTitleScreen());
-    clientSide.set("isIntegratedServer", new IsIntegratedServer());
     clientSide.set("getPlayer", new GetPlayer());
     clientSide.set("findNearbyEntities", new FindNearbyEntities());
 
