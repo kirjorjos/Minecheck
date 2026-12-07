@@ -729,10 +729,18 @@ public final class ScriptEngine {
    * that follows rewrites the same file with the finished run's own content.
    */
   public void flushResult() {
-    writeResult();
+    // A script that told its own server to stop has done everything it meant to do, and the finish
+    // that would rewrite this file can lose the race with the JVM's exit - 1.4.7 and 1.10.2 exit
+    // inside the stop. Written unfinished, those runs read back as "the run failed" with every
+    // expectation passed, which is a crash sentence for a run that finished its work.
+    writeResult(true);
   }
 
   private void writeResult() {
+    writeResult(finished);
+  }
+
+  private void writeResult(boolean completed) {
     if (resultFile == null) {
       LOG.warning("Minecheck: no result file configured — run-result.json not written");
       return;
@@ -740,7 +748,7 @@ public final class ScriptEngine {
     RunResult result =
         new RunResult(
             scriptFile.getFileName().toString(),
-            finished,
+            completed,
             failed,
             failureMessage,
             java.util.List.copyOf(expects),
