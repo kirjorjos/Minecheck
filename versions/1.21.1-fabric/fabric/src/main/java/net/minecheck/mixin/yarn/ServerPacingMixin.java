@@ -43,7 +43,9 @@ public class ServerPacingMixin {
       // Nothing to wait for: the loop's next iteration starts the next tick immediately.
       return;
     }
-    server.runTasks(condition);
+    // The wait also ends when the server is no longer running: a server halted while parked here
+    // would otherwise keep its thread (and the whole JVM) alive after the client has stopped.
+    server.runTasks(() -> condition.getAsBoolean() || !server.isRunning());
     // A watched run can ask for a rate slower than vanilla's (`MINECHECK_TARGET_TPS`). That time is
     // slept after this wait, never instead of it: the call above also drains the server's task
     // queue for the tick, and a hook that replaced it would stall world setup.
