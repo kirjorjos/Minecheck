@@ -14,7 +14,7 @@ minecheck.phase{
   expectedSeconds = 3,
   timeout = 30,
   body = function()
-    local added = minecheck.getBlock({ x = o.x, y = o.y + 1, z = o.z })
+    local added = minecheck.client.getBlock({ x = o.x, y = o.y + 1, z = o.z })
     minecheck.expect(added ~= nil and added.id == "minecraft:air", "the added block was removed")
     minecheck.expect(arena:matches(), "the entry checkpoint was restored after the failed test")
     minecheck.observe("containment", "restored")

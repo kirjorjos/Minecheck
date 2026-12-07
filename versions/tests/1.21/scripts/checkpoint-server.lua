@@ -11,15 +11,15 @@ minecheck.manifest{
 }
 
 local player = "Dev"
-if not minecheck.expect(minecheck.waitForPlayer(player, 180), "the client joined the checkpoint server") then
+if not minecheck.expect(minecheck.server.waitForPlayer(player, 180), "the client joined the checkpoint server") then
   minecheck.fail("player " .. player .. " never joined")
 end
-if not minecheck.expect(minecheck.waitFor(minecheck.worldGenSettled, 180), "worldgen settled") then
+if not minecheck.expect(minecheck.waitFor(minecheck.server.worldGenSettled, 180), "worldgen settled") then
   minecheck.fail("worldgen did not settle")
 end
 
 local px, py, pz = nil, nil, nil
-for _, e in pairs(minecheck.findEntities()) do
+for _, e in pairs(minecheck.server.findEntities()) do
   if e.type == "minecraft:player" then
     px, py, pz = e.pos.x, e.pos.y, e.pos.z
     break
@@ -33,7 +33,7 @@ local origin = { x = math.floor(px) + 8, y = math.floor(py), z = math.floor(pz) 
 local region = { origin = origin, size = { x = 4, y = 3, z = 4 } }
 
 local function set(dx, dy, dz, block)
-  minecheck.runCommand(
+  minecheck.server.runCommand(
     "setblock " .. (origin.x + dx) .. " " .. (origin.y + dy) .. " " .. (origin.z + dz) .. " " .. block
   )
 end
@@ -43,7 +43,7 @@ minecheck.phase{
   expectedSeconds = 10,
   timeout = 120,
   body = function()
-    minecheck.runCommand(
+    minecheck.server.runCommand(
       "fill " .. origin.x .. " " .. origin.y .. " " .. origin.z .. " "
         .. (origin.x + 3) .. " " .. (origin.y + 2) .. " " .. (origin.z + 3) .. " minecraft:air"
     )
@@ -54,18 +54,18 @@ minecheck.phase{
     end
     set(1, 1, 1, "minecraft:chest")
     set(2, 1, 2, "minecraft:oak_sign")
-    minecheck.runCommand(
+    minecheck.server.runCommand(
       "summon minecraft:pig " .. (origin.x + 1.5) .. " " .. (origin.y + 1) .. " " .. (origin.z + 2.5)
         .. " {NoAI:1b,NoGravity:1b,Silent:1b,CustomName:'\"arena-pig\"'}"
     )
     minecheck.expect(
       minecheck.waitFor(function()
-        return #minecheck.findEntities("minecraft:pig") > 0
+        return #minecheck.server.findEntities("minecraft:pig") > 0
       end, 10),
       "the arena pig is live on the server"
     )
-    minecheck.expect(minecheck.setWorldTime(6000), "time pinned to noon")
-    minecheck.expect(minecheck.setWeather("clear"), "weather pinned to clear")
+    minecheck.expect(minecheck.server.setWorldTime(6000), "time pinned to noon")
+    minecheck.expect(minecheck.server.setWeather("clear"), "weather pinned to clear")
   end,
 }
 
@@ -93,18 +93,18 @@ minecheck.phase{
   body = function()
     -- Break every block the player can see, remove the entity, and move the clock: each is a
     -- declared piece of the checkpoint, so a single apply has to repair all three.
-    minecheck.runCommand(
+    minecheck.server.runCommand(
       "fill " .. origin.x .. " " .. origin.y .. " " .. origin.z .. " "
         .. (origin.x + 3) .. " " .. (origin.y + 2) .. " " .. (origin.z + 3) .. " minecraft:air"
     )
-    minecheck.runCommand("kill @e[type=minecraft:pig]")
-    minecheck.runCommand("time set midnight")
+    minecheck.server.runCommand("kill @e[type=minecraft:pig]")
+    minecheck.server.runCommand("time set midnight")
     minecheck.expect(not arena:matches(), "the mutated server arena no longer matches")
     minecheck.expect(arena:apply(), "the server restored the arena")
     minecheck.expect(arena:matches(), "the restored server arena matches")
     minecheck.expect(
       minecheck.waitFor(function()
-        return minecheck.runCommand(
+        return minecheck.server.runCommand(
           "execute if block " .. (origin.x + 1) .. " " .. (origin.y + 1) .. " " .. (origin.z + 1) .. " minecraft:chest"
         ).result == 1
       end, 10),
@@ -112,7 +112,7 @@ minecheck.phase{
     )
     minecheck.expect(
       minecheck.waitFor(function()
-        return #minecheck.findEntities("minecraft:pig") > 0
+        return #minecheck.server.findEntities("minecraft:pig") > 0
       end, 10),
       "the restored pig is back"
     )
@@ -120,7 +120,7 @@ minecheck.phase{
 }
 
 minecheck.expect(minecheck.sendPacket("checkpoint-done"), "told the client the checkpoint is done")
-if not minecheck.expect(minecheck.waitForPlayerLeave(player), "the client left after the checkpoint") then
+if not minecheck.expect(minecheck.server.waitForPlayerLeave(player), "the client left after the checkpoint") then
   minecheck.fail("the client did not leave")
 end
-minecheck.runCommand("stop")
+minecheck.server.runCommand("stop")

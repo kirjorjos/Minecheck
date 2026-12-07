@@ -5,14 +5,14 @@
 -- Forge dev clients stop on FML's "mod loading warnings" screen instead of the title screen. Dismiss
 -- it before anything else: the button is `fml.button.continue.launch`. On a loader that never shows
 -- that screen this matches nothing and does nothing.
-if minecheck.clickGui("Proceed to main menu", 0, 1) then
-  minecheck.expect(minecheck.waitFor(minecheck.isOnTitleScreen, 30), "dismissed the mod-loading screen")
+if minecheck.client.clickGui("Proceed to main menu", 0, 1) then
+  minecheck.expect(minecheck.waitFor(minecheck.client.isOnTitleScreen, 30), "dismissed the mod-loading screen")
 end
 
 -- A phase is already in the world; only the coordinator joins and leaves (see `_G.MINECHECK_PHASE`).
 local phase = _G.MINECHECK_PHASE ~= nil
 if not phase then
-  local joined = minecheck.joinServer("localhost:25565", 300)
+  local joined = minecheck.client.joinServer("localhost:25565", 300)
   if not minecheck.expect(joined, "joined the dedicated server") then
     minecheck.fail("joinServer failed")
   end
@@ -87,7 +87,7 @@ end
 minecheck.sendPacket("done")
 
 if not phase then
-  local left = minecheck.leaveWorld(30)
+  local left = minecheck.client.leaveWorld(30)
   minecheck.expect(left, "left the server")
-  minecheck.quit()
+  minecheck.client.quit()
 end

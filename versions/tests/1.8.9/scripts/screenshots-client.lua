@@ -10,8 +10,8 @@
 
 -- Forge dev clients stop on FML's "mod loading warnings" screen instead of the title screen.
 -- On a loader that never shows that screen this matches nothing and does nothing.
-if minecheck.clickGui("Proceed to main menu", 0, 1) then
-  minecheck.expect(minecheck.waitFor(minecheck.isOnTitleScreen, 30), "dismissed the mod-loading screen")
+if minecheck.client.clickGui("Proceed to main menu", 0, 1) then
+  minecheck.expect(minecheck.waitFor(minecheck.client.isOnTitleScreen, 30), "dismissed the mod-loading screen")
 end
 
 local profile = minecheck.config()
@@ -24,7 +24,7 @@ local scale = profile.screenshotScale
 
 --- Captures `name` and checks the returned metadata against the profile.
 local function shot(name, options)
-  local capture = minecheck.captureScreenshot(name, options)
+  local capture = minecheck.client.captureScreenshot(name, options)
   minecheck.expect(capture.bytes > 0, name .. " wrote a non-empty PNG")
   minecheck.expect(capture.sha256 ~= "", name .. " reports a digest")
   minecheck.log(
@@ -48,7 +48,7 @@ local function command(cmd)
   -- A command is a server tick's work, so it cannot land while the clock is held: hand the loop
   -- back before sending it. The settle that follows stops it again.
   minecheck.resumeTicks()
-  local result = minecheck.runCommand(cmd)
+  local result = minecheck.client.runCommand(cmd)
   minecheck.log(cmd .. " -> success=" .. tostring(result.success))
   minecheck.expect(result.success == true, "ran /" .. cmd)
 end
@@ -95,7 +95,7 @@ local function settle(label, opts)
     ticks = ticks + step
     -- `captureFrame` reads the picture without encoding or writing it: a probe costs a readback and
     -- a hash, which is what makes asking after every chunk cheaper than always stepping the cap.
-    local frame = minecheck.captureFrame()
+    local frame = minecheck.client.captureFrame()
     if previous ~= nil and frame.sha256 == previous then
       break
     end
@@ -110,7 +110,7 @@ local function settle(label, opts)
   -- background build.
   local previousFrame
   for sample = 1, SETTLE_STABLE_SAMPLES do
-    local frame = minecheck.captureFrame()
+    local frame = minecheck.client.captureFrame()
     if previousFrame ~= nil and frame.sha256 == previousFrame then
       minecheck.log(label .. " held still across " .. (sample - 1) * SETTLE_STABLE_GAP .. "s")
       return
@@ -126,12 +126,12 @@ local function settle(label, opts)
   )
 end
 
-local created = minecheck.createWorld({ name = "minecheck_world", seed = 0 })
+local created = minecheck.client.createWorld({ name = "minecheck_world", seed = 0 })
 if not minecheck.expect(created, "created the screenshot world") then
   minecheck.fail("createWorld failed")
 end
-minecheck.expect(minecheck.waitFor(minecheck.isInWorld, 60), "joined the world")
-minecheck.expect(minecheck.waitFor(minecheck.worldGenSettled, 120), "world generation settled")
+minecheck.expect(minecheck.waitFor(minecheck.client.isInWorld, 60), "joined the world")
+minecheck.expect(minecheck.waitFor(minecheck.client.worldGenSettled, 120), "world generation settled")
 
 -- The camera is part of the picture, so it is pinned too: a fresh world spawns the player at a
 -- random spot near the world spawn, and two runs standing a block apart see different terrain. The
@@ -140,10 +140,10 @@ minecheck.expect(minecheck.waitFor(minecheck.worldGenSettled, 120), "world gener
 -- The surface height is the world's, not a constant: 1.18's flat preset tops out at -60, while
 -- 1.16.5 has no negative Y at all — its flat surface is the top of the layer list, measured here from
 -- the player the world spawned standing on it.
-local SURFACE_Y = math.floor(minecheck.getPlayer().pos.y)
+local SURFACE_Y = math.floor(minecheck.client.getPlayer().pos.y)
 
 local function atPinnedSpot()
-  local player = minecheck.getPlayer()
+  local player = minecheck.client.getPlayer()
   return player ~= nil and player.pos.x == 0.5 and player.pos.y == SURFACE_Y and player.pos.z == 0.5
 end
 
@@ -157,8 +157,8 @@ local function stand()
   -- fill-rule ties that a multi-threaded rasteriser resolves either way, which flipped one sample
   -- of `world-night` between runs (#231). Ground under the camera carries the sky-light evidence
   -- the night capture exists for, and cannot rasterise two ways.
-  local player = minecheck.getPlayer()
-  minecheck.expect(minecheck.lookAt(player.pos.x, player.pos.y - 10, player.pos.z), "aimed the camera straight down")
+  local player = minecheck.client.getPlayer()
+  minecheck.expect(minecheck.client.lookAt(player.pos.x, player.pos.y - 10, player.pos.z), "aimed the camera straight down")
   minecheck.log(
     string.format("player at %.3f %.3f %.3f in %s", player.pos.x, player.pos.y, player.pos.z, player.dimension)
   )
@@ -196,7 +196,7 @@ minecheck.expect(night.width == frameWidth, "world-night is " .. frameWidth .. "
 -- Relative to where the player stands, not to the origin: the spawn point is not the origin on
 -- every line (1.8 spawned at x=508), and a table at (1, SURFACE_Y, 0) is then hundreds of blocks
 -- from the camera, where no aim or click can reach it.
-local here = minecheck.getPlayer()
+local here = minecheck.client.getPlayer()
 local tableX = math.floor(here.pos.x) + 1
 local tableY = math.floor(here.pos.y)
 local tableZ = math.floor(here.pos.z)
@@ -204,7 +204,7 @@ command("setblock " .. tableX .. " " .. tableY .. " " .. tableZ .. " minecraft:c
 local tablePos = { x = tableX, y = tableY, z = tableZ }
 minecheck.expect(
   minecheck.waitFor(function()
-    return minecheck.getBlock(tablePos) ~= nil
+    return minecheck.client.getBlock(tablePos) ~= nil
   end, 10),
   "the crafting table reached the client"
 )
@@ -214,25 +214,25 @@ minecheck.expect(
 -- position aims and clicks in one step, so the aim is confirmed here instead and the click follows
 -- the crosshair.
 local tableCentre = { x = tableX + 0.5, y = tableY + 0.5, z = tableZ + 0.5 }
-minecheck.expect(minecheck.lookAt(tableCentre.x, tableCentre.y, tableCentre.z), "aimed at the table")
+minecheck.expect(minecheck.client.lookAt(tableCentre.x, tableCentre.y, tableCentre.z), "aimed at the table")
 minecheck.expect(
   minecheck.waitFor(function()
-    local hit = minecheck.getTargetBlock(minecheck.getPlayer())
+    local hit = minecheck.client.getTargetBlock(minecheck.client.getPlayer())
     return hit ~= nil and hit.x == tableX and hit.y == tableY and hit.z == tableZ
   end, 10),
   "the crosshair is on the table"
 )
-local opened = minecheck.openScreen("crafting", nil, 10)
+local opened = minecheck.client.openScreen("crafting", nil, 10)
 if minecheck.expect(opened, "opened the crafting table") then
   settle("crafting")
   local crafting = shot("crafting-open")
   minecheck.expect(crafting.width == frameWidth, "crafting-open is " .. frameWidth .. " px wide")
-  minecheck.press("escape")
+  minecheck.client.press("escape")
   -- The HUD capture below needs the world back, so wait for the screen to be gone rather than
   -- assuming the keypress was consumed by the next frame.
   minecheck.expect(
     minecheck.waitFor(function()
-      return not minecheck.isScreenOpen(nil)
+      return not minecheck.client.isScreenOpen(nil)
     end, 5),
     "the crafting screen closed"
   )
@@ -254,4 +254,4 @@ minecheck.expect(
 
 -- Leave the clock running: a held server never finishes the shutdown this quit starts.
 minecheck.resumeTicks()
-minecheck.quit()
+minecheck.client.quit()

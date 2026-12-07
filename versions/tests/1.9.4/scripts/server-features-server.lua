@@ -61,6 +61,6 @@ phase("spawn-test.lua", "spawn-client.lua")
 -- with "player Dev never joined the spawn-test server" (#129).
 minecheck.expect(minecheck.sendPacket("server-done:spawn-test.lua"), "told the client the spawn phase is done")
 
-local left = minecheck.waitForPlayerLeave("Dev")
+local left = minecheck.server.waitForPlayerLeave("Dev")
 minecheck.expect(left, "client left after the merged session")
-minecheck.runCommand("stop")
+minecheck.server.runCommand("stop")

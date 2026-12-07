@@ -7,8 +7,8 @@
 -- Forge dev clients stop on FML's "mod loading warnings" screen instead of the title screen. Dismiss
 -- it before anything else: the button is `fml.button.continue.launch`. On a loader that never shows
 -- that screen this matches nothing and does nothing.
-if minecheck.clickGui("Proceed to main menu", 0, 1) then
-  minecheck.expect(minecheck.waitFor(minecheck.isOnTitleScreen, 30), "dismissed the mod-loading screen")
+if minecheck.client.clickGui("Proceed to main menu", 0, 1) then
+  minecheck.expect(minecheck.waitFor(minecheck.client.isOnTitleScreen, 30), "dismissed the mod-loading screen")
 end
 
 -- Third-party plugins extend the surface through minecheck.ext; the table always exists (empty when
@@ -20,10 +20,10 @@ local function runPhase(name, fn)
   local ok, err = pcall(fn)
   minecheck.expect(ok, name)
   if ok then
-    local d = minecheck.disconnect(30)
+    local d = minecheck.client.disconnect(30)
     minecheck.expect(d, name .. " (back to title)")
-    minecheck.expect(minecheck.isOnTitleScreen(), name .. " (isOnTitleScreen)")
-    minecheck.expect(minecheck.isInWorld() == false, name .. " (isInWorld false)")
+    minecheck.expect(minecheck.client.isOnTitleScreen(), name .. " (isOnTitleScreen)")
+    minecheck.expect(minecheck.client.isInWorld() == false, name .. " (isInWorld false)")
   else
     minecheck.log("phase failed: " .. tostring(err), "error")
     return false
@@ -33,23 +33,23 @@ end
 
 -- phase A: create + leave a fresh world
 runPhase("create world", function()
-  local c = minecheck.createWorld({ name = "minecheck_world" })
+  local c = minecheck.client.createWorld({ name = "minecheck_world" })
   if not c then
     minecheck.fail("createWorld failed")
   end
 
-  local settled = minecheck.waitFor(minecheck.worldGenSettled, 90)
+  local settled = minecheck.waitFor(minecheck.client.worldGenSettled, 90)
   if not settled then
     minecheck.fail("worldgen did not settle before leave")
   end
 
-  minecheck.expect(minecheck.isInWorld(), "isInWorld after createWorld")
-  minecheck.expect(minecheck.isOnTitleScreen() == false, "isOnTitleScreen false in a world")
+  minecheck.expect(minecheck.client.isInWorld(), "isInWorld after createWorld")
+  minecheck.expect(minecheck.client.isOnTitleScreen() == false, "isOnTitleScreen false in a world")
 end)
 
 -- phase B: rejoin the saved world
 runPhase("rejoin world", function()
-  local j = minecheck.joinLocalWorld("minecheck_world", 300)
+  local j = minecheck.client.joinLocalWorld("minecheck_world", 300)
   if not j then
     minecheck.fail("joinLocalWorld failed")
   end
@@ -57,10 +57,10 @@ end)
 
 -- phase C: join the parallel dedicated server on localhost
 runPhase("join+leave server", function()
-  local j = minecheck.joinServer("localhost:25565", 300)
+  local j = minecheck.client.joinServer("localhost:25565", 300)
   if not j then
     minecheck.fail("joinServer failed")
   end
 end)
 
-minecheck.quit()
+minecheck.client.quit()

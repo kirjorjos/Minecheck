@@ -1,8 +1,8 @@
 -- Forge dev clients stop on FML's "mod loading warnings" screen instead of the title screen. Dismiss
 -- it before anything else: the button is `fml.button.continue.launch`. On a loader that never shows
 -- that screen this matches nothing and does nothing.
-if minecheck.clickGui("Proceed to main menu", 0, 1) then
-  minecheck.expect(minecheck.waitFor(minecheck.isOnTitleScreen, 30), "dismissed the mod-loading screen")
+if minecheck.client.clickGui("Proceed to main menu", 0, 1) then
+  minecheck.expect(minecheck.waitFor(minecheck.client.isOnTitleScreen, 30), "dismissed the mod-loading screen")
 end
 
 -- 300 s, not 120: the join budget starts when this script does, while the dedicated server is
@@ -13,7 +13,7 @@ end
 -- the coordinator's call (see `_G.MINECHECK_PHASE` in docs/lua-api.md).
 local phase = _G.MINECHECK_PHASE ~= nil
 if not phase then
-  local joined = minecheck.joinServer("localhost:25565", 300)
+  local joined = minecheck.client.joinServer("localhost:25565", 300)
   if not minecheck.expect(joined, "joined beacon-test server") then
     minecheck.fail("joinServer failed")
   end
@@ -26,7 +26,7 @@ local function check(result, name)
   end
 end
 
-local p0 = minecheck.getPlayer()
+local p0 = minecheck.client.getPlayer()
 check(p0 ~= nil, "player exists after join")
 local py0 = p0.pos.y
 
@@ -34,23 +34,23 @@ local py0 = p0.pos.y
 -- handshake below would read nothing and report an empty hand. The client is op by now (the server
 -- ops before it cues this phase), so it puts itself in survival and waits for that to land — a
 -- session must not depend on the mode the world it plays in was left in.
-local me = minecheck.getPlayer()
+local me = minecheck.client.getPlayer()
 if me ~= nil then
-  minecheck.runCommand("gamemode survival " .. me.name)
+  minecheck.client.runCommand("gamemode survival " .. me.name)
 end
 
 local inv = false
 local ready = false
 for _ = 1, 6 do
-  inv = minecheck.openScreen("inventory", nil, 20)
-  if inv and minecheck.slotCount("inventory") > 0 then
+  inv = minecheck.client.openScreen("inventory", nil, 20)
+  if inv and minecheck.client.slotCount("inventory") > 0 then
     -- Any slot of the open inventory, not a fixed hotbar index: where a `give` lands depends on
     -- what the player already carries and on the screen (a creative client's hotbar sits at a
     -- different offset than a survival one). The claim under test is the op + give round trip, and
     -- it is proven by the emerald showing up in the client's inventory container at all.
     ready = minecheck.waitFor(function()
-      for i = 0, minecheck.slotCount("inventory") - 1 do
-        local s = minecheck.getSlot(i, "inventory")
+      for i = 0, minecheck.client.slotCount("inventory") - 1 do
+        local s = minecheck.client.getSlot(i, "inventory")
         if s ~= nil and not s.empty and s.id == "minecraft:emerald" then
           return true
         end
@@ -62,9 +62,9 @@ for _ = 1, 6 do
     end
   end
   if inv then
-    minecheck.press("Escape")
+    minecheck.client.press("Escape")
     minecheck.waitFor(function()
-      return not minecheck.isScreenOpen()
+      return not minecheck.client.isScreenOpen()
     end, 5)
   end
 end
@@ -72,9 +72,9 @@ end
 -- diagnosable from the run log (which slots the screen has, and what is in them) instead of only
 -- naming the expectation.
 local dump = {}
-local totalSlots = minecheck.slotCount("inventory")
+local totalSlots = minecheck.client.slotCount("inventory")
 for i = 0, totalSlots - 1 do
-  local s = minecheck.getSlot(i, "inventory")
+  local s = minecheck.client.getSlot(i, "inventory")
   if s ~= nil and not s.empty then
     dump[#dump + 1] = i .. ":" .. s.count .. "x " .. s.id
   end
@@ -84,44 +84,44 @@ minecheck.log(
 )
 check(inv, "inventory opened for handshake")
 check(ready, "server op + give handshake complete (emerald in hotbar)")
-minecheck.press("Escape")
+minecheck.client.press("Escape")
 local closed = minecheck.waitFor(function()
-  return not minecheck.isScreenOpen()
+  return not minecheck.client.isScreenOpen()
 end, 5)
 check(closed, "inventory closed after handshake")
 
-minecheck.runCommand("fill ~-4 ~2 ~-4 ~4 ~2 ~4 minecraft:iron_block")
-minecheck.runCommand("fill ~-3 ~3 ~-3 ~3 ~3 ~3 minecraft:iron_block")
-minecheck.runCommand("fill ~-2 ~4 ~-2 ~2 ~4 ~2 minecraft:iron_block")
-minecheck.runCommand("fill ~-1 ~5 ~-1 ~1 ~5 ~1 minecraft:iron_block")
-minecheck.runCommand("setblock ~ ~6 ~ minecraft:beacon")
+minecheck.client.runCommand("fill ~-4 ~2 ~-4 ~4 ~2 ~4 minecraft:iron_block")
+minecheck.client.runCommand("fill ~-3 ~3 ~-3 ~3 ~3 ~3 minecraft:iron_block")
+minecheck.client.runCommand("fill ~-2 ~4 ~-2 ~2 ~4 ~2 minecraft:iron_block")
+minecheck.client.runCommand("fill ~-1 ~5 ~-1 ~1 ~5 ~1 minecraft:iron_block")
+minecheck.client.runCommand("setblock ~ ~6 ~ minecraft:beacon")
 
-minecheck.runCommand("tp @s ~ ~7 ~")
+minecheck.client.runCommand("tp @s ~ ~7 ~")
 local tpd = minecheck.waitFor(function()
-  local p = minecheck.getPlayer()
+  local p = minecheck.client.getPlayer()
   return p ~= nil and p.pos.y >= py0 + 6
 end, 10)
 check(tpd, "client sees the teleport onto the beacon")
 
-local landing = minecheck.getPlayer()
+local landing = minecheck.client.getPlayer()
 check(landing ~= nil, "player exists after the teleport")
 local bx = math.floor(landing.pos.x)
 local by = math.floor(landing.pos.y) - 1
 local bz = math.floor(landing.pos.z)
 local chunkLoaded = minecheck.waitFor(function()
-  return minecheck.getBlock({ x = bx, y = by + 1, z = bz }) ~= nil
+  return minecheck.client.getBlock({ x = bx, y = by + 1, z = bz }) ~= nil
 end, 60)
 check(chunkLoaded, "client world loaded the chunk around the beacon")
 
-minecheck.runCommand("setblock " .. bx .. " " .. by .. " " .. bz .. " minecraft:air")
-minecheck.runCommand("setblock " .. bx .. " " .. by .. " " .. bz .. " minecraft:beacon")
-minecheck.runCommand("tp @s " .. (bx + 0.5) .. " " .. (by + 1) .. " " .. (bz + 0.5))
+minecheck.client.runCommand("setblock " .. bx .. " " .. by .. " " .. bz .. " minecraft:air")
+minecheck.client.runCommand("setblock " .. bx .. " " .. by .. " " .. bz .. " minecraft:beacon")
+minecheck.client.runCommand("tp @s " .. (bx + 0.5) .. " " .. (by + 1) .. " " .. (bz + 0.5))
 local settled = minecheck.waitFor(function()
-  local pl = minecheck.getPlayer()
+  local pl = minecheck.client.getPlayer()
   return pl ~= nil and math.floor(pl.pos.y) == by + 1
 end, 10)
 check(settled, "client back on top of the beacon")
-minecheck.look(90, 0)
+minecheck.client.look(90, 0)
 
 -- The target block is read along the look ray from the eye, and the beacon is directly under the
 -- player's feet: a stance that drifted even a fraction sideways (a settling teleport, a server-side
@@ -129,13 +129,13 @@ minecheck.look(90, 0)
 -- polling — standing centred on the beacon and looking straight down must hit it.
 local beaconSeen = false
 for _ = 1, 6 do
-  minecheck.runCommand("tp @s " .. (bx + 0.5) .. " " .. (by + 1) .. " " .. (bz + 0.5))
-  minecheck.look(90, 0)
+  minecheck.client.runCommand("tp @s " .. (bx + 0.5) .. " " .. (by + 1) .. " " .. (bz + 0.5))
+  minecheck.client.look(90, 0)
   -- Five ticks is a countdown, not a wait: the crosshair is refreshed once per frame and a loaded
   -- runner draws few, so each attempt gets the ticks it needs or the check fails on frame rate.
   beaconSeen = minecheck.waitFor(function()
-    local pl = minecheck.getPlayer()
-    local t = pl ~= nil and minecheck.getTargetBlock(pl) or nil
+    local pl = minecheck.client.getPlayer()
+    local t = pl ~= nil and minecheck.client.getTargetBlock(pl) or nil
     return t ~= nil and t.x == bx and t.y == by and t.z == bz
   end, 20)
   if beaconSeen then
@@ -144,10 +144,10 @@ for _ = 1, 6 do
 end
 check(beaconSeen, "beacon visible in the client world")
 
-local beaconBlock = minecheck.getBlock({ x = bx, y = by, z = bz })
+local beaconBlock = minecheck.client.getBlock({ x = bx, y = by, z = bz })
 check(beaconBlock ~= nil and beaconBlock.id == "minecraft:beacon", "getBlock reads the beacon block")
 check(beaconBlock ~= nil and beaconBlock.nbt ~= nil, "getBlock returns the beacon's block entity nbt")
-local ironBlock = minecheck.getBlock({ x = bx, y = by - 1, z = bz })
+local ironBlock = minecheck.client.getBlock({ x = bx, y = by - 1, z = bz })
 check(ironBlock ~= nil and ironBlock.id == "minecraft:iron_block", "getBlock reads the pyramid block below")
 check(ironBlock ~= nil and ironBlock.nbt == nil, "plain blocks have no block entity nbt")
 
@@ -157,18 +157,18 @@ check(ironBlock ~= nil and ironBlock.nbt == nil, "plain blocks have no block ent
 -- versions, and a line that predates the beacon cannot run them at all. The sign stands on top of the
 -- beacon, so it is also the block over it.
 local sy = by + 1
-minecheck.runCommand("setblock " .. bx .. " " .. sy .. " " .. bz .. " minecraft:oak_sign")
+minecheck.client.runCommand("setblock " .. bx .. " " .. sy .. " " .. bz .. " minecraft:oak_sign")
 local signPlaced = minecheck.waitFor(function()
-  local b = minecheck.getBlock({ x = bx, y = sy, z = bz })
+  local b = minecheck.client.getBlock({ x = bx, y = sy, z = bz })
   return b ~= nil and b.id == "minecraft:oak_sign"
 end, 10)
 check(signPlaced, "sign placed over the beacon")
 
 -- Step off the beacon onto the pyramid's top layer: the sign now holds the space the player stood
 -- in, and its editor is opened by right-clicking it from outside.
-minecheck.runCommand("tp @s " .. (bx + 1.5) .. " " .. by .. " " .. (bz + 0.5))
+minecheck.client.runCommand("tp @s " .. (bx + 1.5) .. " " .. by .. " " .. (bz + 0.5))
 local beside = minecheck.waitFor(function()
-  local pl = minecheck.getPlayer()
+  local pl = minecheck.client.getPlayer()
   return pl ~= nil and math.floor(pl.pos.y) == by
 end, 10)
 check(beside, "client stepped off the beacon beside the sign")
@@ -176,27 +176,27 @@ check(beside, "client stepped off the beacon beside the sign")
 -- The editor is opened through the harness: `openScreen("sign", pos)` asks the client for vanilla's
 -- own sign editor instead of synthesizing a right-click, which is what keeps this block running on
 -- every line — 1.16.5's block-use path never reaches the editor, so a click there opens nothing.
-local opened = minecheck.openScreen("sign", { x = bx, y = sy, z = bz }, 10)
+local opened = minecheck.client.openScreen("sign", { x = bx, y = sy, z = bz }, 10)
 check(opened, "sign editor opened")
-check(minecheck.isScreenOpen("sign") == true, "isScreenOpen(sign) is true")
-check(minecheck.clickGui("NoSuchButton") == false, "an unknown element id is not found")
+check(minecheck.client.isScreenOpen("sign") == true, "isScreenOpen(sign) is true")
+check(minecheck.client.clickGui("NoSuchButton") == false, "an unknown element id is not found")
 
-local typed = minecheck.typeText("minecheck")
+local typed = minecheck.client.typeText("minecheck")
 check(typed, "typeText typed into the sign editor")
-check(minecheck.isScreenOpen("sign") == true, "sign editor still open after typing")
+check(minecheck.client.isScreenOpen("sign") == true, "sign editor still open after typing")
 
 -- Addressed by label, like every other element id: the widget class behind it is mapping-dependent.
-local saved = minecheck.clickGui("Done")
+local saved = minecheck.client.clickGui("Done")
 check(saved, "clickGui found the sign editor's Done button")
 local closed = minecheck.waitFor(function()
-  return not minecheck.isScreenOpen("sign")
+  return not minecheck.client.isScreenOpen("sign")
 end, 10)
 check(closed, "sign editor closed after Done")
 
 -- The text proves the round trip reached the block, not just the field: the editor saves through the
 -- server, which writes the line into the block entity the client reads back.
 local wroteText = minecheck.waitFor(function()
-  local s = minecheck.getBlock({ x = bx, y = sy, z = bz })
+  local s = minecheck.client.getBlock({ x = bx, y = sy, z = bz })
   return s ~= nil
     and s.nbt ~= nil
     and type(s.nbt.Text1) == "string"
@@ -205,7 +205,7 @@ end, 10)
 check(wroteText, "the sign saved the typed text")
 
 local function ghostItemIds(viewerId, recipeId)
-  local slots = minecheck.getRecipeSlots(recipeId, viewerId)
+  local slots = minecheck.client.getRecipeSlots(recipeId, viewerId)
   local items = {}
   for i = 1, #slots do
     for j = 1, #slots[i].items do
@@ -229,11 +229,11 @@ local function checkViewer(viewerId, label)
   check(slotCount > 0, label .. " exposes the stick recipe ghost slots (got " .. slotCount .. ")")
   check(contains(items, "minecraft:oak_planks"), label .. " stick slots list the plank tag members")
   check(
-    #minecheck.getRecipeSlots("minecheck:not_a_recipe", viewerId) == 0,
+    #minecheck.client.getRecipeSlots("minecheck:not_a_recipe", viewerId) == 0,
     label .. " has no ghost slots for an unknown recipe"
   )
   check(
-    minecheck.fillFromRecipe("minecraft:stick", nil, viewerId) == false,
+    minecheck.client.fillFromRecipe("minecraft:stick", nil, viewerId) == false,
     label .. " refuses to fill with no container open"
   )
 end
@@ -249,7 +249,7 @@ end
 -- 1.16.5 has no bridged recipe viewer at all (EMI and REI publish nothing for it, and JEI's 7.x
 -- line predates the API these bridges are written against), so the viewer assertions are conditional
 -- on one actually being installed rather than assuming the priority order has a member.
-local viewer = minecheck.recipeViewer()
+local viewer = minecheck.client.recipeViewer()
 local viewerInstalled = viewer ~= nil
 if not viewerInstalled then
   minecheck.log("no recipe viewer is bridged on this line; skipping the viewer checks", "warn")
@@ -259,16 +259,16 @@ if viewerInstalled then
   local priorityId = emiInstalled and "emi" or "jei"
   check(viewer ~= nil, "priority recipe viewer bridged")
   check(viewer.id == priorityId, "priority recipe viewer is " .. priorityId .. " (got " .. tostring(viewer.id) .. ")")
-  check(minecheck.recipeViewer("not_a_viewer") == nil, "an unknown viewer id is not bridged")
+  check(minecheck.client.recipeViewer("not_a_viewer") == nil, "an unknown viewer id is not bridged")
 
   if emiInstalled then
     checkViewer(nil, "priority (EMI)")
-    check(minecheck.recipeViewer("emi").id == "emi", "emi can also be selected by id")
+    check(minecheck.client.recipeViewer("emi").id == "emi", "emi can also be selected by id")
   end
 
   local jeiInstalled = minecheck.isModLoaded("jei")
   if jeiInstalled then
-    local jei = minecheck.recipeViewer("jei")
+    local jei = minecheck.client.recipeViewer("jei")
     check(jei ~= nil, "JEI is installed but not bridged")
     if jei ~= nil then
       check(jei.id == "jei", "named recipe viewer is jei (got " .. tostring(jei.id) .. ")")
@@ -279,7 +279,7 @@ if viewerInstalled then
   -- installed, so this block simply does not run there.
   local reiInstalled = minecheck.isModLoaded("roughlyenoughitems")
   if reiInstalled then
-    local rei = minecheck.recipeViewer("rei")
+    local rei = minecheck.client.recipeViewer("rei")
     check(rei ~= nil, "REI is installed but not bridged")
     if rei ~= nil then
       check(rei.id == "rei", "named recipe viewer is rei (got " .. tostring(rei.id) .. ")")
@@ -288,7 +288,7 @@ if viewerInstalled then
       -- An empty index is logged rather than failed: whether a viewer's own index holds a recipe is
       -- the viewer's business, and this suite is asserting the bridge.
       local reiIndexed = minecheck.waitFor(function()
-        return #minecheck.getRecipeSlots("minecraft:stick", "rei") > 0
+        return #minecheck.client.getRecipeSlots("minecraft:stick", "rei") > 0
       end, 20)
       if reiIndexed then
         checkViewer("rei", "REI")
@@ -316,25 +316,25 @@ local HOTBAR_FIRST = CHEST_SLOTS + PLAYER_SLOTS
 -- sign and the pyramid blocks read above.
 local chestPos = { x = bx + 2, y = by, z = bz }
 local chestAim = { x = bx + 2.5, y = by + 0.5, z = bz + 0.5 }
-minecheck.runCommand("setblock " .. chestPos.x .. " " .. chestPos.y .. " " .. chestPos.z .. " minecraft:chest")
+minecheck.client.runCommand("setblock " .. chestPos.x .. " " .. chestPos.y .. " " .. chestPos.z .. " minecraft:chest")
 check(
   minecheck.waitFor(function()
-    local b = minecheck.getBlock(chestPos)
+    local b = minecheck.client.getBlock(chestPos)
     return b ~= nil and b.id == "minecraft:chest"
   end, 10),
   "client sees the chest placed beside the pyramid"
 )
 
-local chest = minecheck.openScreen("chest", chestAim, 10)
+local chest = minecheck.client.openScreen("chest", chestAim, 10)
 check(chest, "chest opened")
-check(minecheck.slotCount("chest") == HOTBAR_FIRST + 9, "chest menu is 27 chest slots plus the player's 36")
+check(minecheck.client.slotCount("chest") == HOTBAR_FIRST + 9, "chest menu is 27 chest slots plus the player's 36")
 
 -- Found by content, like the redstone below: a merged session reaches this phase with the hotbar
 -- the session set up for it, so a give lands wherever the first free slot happens to be.
 local sword = nil
 local swordReady = minecheck.waitFor(function()
   for i = HOTBAR_FIRST, HOTBAR_FIRST + 8 do
-    local s = minecheck.getSlot(i, "chest")
+    local s = minecheck.client.getSlot(i, "chest")
     if s ~= nil and not s.empty and s.id == "minecraft:iron_sword" and s.nbt ~= nil then
       sword = s
       return true
@@ -350,7 +350,7 @@ check(sword ~= nil and sword.nbt.display ~= nil and sword.nbt.display.Name ~= ni
 local redstoneSlot = nil
 local redstoneReady = minecheck.waitFor(function()
   for i = HOTBAR_FIRST, HOTBAR_FIRST + 8 do
-    local s = minecheck.getSlot(i, "chest")
+    local s = minecheck.client.getSlot(i, "chest")
     if s ~= nil and not s.empty and s.id == "minecraft:redstone" and s.count == 8 then
       redstoneSlot = i
       return true
@@ -364,49 +364,49 @@ check(redstoneReady, "server gave the 8-redstone stack (in the hotbar)")
 -- window again. How many re-opens a busy runner needs is its business: the outcome is the count that
 -- ends up in the chest slot, and that is what this checks.
 local function movedThree()
-  local s = minecheck.getSlot(0, "chest")
+  local s = minecheck.client.getSlot(0, "chest")
   return s ~= nil and not s.empty and s.id == "minecraft:redstone" and s.count == 3
 end
 
-local partial = minecheck.moveItem(redstoneSlot, 0, 3, "chest")
+local partial = minecheck.client.moveItem(redstoneSlot, 0, 3, "chest")
 for _ = 1, 3 do
   if partial or minecheck.waitFor(movedThree, 10) then
     break
   end
-  minecheck.press("Escape")
+  minecheck.client.press("Escape")
   minecheck.waitFor(function()
-    return not minecheck.isScreenOpen()
+    return not minecheck.client.isScreenOpen()
   end, 5)
-  check(minecheck.openScreen("chest", chestAim, 10), "chest reopened after a dropped click")
-  partial = minecheck.moveItem(redstoneSlot, 0, 3, "chest")
+  check(minecheck.client.openScreen("chest", chestAim, 10), "chest reopened after a dropped click")
+  partial = minecheck.client.moveItem(redstoneSlot, 0, 3, "chest")
 end
 check(partial or movedThree(), "moveItem moved exactly 3 redstone")
 local moved3 = minecheck.waitFor(function()
-  local s = minecheck.getSlot(0, "chest")
+  local s = minecheck.client.getSlot(0, "chest")
   return s ~= nil and not s.empty and s.id == "minecraft:redstone" and s.count == 3
 end, 10)
 check(moved3, "the chest's first slot holds exactly 3 redstone")
-local leftOver = minecheck.getSlot(redstoneSlot, "chest")
+local leftOver = minecheck.client.getSlot(redstoneSlot, "chest")
 check(leftOver.id == "minecraft:redstone" and leftOver.count == 5, "source keeps the remaining 5 redstone")
 
-local typed = minecheck.typeText("give @s minecraft:diamond 2", "command")
+local typed = minecheck.client.typeText("give @s minecraft:diamond 2", "command")
 check(typed, "typeText typed a /give command into the chat screen")
-check(minecheck.isScreenOpen("chat") == true, "chat screen is open after typeText")
+check(minecheck.client.isScreenOpen("chat") == true, "chat screen is open after typeText")
 
-local sent = minecheck.press("enter")
+local sent = minecheck.client.press("enter")
 check(sent.pressed == true, "enter pressed to submit the typed command")
 local chatClosed = minecheck.waitFor(function()
-  return not minecheck.isScreenOpen("chat")
+  return not minecheck.client.isScreenOpen("chat")
 end, 5)
 check(chatClosed, "chat screen closed after submitting the typed command")
 
-local inv3 = minecheck.openScreen("chest", chestAim, 10)
+local inv3 = minecheck.client.openScreen("chest", chestAim, 10)
 check(inv3, "chest reopened for the typeText check")
 -- Anywhere in the container: the hand's slot is the client's business, and the container also holds
 -- the player's main inventory, which the creative screen does not show at all.
 local gotDiamonds = minecheck.waitFor(function()
-  for i = 0, minecheck.slotCount("chest") - 1 do
-    local s = minecheck.getSlot(i, "chest")
+  for i = 0, minecheck.client.slotCount("chest") - 1 do
+    local s = minecheck.client.getSlot(i, "chest")
     if s ~= nil and not s.empty and s.id == "minecraft:diamond" and s.count == 2 then
       return true
     end
@@ -419,8 +419,8 @@ check(gotDiamonds, "typed /give command executed (2 diamonds in the container)")
 -- It names the ingredient the viewer shows (the same 0-based `index` getRecipeSlots reports) — the
 -- viewer's slots are display-only, so the item itself still comes out of the open container.
 local function slotHolding(itemId)
-  for i = 0, minecheck.slotCount("chest") - 1 do
-    local s = minecheck.getSlot(i, "chest")
+  for i = 0, minecheck.client.slotCount("chest") - 1 do
+    local s = minecheck.client.getSlot(i, "chest")
     if s ~= nil and not s.empty and s.id == itemId then
       return i
     end
@@ -430,8 +430,8 @@ end
 
 local function countInContainer(itemId)
   local total = 0
-  for i = 0, minecheck.slotCount("chest") - 1 do
-    local s = minecheck.getSlot(i, "chest")
+  for i = 0, minecheck.client.slotCount("chest") - 1 do
+    local s = minecheck.client.getSlot(i, "chest")
     if s ~= nil and not s.empty and s.id == itemId then
       total = total + s.count
     end
@@ -440,7 +440,7 @@ local function countInContainer(itemId)
 end
 
 local function ghostIndexOf(recipeId, itemId)
-  local slots = minecheck.getRecipeSlots(recipeId)
+  local slots = minecheck.client.getRecipeSlots(recipeId)
   for i = 1, #slots do
     for j = 1, #slots[i].items do
       if slots[i].items[j] == itemId then
@@ -451,7 +451,7 @@ local function ghostIndexOf(recipeId, itemId)
   return nil
 end
 
-minecheck.runCommand("give @s minecraft:oak_planks 4")
+minecheck.client.runCommand("give @s minecraft:oak_planks 4")
 check(
   minecheck.waitFor(function()
     return countInContainer("minecraft:oak_planks") == 4
@@ -467,26 +467,26 @@ check(
 -- that indexes from the client's synced recipes is ready here, JEI may still be building its own.
 if viewerInstalled then
   local indexed = minecheck.waitFor(function()
-    return #minecheck.getRecipeSlots("minecraft:stick") > 0
+    return #minecheck.client.getRecipeSlots("minecraft:stick") > 0
   end, 30)
   if not indexed then
-    minecheck.runCommand("reload")
+    minecheck.client.runCommand("reload")
     minecheck.waitFor(function()
-      return #minecheck.getRecipeSlots("minecraft:stick") > 0
+      return #minecheck.client.getRecipeSlots("minecraft:stick") > 0
     end, 30)
   end
 
   local plankGhost = ghostIndexOf("minecraft:stick", "minecraft:oak_planks")
   check(plankGhost ~= nil, "the stick recipe has a plank-backed ghost slot")
   check(
-    minecheck.moveItem({ recipe = "minecheck:not_a_recipe", slot = 0 }, 0, 1, "chest") == false,
+    minecheck.client.moveItem({ recipe = "minecheck:not_a_recipe", slot = 0 }, 0, 1, "chest") == false,
     "an unknown recipe resolves to no source slot"
   )
   if plankGhost ~= nil then
     local source = slotHolding("minecraft:oak_planks")
     local dest = nil
     for i = HOTBAR_FIRST, HOTBAR_FIRST + 8 do
-      local s = minecheck.getSlot(i, "chest")
+      local s = minecheck.client.getSlot(i, "chest")
       if s ~= nil and s.empty and i ~= source then
         dest = i
         break
@@ -495,20 +495,20 @@ if viewerInstalled then
     check(source ~= nil and dest ~= nil, "plank source and an empty destination slot found")
 
     local okGhostDest = pcall(function()
-      minecheck.moveItem(source, { recipe = "minecraft:stick", slot = plankGhost }, 1, "chest")
+      minecheck.client.moveItem(source, { recipe = "minecraft:stick", slot = plankGhost }, 1, "chest")
     end)
     check(okGhostDest == false, "naming a ghost slot as the destination raises")
 
     check(
-      minecheck.moveItem({ recipe = "minecraft:stick", slot = plankGhost }, dest, 1, "chest"),
+      minecheck.client.moveItem({ recipe = "minecraft:stick", slot = plankGhost }, dest, 1, "chest"),
       "moveItem took the recipe's ingredient out of the container"
     )
     local landed = minecheck.waitFor(function()
-      local s = minecheck.getSlot(dest, "chest")
+      local s = minecheck.client.getSlot(dest, "chest")
       return s ~= nil and not s.empty and s.id == "minecraft:oak_planks" and s.count == 1
     end, 10)
     check(landed, "1 oak plank landed in the destination slot")
-    check(minecheck.getSlot(source, "chest").count == 3, "the other 3 planks stayed in the source")
+    check(minecheck.client.getSlot(source, "chest").count == 3, "the other 3 planks stayed in the source")
     check(countInContainer("minecraft:oak_planks") == 4, "no planks were lost in the ghost move")
   end
 end
@@ -516,14 +516,14 @@ end
 -- A client resource reload (the F3+T reload) late in the session: mods that rebuild an index in a
 -- reload listener do so during it, and the client must stay usable afterwards. (Kept last on
 -- purpose: a reload re-syncs client state, which would perturb the inventory reads above.)
-check(minecheck.reloadResources(30), "client resource reload finished mid-session")
+check(minecheck.client.reloadResources(30), "client resource reload finished mid-session")
 
 -- `checkViewer` asserts that a fill is refused when no container is open, and the ghost-slot moves
 -- above left the chest open: close it before probing JEI.
-if minecheck.isScreenOpen() then
-  minecheck.press("Escape")
+if minecheck.client.isScreenOpen() then
+  minecheck.client.press("Escape")
   minecheck.waitFor(function()
-    return not minecheck.isScreenOpen()
+    return not minecheck.client.isScreenOpen()
   end, 5)
 end
 
@@ -534,12 +534,12 @@ end
 -- datapack reload re-sends the sync, which is the event JEI's rebuild path waits for.
 if jeiInstalled then
   local indexed = minecheck.waitFor(function()
-    return #minecheck.getRecipeSlots("minecraft:stick", "jei") > 0
+    return #minecheck.client.getRecipeSlots("minecraft:stick", "jei") > 0
   end, 20)
   if not indexed then
-    minecheck.runCommand("reload")
+    minecheck.client.runCommand("reload")
     indexed = minecheck.waitFor(function()
-      return #minecheck.getRecipeSlots("minecraft:stick", "jei") > 0
+      return #minecheck.client.getRecipeSlots("minecraft:stick", "jei") > 0
     end, 30)
   end
   if indexed then
@@ -553,6 +553,6 @@ if jeiInstalled then
 end
 
 if not phase then
-  minecheck.disconnect(60)
-  minecheck.quit()
+  minecheck.client.disconnect(60)
+  minecheck.client.quit()
 end

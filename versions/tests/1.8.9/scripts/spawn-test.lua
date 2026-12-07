@@ -2,12 +2,12 @@
 --  Wait for the CI player to join, spawn an entity, block, item drop and structure
 --  near world spawn, verify each, then stop the server.
 local player = "Dev"
-local joined = minecheck.waitForPlayer(player, 180)
+local joined = minecheck.server.waitForPlayer(player, 180)
 if not joined then
   minecheck.fail("player " .. player .. " never joined the spawn-test server")
 end
 
-local settled = minecheck.waitFor(minecheck.worldGenSettled, 180)
+local settled = minecheck.waitFor(minecheck.server.worldGenSettled, 180)
 if not settled then
   minecheck.fail("worldgen did not settle before spawning")
 end
@@ -24,14 +24,14 @@ end
 -- loaded", and a line whose world spawns elsewhere (1.16.5 does) never loads these chunks at all.
 -- Force-load the fixture's chunk through the platform rather than the `forceload` command (1.14+),
 -- so the summons, the fill and the queries below do not depend on where the world spawned.
-check(minecheck.loadChunk(0, 0), "the fixture's chunk is force-loaded")
+check(minecheck.server.loadChunk(0, 0), "the fixture's chunk is force-loaded")
 
 -- The harness generates the dedicated server's world with the flat preset (`level-type=flat`,
 -- layers from `tests/flat-world.json`): bedrock, two layers of dirt and grass on top, counted up
 -- from the bottom of the world. The heightmap reports where that stack's surface is on this line —
 -- -60 where the layers start at -64, four where 1.16.5 starts them at y=0 — so nothing below is
 -- written against a height this script owns.
-local SURFACE_Y = minecheck.groundHeight(0, 0)
+local SURFACE_Y = minecheck.server.groundHeight(0, 0)
 check(SURFACE_Y ~= nil, "the fixture's surface is known")
 -- High enough above that surface that no terrain, tree or structure can be at the fixture's
 -- coordinates. The fixture clears its own volume below, so this is a choice of neighbourhood rather
@@ -39,24 +39,24 @@ check(SURFACE_Y ~= nil, "the fixture's surface is known")
 local FIXTURE_Y = SURFACE_Y + 160
 
 -- entity (spawned with NoAI so it stands still, keeping all tests deterministic)
-local cow = minecheck.spawnEntity("minecraft:cow", { x = 0.5, y = FIXTURE_Y, z = 0.5 }, { NoAI = true })
+local cow = minecheck.server.spawnEntity("minecraft:cow", { x = 0.5, y = FIXTURE_Y, z = 0.5 }, { NoAI = true })
 check(cow.success, "spawnEntity cow succeeded")
 check(cow.id ~= nil and cow.id > 0, "spawnEntity returned an entity id")
 local cowFound = minecheck.waitFor(function()
-  return minecheck.runCommand("execute if entity @e[type=minecraft:cow]").result > 0
+  return minecheck.server.runCommand("execute if entity @e[type=minecraft:cow]").result > 0
 end, 5)
 check(cowFound, "cow exists on the server")
-local cowNoAi = minecheck.runCommand("execute if entity @e[type=minecraft:cow,nbt={NoAI:1b}]")
+local cowNoAi = minecheck.server.runCommand("execute if entity @e[type=minecraft:cow,nbt={NoAI:1b}]")
 check(cowNoAi.result > 0, "cow has NoAI flag applied")
 
 -- The fixture owns its volume: clear it once, so "the first placement goes into air" is a
 -- property of this script rather than of whatever worldgen or an earlier phase left at these
 -- coordinates.
-minecheck.runCommand("fill 0 " .. (FIXTURE_Y - 1) .. " 0 12 " .. (FIXTURE_Y + 4) .. " 12 minecraft:air")
+minecheck.server.runCommand("fill 0 " .. (FIXTURE_Y - 1) .. " 0 12 " .. (FIXTURE_Y + 4) .. " 12 minecraft:air")
 -- And wait until that volume answers a block query: on a fast join the server may not have the
 -- spawn-region chunks loaded yet, and a placement into an unloaded chunk fails without saying why.
 local volumeReady = minecheck.waitFor(function()
-  return minecheck.runCommand("execute if block 5 " .. FIXTURE_Y .. " 5 minecraft:air").result == 1
+  return minecheck.server.runCommand("execute if block 5 " .. FIXTURE_Y .. " 5 minecraft:air").result == 1
 end, 120)
 if not volumeReady then
   minecheck.fail("the spawn volume never became air and loaded")
@@ -65,27 +65,27 @@ end
 -- block (first placement into air succeeds; a second without replace must refuse)
 local BX, BZ = 5, 5
 local function blockAtIs(block)
-  return minecheck.runCommand("execute if block " .. BX .. " " .. FIXTURE_Y .. " " .. BZ .. " " .. block).result == 1
+  return minecheck.server.runCommand("execute if block " .. BX .. " " .. FIXTURE_Y .. " " .. BZ .. " " .. block).result == 1
 end
 
-local stone = minecheck.spawnBlock("minecraft:stone", { x = BX, y = FIXTURE_Y, z = BZ })
+local stone = minecheck.server.spawnBlock("minecraft:stone", { x = BX, y = FIXTURE_Y, z = BZ })
 check(stone.success, "spawnBlock stone succeeded")
 check(blockAtIs("minecraft:stone"), "stone block is at the fixture position")
 
-local occupied = minecheck.spawnBlock("minecraft:dirt", { x = BX, y = FIXTURE_Y, z = BZ })
+local occupied = minecheck.server.spawnBlock("minecraft:dirt", { x = BX, y = FIXTURE_Y, z = BZ })
 check(not occupied.success, "spawnBlock without replace refuses an occupied position")
 check(blockAtIs("minecraft:stone"), "occupied block was not overwritten")
 
-local replaced = minecheck.spawnBlock("minecraft:dirt", { x = BX, y = FIXTURE_Y, z = BZ }, {}, true)
+local replaced = minecheck.server.spawnBlock("minecraft:dirt", { x = BX, y = FIXTURE_Y, z = BZ }, {}, true)
 check(replaced.success, "spawnBlock with replace=true overwrites")
 check(blockAtIs("minecraft:dirt"), "block was replaced with dirt")
 
 -- item drop
-local diamond = minecheck.spawnItemDrop("minecraft:diamond", { x = 0.5, y = FIXTURE_Y + 2, z = 0.5 }, 3)
+local diamond = minecheck.server.spawnItemDrop("minecraft:diamond", { x = 0.5, y = FIXTURE_Y + 2, z = 0.5 }, 3)
 check(diamond.success, "spawnItemDrop diamond succeeded")
 check(diamond.id ~= nil and diamond.id > 0, "spawnItemDrop returned an entity id")
 local itemFound = minecheck.waitFor(function()
-  return minecheck.runCommand('execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}]').result
+  return minecheck.server.runCommand('execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}]').result
     > 0
 end, 5)
 check(itemFound, "diamond item drop exists on the server")
@@ -93,7 +93,7 @@ check(itemFound, "diamond item drop exists on the server")
 -- structure: 1.7.10 ships no structure templates at all (its villages are generated in code), so
 -- the only honest expectation there is that the call reports why instead of placing something else.
 local minor = tonumber((minecheck.minecraftVersion():match("^%d+%.(%d+)")) or "") or 0
-local igloo = minecheck.spawnStructure("minecraft:igloo/top", { x = 10, y = FIXTURE_Y, z = 10 })
+local igloo = minecheck.server.spawnStructure("minecraft:igloo/top", { x = 10, y = FIXTURE_Y, z = 10 })
 if minor >= 9 then
   check(igloo.success, "spawnStructure igloo/top succeeded")
 else
@@ -107,7 +107,7 @@ if not _G.MINECHECK_PHASE then
   minecheck.log("spawn test: all expects done, waiting for client to leave")
   -- How long the client's own script needs is not knowable here (it is another process), so the
   -- ceiling is config.defaultTimeout, which the harness stages for the whole run, not a guess.
-  local left = minecheck.waitForPlayerLeave(player)
+  local left = minecheck.server.waitForPlayerLeave(player)
   check(left, "client left after spawn test")
-  minecheck.runCommand("stop")
+  minecheck.server.runCommand("stop")
 end

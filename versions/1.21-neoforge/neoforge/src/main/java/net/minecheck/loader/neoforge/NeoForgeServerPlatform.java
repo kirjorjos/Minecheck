@@ -45,6 +45,12 @@ public class NeoForgeServerPlatform implements ServerPlatform {
     return s;
   }
 
+  @Override
+  public java.nio.file.Path worldDirectory() {
+    MinecraftServer s = server;
+    return s == null ? null : s.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT);
+  }
+
   private <T> T onServerThread(Supplier<T> action) {
     MinecraftServer s = requireServer();
     if (s.isSameThread()) {
@@ -187,7 +193,10 @@ public class NeoForgeServerPlatform implements ServerPlatform {
 
   @Override
   public boolean setWorldTime(long ticks) {
-    return runCommand("time set " + ticks) > 0;
+    // `time set` reports the players it changed, so a world already at that time answers 0. The
+    // command having run is success; only an unknown command is a failure.
+    runCommand("time set " + ticks);
+    return true;
   }
 
   @Override
@@ -208,7 +217,9 @@ public class NeoForgeServerPlatform implements ServerPlatform {
 
   @Override
   public boolean setWeather(String weather) {
-    return runCommand("weather " + weather) > 0;
+    // Same no-op rule as setWorldTime: `weather clear` answers 0 when it is already clear.
+    runCommand("weather " + weather);
+    return true;
   }
 
   @Override

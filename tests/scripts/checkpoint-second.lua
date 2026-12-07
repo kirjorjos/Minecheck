@@ -26,11 +26,11 @@ minecheck.phase{
     )
     minecheck.expect(
       minecheck.waitFor(function()
-        local chest = minecheck.getBlock({ x = o.x + 1, y = o.y + 1, z = o.z + 1 })
+        local chest = minecheck.client.getBlock({ x = o.x + 1, y = o.y + 1, z = o.z + 1 })
         return chest ~= nil and chest.id == "minecraft:chest"
       end, 20),
       "the chest is still in the arena"
     )
-    minecheck.expect(minecheck.getWorldTime() == 6000, "world time is still noon")
+    minecheck.expect(minecheck.client.getWorldTime() == 6000, "world time is still noon")
   end,
 }

@@ -33,12 +33,18 @@ All script actions live on the global `minecheck` table. Functions that need to 
 | *boolean* | Lua truthy/falsy. Action returns `true` on success, `false` on timeout or refusal. |
 | `nil` | Absent / not-applicable return (Lua's `nil`). |
 
-Actions are split into two worlds:
+Actions are split into two worlds, and the table a call is reached through says which:
 
-- **Client** — requires a running `MinecraftClient` instance (headless or visible).
-- **Server** — requires a running `MinecraftServer` (dedicated server).
+- **Client** (`minecheck.client.*`) — requires a running `MinecraftClient` instance (headless or
+  visible). Calling one on a dedicated server raises a Lua error immediately.
+- **Server** (`minecheck.server.*`) — requires a running `MinecraftServer`, or a client that hosts the
+  world it is playing. Calling one on a visiting client raises a Lua error immediately.
 
-Calling a client-only function on a dedicated server (or vice versa) throws a Lua error immediately.
+Both tables always exist, so `minecheck.client` is never nil to test against a boolean. A call that
+means the same thing on either side — the world's clock and weather, a command, a block query — is
+reachable through **both** namespaces and answers for the world the process owns: the client's hosted
+world on a client, the dedicated server's own on a server. Name the side a suite is written for, so a
+coordinator cannot read well on a client and only fail when it runs on a server.
 
 ---
 
@@ -168,7 +174,7 @@ Four fields are about the client the run drives rather than about a script:
 
 ## World entry / exit
 
-### `minecheck.joinLocalWorld(name[, timeout]) → boolean`
+### `minecheck.client.joinLocalWorld(name[, timeout]) → boolean`
 
 Joins an existing singleplayer world by its folder name (under the client's saves directory). Polls until the client is in world **and ready to interact** — the vanilla "downloading terrain" screen has cleared (clicks/keys dispatched before that are swallowed by the screen).
 
@@ -183,12 +189,12 @@ A world whose settings are not lifecycle-stable — the normal case for a world 
 
 ---
 
-### `minecheck.createWorld(options[, timeout]) → boolean`
+### `minecheck.client.createWorld(options[, timeout]) → boolean`
 
 Creates a new **client-side** local world and joins it. Deterministic superflat by default (no structures, no mob spawning, no daylight/weather cycle, no insomnia, seed `0`) — the full normal world-gen options are exposed for flexibility:
 
 ```lua
-minecheck.createWorld({
+minecheck.client.createWorld({
     name = "minecheck_world",   -- folder name (default)
     seed = 0,                   -- number | string; string.hashCode() if not parseable
     gamemode = "creative",      -- "survival" | "creative" | "adventure" | "spectator"
@@ -206,7 +212,7 @@ minecheck.createWorld({
 With `reuse = true`, a world of that name that is already on disk is joined instead of created over
 — the "pay world creation once" half of a suite that keeps its world between runs. The lifecycle
 task's `keepWorld` property stops the harness deleting `saves/<world>` before the run; a suite that
-wants a clean world calls [`minecheck.deleteWorld`](#minecheckdeleteworldname--boolean) itself.
+wants a clean world calls [`minecheck.client.deleteWorld`](#minecheckdeleteworldname--boolean) itself.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
@@ -222,26 +228,26 @@ wants a clean world calls [`minecheck.deleteWorld`](#minecheckdeleteworldname--b
 
 ---
 
-### `minecheck.worldExists(name) → boolean`
+### `minecheck.client.worldExists(name) → boolean`
 
 Client only: whether a world of that name is on disk (its folder has a `level.dat`). A suite uses it
 to decide between creating a world and joining the one an earlier run left behind.
 
-### `minecheck.deleteWorld(name) → boolean`
+### `minecheck.client.deleteWorld(name) → boolean`
 
 Client only, and only with no world open: deleting the save a running integrated server has open is
 a torn tree, so the call raises `leave the world first` rather than corrupting it. `false` when
 there was no such world.
 
 ```lua
-minecheck.disconnect()
-minecheck.deleteWorld("suite")
-minecheck.createWorld({ name = "suite" }) -- a clean world, once
+minecheck.client.disconnect()
+minecheck.client.deleteWorld("suite")
+minecheck.client.createWorld({ name = "suite" }) -- a clean world, once
 ```
 
 ---
 
-### `minecheck.joinServer(address[, timeout]) → boolean`
+### `minecheck.client.joinServer(address[, timeout]) → boolean`
 
 Joins a dedicated server over real TCP networking. Waits for the address to actually **accept a connection** before each attempt (Forge's dedicated server does not listen at all until it logs `Done`), then retries the Minecraft-level connect — throttled to 20 s — if the attempt fails. Nothing is attempted while a connection, a login or a world is live, so a retry can never abort a join that is already succeeding.
 
@@ -254,7 +260,7 @@ Joins a dedicated server over real TCP networking. Waits for the address to actu
 
 ---
 
-### `minecheck.leaveWorld([timeout]) → boolean`
+### `minecheck.client.leaveWorld([timeout]) → boolean`
 
 Leaves the current world or server and returns to the **title screen**. Waits until `isInWorld()` is false and `isOnTitleScreen()` is true (vanilla's own no-arg disconnect/clear-level lands on a "Saving world" progress screen, so Minecheck passes an explicit `TitleScreen`).
 
@@ -266,7 +272,7 @@ Leaves the current world or server and returns to the **title screen**. Waits un
 
 ---
 
-### `minecheck.disconnect([timeout]) → boolean`
+### `minecheck.client.disconnect([timeout]) → boolean`
 
 **Phase terminator** for coordinators. Identical semantics to `leaveWorld` — leaves the current world/server and waits until the title screen is shown. The name signals a mid-session phase boundary (no clean state is required between phases).
 
@@ -278,7 +284,7 @@ Leaves the current world or server and returns to the **title screen**. Waits un
 
 ---
 
-### `minecheck.quit() → nil`
+### `minecheck.client.quit() → nil`
 
 Shuts down the client process. Use only as the **final** action in a script — between coordinator phases, use [`disconnect`](#minecheckdisconnected-timeout--boolean) instead.
 
@@ -288,7 +294,7 @@ Shuts down the client process. Use only as the **final** action in a script — 
 
 ## Server actions
 
-### `minecheck.startServer(options) → boolean`
+### `minecheck.client.startServer(options) → boolean`
 
 Starts the run's **dedicated server from the client script**, so the integrated phases run first and
 the server only boots once they passed. The build stages a launch descriptor and a server template;
@@ -296,7 +302,7 @@ the action stages the server's script (and a world, when asked) into the server'
 launches it as a child process.
 
 ```lua
-assert(minecheck.startServer({ script = "suite-server.lua", timeout = 120 }))
+assert(minecheck.client.startServer({ script = "suite-server.lua", timeout = 120 }))
 ```
 
 | Option | Type | Description |
@@ -317,31 +323,31 @@ assert(minecheck.startServer({ script = "suite-server.lua", timeout = 120 }))
 > makes the task launch a dedicated server of its own, in parallel with the client, and then this
 > call has no server left to start.
 
-### `minecheck.serverStatus() → string`
+### `minecheck.client.serverStatus() → string`
 
 One of `"stopped"`, `"starting"`, `"ready"` (its log says `Done`) or `"failed"` (it exited first).
 
-### `minecheck.waitForServer([timeout]) → boolean`
+### `minecheck.client.waitForServer([timeout]) → boolean`
 
 Waits, a tick at a time, for the server to become `ready`. `false` when it failed, exited or the
 budget ran out (default: `config.defaultTimeout`).
 
-### `minecheck.stopServer([timeout]) → boolean`
+### `minecheck.client.stopServer([timeout]) → boolean`
 
 Writes `stop` to the server's console and waits for it to exit, yielding a tick at a time so the
 client keeps rendering while the server saves. `false` when the budget ran out and the process had
 to be killed.
 
 ```lua
-assert(minecheck.leaveWorld())
-assert(minecheck.startServer({ script = "suite-server.lua" }))
-assert(minecheck.joinServer("localhost:25565"))
+assert(minecheck.client.leaveWorld())
+assert(minecheck.client.startServer({ script = "suite-server.lua" }))
+assert(minecheck.client.joinServer("localhost:25565"))
 -- ... assertions against a real server ...
-assert(minecheck.leaveWorld())
-assert(minecheck.stopServer(120))
+assert(minecheck.client.leaveWorld())
+assert(minecheck.client.stopServer(120))
 ```
 
-### `minecheck.runCommand(cmd) → table`
+### `minecheck.client.runCommand(cmd)` / `minecheck.server.runCommand(cmd) → table`
 
 Executes a command (no leading `/` needed). On the **dedicated server** it runs as a console command; on the **client** it is sent as the local player's command (game-changing commands need cheats enabled in a local world, or op on a dedicated server).
 
@@ -366,7 +372,7 @@ Executes a command (no leading `/` needed). On the **dedicated server** it runs 
 
 ---
 
-### `minecheck.waitForPlayer(name[, timeout]) → boolean`
+### `minecheck.server.waitForPlayer(name[, timeout]) → boolean`
 
 Blocks until a player with the given name is **online**.
 
@@ -379,7 +385,7 @@ Blocks until a player with the given name is **online**.
 
 ---
 
-### `minecheck.waitForPlayerLeave(name[, timeout]) → boolean`
+### `minecheck.server.waitForPlayerLeave(name[, timeout]) → boolean`
 
 Blocks until the named player is **no longer online**.
 
@@ -393,7 +399,7 @@ Blocks until the named player is **no longer online**.
 
 **Returns:** `true` once they leave (or were never online). `false` on timeout.
 
-### `minecheck.spawnEntity(id, pos[, nbt]) → table`
+### `minecheck.server.spawnEntity(id, pos[, nbt]) → table`
 
 **Server-only.** Spawns an entity by registry id at the given position. The entity is initialized through the vanilla command-spawn path, so mobs are fully initialized before insertion and passenger-bearing entities are supported.
 
@@ -406,7 +412,7 @@ Blocks until the named player is **no longer online**.
 Entity NBT flags work directly — for example, spawn a cow that stands still with `{ NoAI = true }`:
 
 ```lua
-minecheck.spawnEntity("minecraft:cow", { x = 0.5, y = 100, z = 0.5 }, { NoAI = true })
+minecheck.server.spawnEntity("minecraft:cow", { x = 0.5, y = 100, z = 0.5 }, { NoAI = true })
 ```
 
 **Returns:**
@@ -417,7 +423,7 @@ minecheck.spawnEntity("minecraft:cow", { x = 0.5, y = 100, z = 0.5 }, { NoAI = t
 
 Unknown ids, invalid NBT, and insertion failures return `{ success = false, id = nil, error = "..." }`.
 
-### `minecheck.spawnBlock(id, pos[, nbt][, replace]) → table`
+### `minecheck.server.spawnBlock(id, pos[, nbt][, replace]) → table`
 
 **Server-only.** Places a block by registry id at the given integer block position. By default, an occupied position is left unchanged; pass `replace = true` to overwrite it. If the block creates a block entity, the optional NBT table is applied to it.
 
@@ -430,7 +436,7 @@ Unknown ids, invalid NBT, and insertion failures return `{ success = false, id =
 
 **Returns:** `{ success = boolean, error = string | nil }`. An occupied position with `replace = false` is a normal unsuccessful result, not a Lua exception.
 
-### `minecheck.spawnItemDrop(id, pos[, count][, nbt]) → table`
+### `minecheck.server.spawnItemDrop(id, pos[, count][, nbt]) → table`
 
 **Server-only.** Spawns an item entity at the given position.
 
@@ -443,7 +449,7 @@ Unknown ids, invalid NBT, and insertion failures return `{ success = false, id =
 
 **Returns:** `{ success = true, id = <entity network id>, error = nil }`, or a failure table with `success = false` and an error message.
 
-### `minecheck.spawnStructure(id, pos) → table`
+### `minecheck.server.spawnStructure(id, pos) → table`
 
 **Server-only.** Places a loaded structure template at the given integer block position. For example, `"minecraft:igloo/top"` refers to the vanilla igloo-top template. Entities in the template are ignored; use `spawnEntity` when entity placement needs to be controlled explicitly.
 
@@ -456,7 +462,7 @@ Unknown ids, invalid NBT, and insertion failures return `{ success = false, id =
 
 All four spawn actions are server-only; calling one from a client script raises `"server-only function called on client"`.
 
-### `minecheck.findEntities([type][, tag]) → table`
+### `minecheck.server.findEntities([type][, tag]) → table`
 
 **Server-only.** Lists live entities in the overworld, optionally filtered by entity type and/or scoreboard tag. Useful to confirm a spawned entity is present and where it ended up (e.g. verify a `NoAI` cow has not moved).
 
@@ -491,7 +497,7 @@ With no arguments it returns **all** entities in the overworld; with both filter
 
 ## GUI / inventory (client)
 
-### `minecheck.openScreen(id[, pos][, timeout]) → boolean`
+### `minecheck.client.openScreen(id[, pos][, timeout]) → boolean`
 
 Opens a container/handled screen and waits until it is open. `id` selects the screen: `"inventory"` opens the player inventory (via the inventory key); any other id right-clicks a container block — `pos` (`{ x = number, y = number, z = number }`) is looked at first (when omitted, the current aim is used).
 
@@ -508,10 +514,10 @@ The click waits for that look to land: the rotation is applied on the client thr
 > `"inventory"` is opened with a synthetic tap of the inventory key rather than a container interaction, so it works whether or not anything is nearby. It also works in creative mode: the game opens the creative inventory there, and `isScreenOpen("inventory")` matches it (both inventory screens are siblings in 1.18.2, not subclasses of one another).
 
 ```lua
-minecheck.openScreen("beacon", { x = 10.5, y = 65.5, z = 8.5 }, 10)
+minecheck.client.openScreen("beacon", { x = 10.5, y = 65.5, z = 8.5 }, 10)
 ```
 
-### `minecheck.isScreenOpen([id]) → boolean`
+### `minecheck.client.isScreenOpen([id]) → boolean`
 
 Non-blocking check of whether a screen is currently open. With no id (or `nil`), true when **any** container screen is open; a known id only matches that screen.
 
@@ -527,11 +533,11 @@ The sign editor is a plain screen, not a container: `slotCount`/`getSlot` do not
 
 The `"chat"` id is useful with [`typeText`](#minechecktypetexttext-target--boolean): wait for it to close after pressing Enter to submit the typed text.
 
-### `minecheck.slotCount([id]) → int`
+### `minecheck.client.slotCount([id]) → int`
 
 Slot count of the open screen's container (`0` when no matching screen is open). This is the **full vanilla container** — it includes the player's inventory slots, so indices line up exactly with [`getSlot`](#minecheckgetslotindex-id--table): the player inventory has 46 slots (hotbar at 36–44), a single chest 45, and the beacon menu 37 (payment slot at 0, then 27 main + 9 hotbar).
 
-### `minecheck.getSlot(index[, id]) → table`
+### `minecheck.client.getSlot(index[, id]) → table`
 
 Reads one slot of the open screen's container.
 
@@ -549,7 +555,7 @@ Reads one slot of the open screen's container.
 
 - `id` — item registry id; `nbt` mirrors the stack's `minecraft:custom_data` component (nested tables / lists supported). 1.21 items have components rather than one NBT compound; the custom data is the part a stack can carry as free-form NBT.
 
-### `minecheck.clickGui(x, y[, button]) → boolean`
+### `minecheck.client.clickGui(x, y[, button]) → boolean`
 
 Clicks the currently open screen at scaled GUI coordinates (`0..scaledWidth` / `0..scaledHeight`), dispatching `mouseClicked` directly to the screen (the same call the mouse handler makes) — deterministic, independent of cursor/focus state.
 
@@ -560,7 +566,7 @@ Clicks the currently open screen at scaled GUI coordinates (`0..scaledWidth` / `
 
 **Returns:** `true` when a screen was open and the click was routed to it (regardless of whether the screen consumed it), `false` when no screen is open.
 
-### `minecheck.clickGui(elementId[, button[, index]]) → boolean`
+### `minecheck.client.clickGui(elementId[, button[, index]]) → boolean`
 
 Clicks a specific **GUI element** by name instead of a point. The id is matched against every clickable widget on the open screen, in order:
 
@@ -578,12 +584,12 @@ The click is dispatched to that widget from its own centre, *not* through the sc
 **Returns:** `true` when the element matched and the click was dispatched, `false` when no screen is open or nothing matches.
 
 ```lua
-minecheck.openScreen("beacon", { x = px, y = py, z = pz })
-minecheck.clickGui("Cancel")             -- the cancel button, by label
-minecheck.waitFor(function() return not minecheck.isScreenOpen() end, 5)
+minecheck.client.openScreen("beacon", { x = px, y = py, z = pz })
+minecheck.client.clickGui("Cancel")             -- the cancel button, by label
+minecheck.waitFor(function() return not minecheck.client.isScreenOpen() end, 5)
 ```
 
-### `minecheck.moveItem(fromSlot, toSlot[, count][, screen]) → boolean`
+### `minecheck.client.moveItem(fromSlot, toSlot[, count][, screen]) → boolean`
 
 Moves `count` items (or the whole stack when `count` is omitted) from `fromSlot` to `toSlot` of the open screen's container with vanilla container clicks: a left-click picks the stack up, then — for a partial move — right-clicks drop **one item at a time** into the destination, and the leftover cursor stack is put back into the source slot. The cursor is always left empty (a leftover cursor stack would otherwise be dropped when the screen closes).
 
@@ -597,10 +603,10 @@ Moves `count` items (or the whole stack when `count` is omitted) from `fromSlot`
 
 ```lua
 -- put the emerald (hotbar slot 0 = container slot 36) into the beacon's payment slot
-minecheck.moveItem(36, 0, nil, "inventory")
+minecheck.client.moveItem(36, 0, nil, "inventory")
 
 -- move exactly 3 of a stack, leaving the rest in the source slot
-minecheck.moveItem(38, 10, 3, "inventory")
+minecheck.client.moveItem(38, 10, 3, "inventory")
 ```
 
 Every click waits for the server round-trip to land (the previous click's effect is visible in the container) before the next one, so no click is rejected on a stale container revision. Verify the result with [`getSlot`](#minecheckgetslotindex-id--table) + `waitFor` — the server round-trip is async.
@@ -622,7 +628,7 @@ A ghost slot is a **wanted item**, not a place to take from: viewer slots are di
 
 ```lua
 -- put one of the stick recipe's first ingredient into container slot 10
-minecheck.moveItem({ recipe = "minecraft:stick", slot = 0 }, 10, 1, "inventory")
+minecheck.client.moveItem({ recipe = "minecraft:stick", slot = 0 }, 10, 1, "inventory")
 ```
 
 | Parameter | Type | Description |
@@ -635,7 +641,7 @@ The count/screen arguments and the return contract are unchanged; a ghost refere
 
 A ghost reference as the **destination** raises a Lua error (`viewer slots are display-only`): nothing can be put into a slot the viewer merely draws. To fill a container *from* a recipe, use [`fillFromRecipe`](#minecheckfillfromreciperecipeid-maxitems-viewerid--boolean) — that is the viewer's own transfer action.
 
-### `minecheck.typeText(text[, target]) → boolean`
+### `minecheck.client.typeText(text[, target]) → boolean`
 
 Types `text` into a text input, character by character through the vanilla input path (the same `charTyped` call a real keyboard makes) — deterministic, independent of cursor/focus state. The text is only **typed**, never submitted: send it with a key action, e.g. [`press("enter")`](#minecheckpresskey-hold-until--table) for chat.
 
@@ -650,12 +656,12 @@ For `"chat"`/`"command"` the chat screen is opened when it is not already up, an
 
 ```lua
 -- type a command through the chat screen and submit it
-minecheck.typeText("give @s minecraft:diamond 2", "command")
-minecheck.press("enter")
-minecheck.waitFor(function() return not minecheck.isScreenOpen("chat") end, 5)
+minecheck.client.typeText("give @s minecraft:diamond 2", "command")
+minecheck.client.press("enter")
+minecheck.waitFor(function() return not minecheck.client.isScreenOpen("chat") end, 5)
 
 -- type into the open screen's focused field (its first text field when none is focused); applies to any screen with a text input (anvil rename field, sign/book editor, ...)
-minecheck.typeText("Renamed By Script")
+minecheck.client.typeText("Renamed By Script")
 ```
 
 All seven GUI actions are client-only; calling one from a server script raises `"client-only function called on dedicated server"`. They also all mutate the client on the client thread: script code runs inside a Lua coroutine, which after its first wait/sleep is no longer on the render thread, so **every** action that mutates client state — screens, keyboard/mouse input, the camera, the interaction manager, the network, world entry — dispatches its work there, and the ones that need the outcome suspend the script until it has run (at most one tick each).
@@ -664,7 +670,7 @@ All seven GUI actions are client-only; calling one from a server script raises `
 
 ## Client resources (client)
 
-### `minecheck.reloadResources([timeout]) → boolean`
+### `minecheck.client.reloadResources([timeout]) → boolean`
 
 Asks the client to reload its resources — the reload a player triggers with **F3+T** — and waits until it has finished. Everything registered as a resource-reload listener rebuilds during the reload (EMI, for example, re-bakes its recipe index).
 
@@ -679,7 +685,7 @@ The reload runs on the client thread and is asynchronous; the action polls the c
 Note that a reload is **not** a universal fix for an empty index: JEI does not rebuild on a resource reload at all (it rebuilds when the server *syncs* recipes), and in a dev client it comes up empty regardless — see the note under [`getRecipeSlots`](#minecheckgetrecipeslotsrecipeid-viewerid--table).
 
 ```lua
-minecheck.reloadResources(30)
+minecheck.client.reloadResources(30)
 ```
 
 Client-only; calling it from a server script raises `"client-only function called on dedicated server"`.
@@ -693,14 +699,14 @@ names a mode. `assist` lets a human fly while a script runs; `fullControl` lets 
 camera and the player, with every physical input ignored. Captures photograph the player view by
 default, so a baseline is never the camera's picture.
 
-### `minecheck.cameraMode() → string`
+### `minecheck.client.cameraMode() → string`
 
 The effective mode: `"off"`, `"assist"` or `"fullControl"`. `restoreVanillaCamera` makes it `"off"`
 whatever the file says. Readable in every mode — including `"off"` — because a script's first
 question is what it is allowed to do; it is the only camera action that does not raise while the
 camera is disabled. The same value is on [`minecheck.config()`](#minecheckconfig--table).
 
-### `minecheck.cameraToggle([active]) → boolean`
+### `minecheck.client.cameraToggle([active]) → boolean`
 
 Attaches or detaches the camera. With no argument it flips the current state; with a boolean it
 makes the camera match, so `cameraToggle(true)` is idempotent. Returns whether the camera is
@@ -708,16 +714,16 @@ attached afterwards. Attaching needs the client to be in a world: before that th
 detached and the call returns `false`. Lua may always toggle; the human's `F4` works only when human
 input is enabled, so it does nothing in `fullControl`.
 
-### `minecheck.isCameraActive() → boolean`
+### `minecheck.client.isCameraActive() → boolean`
 
 Whether the camera is attached and is what the client renders from.
 
-### `minecheck.cameraPose() → table / nil`
+### `minecheck.client.cameraPose() → table / nil`
 
 `{ x, y, z, yaw, pitch }` — world coordinates and degrees — or `nil` while the camera is detached.
 The table is a fresh copy on every call; mutating it moves nothing.
 
-### `minecheck.cameraMove(forward, up, right) → boolean`
+### `minecheck.client.cameraMove(forward, up, right) → boolean`
 
 Moves the camera along its own basis: `forward` along the yaw-only look direction, `up` along world
 Y, `right` along that forward turned 90 degrees. `up` is a world offset rather than pitch-relative,
@@ -741,16 +747,16 @@ direction the camera was pointing.
 
 ## Screenshots (client)
 
-### `minecheck.captureScreenshot(name[, options][, timeout]) → table`
+### `minecheck.client.captureScreenshot(name[, options][, timeout]) → table`
 
 Writes the frame the client is showing to a PNG and returns what was written. The capture is taken on the client's **next rendered frame** — the action yields once per tick while it waits, so the game keeps ticking — and the PNG is encoded and written off the render thread.
 
 ```lua
-local shot = minecheck.captureScreenshot("world-settled")
+local shot = minecheck.client.captureScreenshot("world-settled")
 minecheck.log(shot.path .. " " .. shot.width .. "x" .. shot.height)
 
 -- Top-left 200×60 GUI pixels (a HUD corner), cropped out of the frame:
-local hud = minecheck.captureScreenshot("hud", {
+local hud = minecheck.client.captureScreenshot("hud", {
   region = { x = 0, y = 0, w = 200, h = 60, unit = "gui" },
 })
 ```
@@ -774,13 +780,13 @@ local hud = minecheck.captureScreenshot("hud", {
 
 The digest is returned because a capture is judged by its pixels: when a baseline comparison fails, the same `sha256` in the log and in `run-result.json` is what makes the failure diagnosable without downloading images.
 
-### `minecheck.captureFrame([options][, timeout]) → table`
+### `minecheck.client.captureFrame([options][, timeout]) → table`
 
 Reads the frame the client is showing into memory and returns it **without writing a PNG**. The crop, the downscale and the chat clear are `captureScreenshot`'s; what it skips is the encode, the file and the frame report — which is what a loop that only wants to know whether the picture moved should pay.
 
 ```lua
-local first = minecheck.captureFrame()
-local second = minecheck.captureFrame()
+local first = minecheck.client.captureFrame()
+local second = minecheck.client.captureFrame()
 if first.sha256 == second.sha256 then
   minecheck.log("the picture did not move")
 end
@@ -793,13 +799,13 @@ end
 
 **Returns:** `{ width, height, bytes, sha256, guiScale[, pixels] }`. `sha256` is over the **pixels**, not over a PNG, so it is deliberately not comparable with a written capture's digest — it answers "did the picture move?", not "is this the baseline?".
 
-### `minecheck.saveScreenshot(name, frame[, timeout]) → table`
+### `minecheck.client.saveScreenshot(name, frame[, timeout]) → table`
 
 Encodes and writes a frame that `captureFrame` returned, and reports it the way `captureScreenshot` does — `{ path, width, height, bytes, sha256 }`, with the **written PNG's** digest, which is the one a baseline compares. The frame must carry its pixels (`captureFrame({ pixels = true })`), because those pixels are the picture that gets encoded. The name rules and the per-run uniqueness rule are `captureScreenshot`'s.
 
 ```lua
-local frame = minecheck.captureFrame({ pixels = true })
-minecheck.saveScreenshot("world-settled", frame)
+local frame = minecheck.client.captureFrame({ pixels = true })
+minecheck.client.saveScreenshot("world-settled", frame)
 ```
 
 ### `minecheck.sha256(value) → string`
@@ -838,24 +844,24 @@ identical scene therefore differ by a level on a few percent of their pixels —
 A capture also pins nothing about the **camera** for you. The view is part of the picture, so a deterministic scene sets it explicitly — a fresh world spawns the player at a random spot near the world spawn, and two runs standing a block apart see different terrain:
 
 ```lua
-minecheck.runCommand("tp @s 0.5 -60 0.5 0 90")  -- position and rotation (yaw 0, pitch 90 = down)
+minecheck.client.runCommand("tp @s 0.5 -60 0.5 0 90")  -- position and rotation (yaw 0, pitch 90 = down)
 ```
 
 What the profile does **not** do is wait for the scene to settle. The action captures the frame that is there; a script that wants a stable picture must already be there —
 
 ```lua
-minecheck.createWorld({ name = "minecheck_world", seed = 0 })
-minecheck.waitFor(minecheck.worldGenSettled, 120)
-minecheck.runCommand("time set 6000")
-minecheck.runCommand("tp @s 0.5 -60 0.5 0 90")
+minecheck.client.createWorld({ name = "minecheck_world", seed = 0 })
+minecheck.waitFor(minecheck.client.worldGenSettled, 120)
+minecheck.client.runCommand("time set 6000")
+minecheck.client.runCommand("tp @s 0.5 -60 0.5 0 90")
 -- then capture once two consecutive frames report the same digest
 local previous
 while true do
-  local frame = minecheck.captureFrame()
+  local frame = minecheck.client.captureFrame()
   if previous ~= nil and frame.sha256 == previous then break end
   previous = frame.sha256
 end
-minecheck.captureScreenshot("world-settled")
+minecheck.client.captureScreenshot("world-settled")
 ```
 
 #### Errors
@@ -1088,9 +1094,9 @@ Then, from a shell:
 
 ```console
 $ nc 127.0.0.1 43521
-return minecheck.getPlayer().pos.y
+return minecheck.client.getPlayer().pos.y
 ok 64.0
-minecheck.captureScreenshot("from-live")
+minecheck.client.captureScreenshot("from-live")
 ok
 ```
 
@@ -1122,8 +1128,8 @@ minecheck.phase{
     expectedSeconds = 20,
     timeout = 120,
     body = function()
-        minecheck.check(minecheck.createWorld({ name = "suite" }), "the world")
-        minecheck.check(minecheck.joinLocalWorld("suite"), "the join")
+        minecheck.check(minecheck.client.createWorld({ name = "suite" }), "the world")
+        minecheck.check(minecheck.client.joinLocalWorld("suite"), "the join")
     end,
 }
 ```
@@ -1284,8 +1290,8 @@ end
 The fail-fast sibling of [`expect`](#minecheckexpectcond-name--boolean): records the same observation, and on a false `cond` fails the run with `name` and stops the script. That is what a suite sharing one world wants — the first failure ends the run instead of leaving a half-set-up world behind to produce a cascade of misleading verdicts.
 
 ```lua
-minecheck.check(minecheck.isInWorld(), "joined the world")
-minecheck.check(#minecheck.findNearbyEntities("minecraft:zombie") == 0, "no zombies")
+minecheck.check(minecheck.client.isInWorld(), "joined the world")
+minecheck.check(#minecheck.client.findNearbyEntities("minecraft:zombie") == 0, "no zombies")
 ```
 
 | Parameter | Type | Description |
@@ -1302,7 +1308,7 @@ minecheck.check(#minecheck.findNearbyEntities("minecraft:zombie") == 0, "no zomb
 `check` with the comparison done for you: records one observation, and unless `actual == expected` fails the run with `<name>: expected <expected>, got <actual>`, so the verdict carries both values instead of leaving the reader to reconstruct them. Equality is Lua's `==`: numbers compare by value, strings by content, tables by identity.
 
 ```lua
-minecheck.checkEq(minecheck.getSlot(0).count, 64, "the stack filled")
+minecheck.checkEq(minecheck.client.getSlot(0).count, 64, "the stack filled")
 ```
 
 | Parameter | Type | Description |
@@ -1359,7 +1365,7 @@ Opts the run into owning the server's tick loop from the script, instead of the 
 
 ```lua
 minecheck.ownTickClock()
-minecheck.joinLocalWorld("minecheck_world")
+minecheck.client.joinLocalWorld("minecheck_world")
 minecheck.stepTicks(400)
 ```
 
@@ -1386,7 +1392,7 @@ happened to pass while the frame was drawn.
 ```lua
 minecheck.pauseTicks()
 minecheck.stepTicks(400) -- settle a fresh world's lighting without waiting twenty seconds
-local shot = minecheck.captureScreenshot("world-settled")
+local shot = minecheck.client.captureScreenshot("world-settled")
 ```
 
 Requires the tick clock to be owned ([`minecheck.ownTickClock()`](#minecheckowntickclockenabled--boolean) or `ownTickClock: true`), and a server this process runs. A client that is playing on somebody
@@ -1447,13 +1453,13 @@ Also exposed as **`minecheck.sleepUntil(conditionFn[, timeout])`** — "sleep un
 
 ```lua
 local ok = minecheck.waitFor(function()
-    return minecheck.isInWorld()
+    return minecheck.client.isInWorld()
 end, 120)
 ```
 
 ---
 
-### `minecheck.worldGenSettled() → boolean`
+### `minecheck.client.worldGenSettled([timeout])` / `minecheck.server.worldGenSettled([timeout]) → boolean`
 
 True once world chunk generation has settled (no pending chunk work). Designed to be driven by [`minecheck.waitFor`](#minecheckwaitforconditionfn-timeout--boolean): pass it as the condition function and it is re-polled every tick.
 
@@ -1468,9 +1474,9 @@ True once world chunk generation has settled (no pending chunk work). Designed t
 Typical use: settle worldgen before leaving a freshly-created world, so the save captures fully-generated spawn chunks instead of re-generating them on rejoin:
 
 ```lua
-minecheck.createWorld({ name = "minecheck_world" })
-minecheck.waitFor(minecheck.worldGenSettled, 90)
-minecheck.leaveWorld()
+minecheck.client.createWorld({ name = "minecheck_world" })
+minecheck.waitFor(minecheck.client.worldGenSettled, 90)
+minecheck.client.leaveWorld()
 ```
 
 ---
@@ -1481,14 +1487,14 @@ Returns `"client"` or `"server"` depending on which side the script is running o
 
 ---
 
-### `minecheck.isIntegratedServer() → boolean`
+### `minecheck.client.isIntegratedServer() → boolean`
 
 True when the client owns the world it is in — a local world whose integrated server this process runs. False on a dedicated server, on a client joined to a remote one, and outside a world.
 
 A suite is written to run unchanged in both setups: the coordinator and its client-side calls are the same script either way, the dedicated half is the optional server calls (or a second coordinator), and the two sides talk over the Minecheck packet channel. Nothing in the harness branches on this — it is there for a script that has a reason of its own to differ, and for one that reports which shape it ran against.
 
 ```lua
-if minecheck.side() == "client" and not minecheck.isIntegratedServer() then
+if minecheck.side() == "client" and not minecheck.client.isIntegratedServer() then
   minecheck.log("playing against a dedicated server")
 end
 ```
@@ -1534,13 +1540,13 @@ either: phases run at different in-game times, and the integrated phase and the 
 phase start minutes apart. Each phase can now start from a pinned time instead of assuming relative
 time — the same reason the seed and the flat generator are pinned in `server.properties`.
 
-### `minecheck.getWorldTime() → number | nil`
+### `minecheck.client.getWorldTime()` / `minecheck.server.getWorldTime() → number | nil`
 
 The daylight time in ticks — `0` sunrise, `6000` noon, `18000` midnight — of the world this side is
 in. `nil` when there is no world (the title screen, or a server that has not got one yet). On a
 client this is the time the client sees; vanilla keeps it in step with the server's.
 
-### `minecheck.setWorldTime(ticks) → boolean`
+### `minecheck.client.setWorldTime(ticks)` / `minecheck.server.setWorldTime(ticks) → boolean`
 
 Sets the daylight time, so the next phase starts from a pinned time rather than from whatever the
 previous one advanced it to. Requires a world this process owns — an integrated server on a client,
@@ -1548,14 +1554,14 @@ or the dedicated server. A client playing on somebody else's server is told `fal
 clock belongs to the other process. A negative count raises.
 
 ```lua
-minecheck.setWorldTime(18000) -- midnight, whatever time the previous phase left
+minecheck.client.setWorldTime(18000) -- midnight, whatever time the previous phase left
 ```
 
-### `minecheck.getWeather() → string | nil`
+### `minecheck.client.getWeather()` / `minecheck.server.getWeather() → string | nil`
 
 `"clear"`, `"rain"` or `"thunder"`, or `nil` when there is no world.
 
-### `minecheck.setWeather(weather) → boolean`
+### `minecheck.client.setWeather(weather)` / `minecheck.server.setWeather(weather) → boolean`
 
 Sets the weather to `"clear"`, `"rain"` or `"thunder"` — the same ownership rule as
 `setWorldTime`. An unknown name raises instead of silently doing nothing, because a suite that
@@ -1577,7 +1583,7 @@ All hold-capable actions share one contract:
 >
 > **Every hold spans at least one client tick**, even a zero-length one or an `until` predicate that fires on its first call: a down and a release inside a single client tick would never be sampled by the game, so the press would silently do nothing.
 
-### `minecheck.press(key[, hold][, until]) → table`
+### `minecheck.client.press(key[, hold][, until]) → table`
 
 Simulates a keypress.
 
@@ -1591,11 +1597,11 @@ Also accepts the shorthand `press(key, untilFn)`.
 
 > A binding may be bound to a **mouse button** — `key.attack` (left) and `key.use` (right) are, by default — and the press is routed to the mouse handler, so `press("key.attack")` really swings. Bindings bound to a keyboard key go to the keyboard handler as before.
 
-### `minecheck.pressCombination(keys[, hold][, until]) → table`
+### `minecheck.client.pressCombination(keys[, hold][, until]) → table`
 
 As `press`, but for a table of keys pressed together, e.g. `{ "key.sneak", "key.jump" }`. **Atomic**: if any key fails to resolve, nothing is pressed and `{ pressed = false }` is returned.
 
-### `minecheck.mouse(button[, hold][, until]) → table`
+### `minecheck.client.mouse(button[, hold][, until]) → table`
 
 Mouse button down/up with the same hold/until rules.
 
@@ -1603,11 +1609,11 @@ Mouse button down/up with the same hold/until rules.
 |-----------|------|-------------|
 | `button` | number | `0` = left, `1` = right, `2` = middle. |
 
-### `minecheck.keyPress(key) → boolean`
+### `minecheck.client.keyPress(key) → boolean`
 
 Tap convenience: key down then immediately up. Returns `false` if the key can't be resolved.
 
-### `minecheck.mousePress(button) → boolean`
+### `minecheck.client.mousePress(button) → boolean`
 
 Tap convenience for a mouse button (`0`/`1`/`2`). Returns `true` once dispatched.
 
@@ -1615,7 +1621,7 @@ Tap convenience for a mouse button (`0`/`1`/`2`). Returns `true` once dispatched
 
 ## World / entity queries (client)
 
-### `minecheck.getPlayer() → table | nil`
+### `minecheck.client.getPlayer() → table | nil`
 
 The local player, or `nil` when not in a world:
 
@@ -1623,37 +1629,37 @@ The local player, or `nil` when not in a world:
 { name = "Dev", pos = { x = 8.5, y = 65.0, z = 8.5 }, dimension = "minecraft:overworld" }
 ```
 
-### `minecheck.look(pitch, yaw) → boolean`
+### `minecheck.client.look(pitch, yaw) → boolean`
 
 Sets the camera rotation. `pitch`: `90` = straight down, `-90` = straight up, `0` = horizon. `yaw`: `0` = south, positive toward west (vanilla convention).
 
-### `minecheck.lookAt(x, y, z) → boolean`
+### `minecheck.client.lookAt(x, y, z) → boolean`
 
 Points the camera at the given world position (eye-to-target).
 
-### `minecheck.getTargetBlock(entityName) → table | nil`
+### `minecheck.client.getTargetBlock(entityName) → table | nil`
 
 Raycasts from the named entity's eyes along its look direction and returns the hit block's position `{ x, y, z }`, or `nil` on a miss. Only the local player is resolvable.
 
-### `minecheck.getCrosshairBlock() → table | nil`
+### `minecheck.client.getCrosshairBlock() → table | nil`
 
 The block the **renderer's crosshair** is on — the target a click (`mouse(1)`, `mousePress(1)`, `press("key.use")`, attack) actually acts on. Returns `{ x, y, z }`, or `nil` when the crosshair is on nothing or the client is not in a world.
 
 Unlike [`getTargetBlock`](#minecheckgettargetblockentityname--table--nil), which raycasts from the player's *current* rotation whenever it is called, the crosshair is recomputed by the renderer once per **frame**. Right after a [`lookAt`](#minechecklookatx-y-z--boolean) the two disagree until a frame has been drawn, and a press in that window acts on the stale block — so wait on this before asserting that a press changed the world.
 
 ```lua
-minecheck.lookAt(x, y, z)
+minecheck.client.lookAt(x, y, z)
 local ax, ay, az = x_floor, y_floor, z_floor -- the block the look targets
 minecheck.waitFor(function()
-  local hit = minecheck.getCrosshairBlock()
+  local hit = minecheck.client.getCrosshairBlock()
   return hit ~= nil and hit.x == ax and hit.y == ay and hit.z == az
 end, 30)
-minecheck.mousePress(1) -- now the click cannot act on anything else
+minecheck.client.mousePress(1) -- now the click cannot act on anything else
 ```
 
 Client-only.
 
-### `minecheck.getBlock(pos) → table | nil`
+### `minecheck.client.getBlock(pos)` / `minecheck.server.getBlock(pos) → table | nil`
 
 Reads the block at integer position `pos` (`{ x = number, y = number, z = number }`) from the **client** world.
 
@@ -1674,14 +1680,14 @@ nil -- that position is not loaded on the client
 - `nil` — the client does not know that position: only chunks the server has sent are readable. **Not the same as air** — after a server-side block change, poll until the read is non-`nil` before asserting.
 
 ```lua
-local target = minecheck.getTargetBlock(minecheck.getPlayer())
-local below = minecheck.getBlock({ x = target.x, y = target.y - 1, z = target.z })
+local target = minecheck.client.getTargetBlock(minecheck.client.getPlayer())
+local below = minecheck.client.getBlock({ x = target.x, y = target.y - 1, z = target.z })
 assert(below ~= nil and below.id == "minecraft:iron_block", "pyramid block under the beacon")
 ```
 
 Client-only; calling it from a server script raises `"client-only function called on dedicated server"`.
 
-### `minecheck.getBlockData(pos[, dimension]) → table | nil`
+### `minecheck.client.getBlockData(pos[, dimension])` / `minecheck.server.getBlockData(pos[, dimension]) → table | nil`
 
 The same block, read **the way the server sees it**: the registry id plus the block entity's *saved* NBT compound, not the partial update tag a client is sent. Assert capability state with this one — a `mekanism:basic_fluid_tank`'s contents and a `mekanism:basic_energy_cube`'s stored energy are only in the saved data, so [`getBlock`](#minecheckgetblockpos--table--nil) reports them as absent no matter what the server holds.
 
@@ -1694,15 +1700,15 @@ The same block, read **the way the server sees it**: the registry id plus the bl
 
 ```lua
 minecheck.step(200) -- let the server tick the transfer
-local tank = minecheck.getBlockData({ x = 8, y = 64, z = -4 })
+local tank = minecheck.client.getBlockData({ x = 8, y = 64, z = -4 })
 assert(tank ~= nil and tank.nbt.tanks[1].stored > 0, "the fluid never crossed the tunnel")
 ```
 
 **`dimension` is what makes a position outside the overworld readable.** Coordinates only name a block together with the dimension holding it: a compact machine's room, the Nether and the End all have their own copy of `(8, 64, -4)`, and the unnamed read answers for the overworld's — usually air. Pass the dimension you are standing in to read the block in front of you:
 
 ```lua
-local here = minecheck.getPlayer().dimension -- e.g. "compactmachines:room_1a2b3c"
-local machine = minecheck.getBlockData({ x = 8, y = 64, z = -4 }, here)
+local here = minecheck.client.getPlayer().dimension -- e.g. "compactmachines:room_1a2b3c"
+local machine = minecheck.client.getBlockData({ x = 8, y = 64, z = -4 }, here)
 assert(machine ~= nil and machine.nbt.energy > 0, "the machine in this room has power")
 ```
 
@@ -1710,7 +1716,7 @@ An unknown name raises an error; a dimension the server has not loaded answers `
 
 Both sides: on a client it needs the integrated server (a hosted world), on a dedicated server it reads its own worlds directly.
 
-### `minecheck.groundHeight(x, z) → integer | nil`
+### `minecheck.client.groundHeight(x, z)` / `minecheck.server.groundHeight(x, z) → integer | nil`
 
 Where a player standing on block column `(x, z)` would stand: the y of the **first air block above the surface**, read from the vanilla `MOTION_BLOCKING` heightmap. Use it instead of a per-version constant — the harness's flat world tops out at -60 where its layers start at -64, and at 4 on 1.16.5, which has no negative Y at all.
 
@@ -1723,21 +1729,21 @@ Where a player standing on block column `(x, z)` would stand: the y of the **fir
 **A freshly delivered chunk can answer `0` before its heightmap is primed** — the forge client does this for a tick or two after a chunk arrives, while a dedicated server has its chunks primed as it generates them. `0` is not a surface in a world whose layers start at `0` or `-64`, so wait for a non-zero height instead of taking the first number; the handoff suite does exactly that.
 
 ```lua
-local surface = minecheck.groundHeight(0, 0)
+local surface = minecheck.client.groundHeight(0, 0)
 minecheck.expect(surface ~= nil, "the fixture's column is loaded")
-minecheck.spawnEntity("minecraft:cow", { x = 0.5, y = surface + 1, z = 0.5 }, { NoAI = true })
+minecheck.server.spawnEntity("minecraft:cow", { x = 0.5, y = surface + 1, z = 0.5 }, { NoAI = true })
 ```
 
 Both sides: on the client it reads the client's heightmap (synced from the server, so only for chunks the client has), on a dedicated server the overworld's. Unlike [`getBlock`](#minecheckgetblockpos--table--nil) it is not client-only, which is what lets one fixture script run unchanged on every line.
 
-### `minecheck.isChunkLoaded(chunkX, chunkZ) → boolean`
+### `minecheck.client.isChunkLoaded(chunkX, chunkZ)` / `minecheck.server.isChunkLoaded(chunkX, chunkZ) → boolean`
 
 Whether this side holds the chunk at those **chunk** coordinates (block `x >> 4`, `z >> 4`) — on the client a chunk the server has sent, on a dedicated server one that is loaded by any route. It is the precondition for a read at those coordinates: `getBlock` and `groundHeight` answer `nil` until this is true.
 
 ```lua
 minecheck.expect(
   minecheck.waitFor(function()
-    return minecheck.isChunkLoaded(0, 0)
+    return minecheck.client.isChunkLoaded(0, 0)
   end, 90),
   "the fixture's chunk arrived"
 )
@@ -1745,32 +1751,32 @@ minecheck.expect(
 
 Both sides, like `groundHeight`.
 
-### `minecheck.loadChunk(chunkX, chunkZ) → boolean`
+### `minecheck.server.loadChunk(chunkX, chunkZ) → boolean`
 
 **Server-only.** Force-loads that chunk — the same ticket `forceload add` sets, so it stays loaded for the rest of the run — reads it through so the load is not left to a later tick, and returns `true` once it is loaded.
 
 This is the platform's replacement for the `forceload` command, which only exists from 1.14, and for teleporting a player at a column just to make the server load it.
 
 ```lua
-assert(minecheck.loadChunk(0, 0), "the fixture's chunk is loaded")
-local surface = minecheck.groundHeight(0, 0)
+assert(minecheck.server.loadChunk(0, 0), "the fixture's chunk is loaded")
+local surface = minecheck.client.groundHeight(0, 0)
 ```
 
 A client cannot ask the server for a chunk — vanilla only sends the chunks inside the player's view distance — so calling this from a client raises rather than pretending. On a client, move the player near the column and wait with [`waitForChunk`](#minecheckwaitforchunkchunkx-chunkz-timeout--boolean).
 
-### `minecheck.waitForChunk(chunkX, chunkZ, [timeout]) → boolean`
+### `minecheck.server.waitForChunk(chunkX, chunkZ, [timeout]) → boolean`
 
-Pauses until this side holds that chunk, polling [`isChunkLoaded`](#minecheckischunkloadedchunkx-chunkz--boolean) once per tick, and returns `false` on timeout. It is the client-side companion to `loadChunk`: after moving the player onto a column, this is the wait for the chunk to arrive, instead of hand-rolling `waitFor(function() return minecheck.isChunkLoaded(x, z) end)`.
+Pauses until this side holds that chunk, polling [`isChunkLoaded`](#minecheckischunkloadedchunkx-chunkz--boolean) once per tick, and returns `false` on timeout. It is the client-side companion to `loadChunk`: after moving the player onto a column, this is the wait for the chunk to arrive, instead of hand-rolling `waitFor(function() return minecheck.client.isChunkLoaded(x, z) end)`.
 
 ```lua
-minecheck.runCommand("tp @s 0.5 ~ 0.5") -- move onto the column; the move is what makes the server send it
-minecheck.expect(minecheck.waitForChunk(0, 0, 90), "the marker's chunk arrived from the server")
-local surface = minecheck.groundHeight(0, 0)
+minecheck.client.runCommand("tp @s 0.5 ~ 0.5") -- move onto the column; the move is what makes the server send it
+minecheck.expect(minecheck.server.waitForChunk(0, 0, 90), "the marker's chunk arrived from the server")
+local surface = minecheck.client.groundHeight(0, 0)
 ```
 
 **Both sides**, like `isChunkLoaded`; on a dedicated server it simply waits for the chunk to be loaded. `timeout` defaults to `config.defaultTimeout`, as for [`waitFor`](#minecheckwaitforcondition-timeout--boolean).
 
-### `minecheck.findNearbyEntities([type]) → table`
+### `minecheck.client.findNearbyEntities([type]) → table`
 
 **Client-only**, the client-side counterpart of [`findEntities`](#minecheckfindentitiestype-tag--table). Lists the entities the client currently knows about — the ones the server has synced into the client's loaded chunks, which is exactly what the local player can see and reach. Use it to *target* something: find it, aim at it with `lookAt`, then act (`press("key.attack")`, `mouse(1)`, …).
 
@@ -1791,17 +1797,17 @@ There is no single `punch` action, deliberately: it is the composition of three 
 
 ```lua
 -- a vex never spawns naturally, so its type is a usable client-side handle
-local list = minecheck.findNearbyEntities("minecraft:vex")
+local list = minecheck.client.findNearbyEntities("minecraft:vex")
 assert(#list == 1, "the target is on screen")
 local t = list[1]
 
-minecheck.lookAt(t.pos.x, t.pos.y + 0.4, t.pos.z) -- pos is the feet; a vex is 0.8 tall
-minecheck.press("key.attack", 0.7)               -- hold past the attack cooldown, then release
+minecheck.client.lookAt(t.pos.x, t.pos.y + 0.4, t.pos.z) -- pos is the feet; a vex is 0.8 tall
+minecheck.client.press("key.attack", 0.7)               -- hold past the attack cooldown, then release
 ```
 
 The harness's `query` suite runs exactly this end-to-end: the server spawns and tags a vex, arms the client player (`gamemode survival` plus a sword), cues the client over the packet channel once its own assertions are done, and afterwards proves the target died (`findEntities("minecraft:vex", "punchtarget")` is empty). Two side-split details matter: a **creative** player's attacks deal no damage, and a full-damage swing needs the attack **cooldown** respected — which is what `hold` is for.
 
-### `minecheck.recipeViewer([viewerId]) → table | nil`
+### `minecheck.client.recipeViewer([viewerId]) → table | nil`
 
 Client: the recipe-viewer mod Minecheck is bridged to, or `nil` when no viewer is installed/ready:
 
@@ -1816,13 +1822,13 @@ Client: the recipe-viewer mod Minecheck is bridged to, or `nil` when no viewer i
 Recipe viewers are **soft dependencies** — Minecheck never bundles one. A script should treat `nil` as "this feature is unavailable here" rather than an error:
 
 ```lua
-local viewer = minecheck.recipeViewer()
+local viewer = minecheck.client.recipeViewer()
 if viewer == nil then
   minecheck.log("no recipe viewer installed; skipping the recipe checks")
 end
 ```
 
-### `minecheck.getRecipeSlots(recipeId[, viewerId]) → table`
+### `minecheck.client.getRecipeSlots(recipeId[, viewerId]) → table`
 
 Client: the **ghost** ingredient slots the viewer shows for the recipe with registry id
 `recipeId` (e.g. `"minecraft:stick"`), as a list in slot order:
@@ -1840,19 +1846,19 @@ Client: the **ghost** ingredient slots the viewer shows for the recipe with regi
 Returns an empty table when the recipe is unknown, the viewer has not indexed it, or no viewer is available. `viewerId` reads the named viewer rather than the priority one.
 
 ```lua
-local slots = minecheck.getRecipeSlots("minecraft:stick")
+local slots = minecheck.client.getRecipeSlots("minecraft:stick")
 assert(#slots > 0, "the stick recipe has ghost slots")
 ```
 
-### `minecheck.fillFromRecipe(recipeId[, maxItems[, viewerId]]) → boolean`
+### `minecheck.client.fillFromRecipe(recipeId[, maxItems[, viewerId]]) → boolean`
 
 Client: asks the viewer to fill the **currently open container** from the named recipe (the same action as the viewer's own transfer/fill button). `maxItems` caps how many items may be placed; `0` (the default) uses the viewer's own choice. Viewers without an item cap fall back to their default transfer — JEI transfers whole sets, and REI transfers the whole recipe (its transfer handlers take no item cap), so on those `maxItems` is accepted and ignored. `viewerId` drives the named viewer rather than the priority one.
 
 Returns `false` when no viewer is available, the recipe is unknown, no container screen is open, or that container cannot take the recipe.
 
 ```lua
-minecheck.openScreen("inventory")
-if minecheck.fillFromRecipe("minecraft:stick") then
+minecheck.client.openScreen("inventory")
+if minecheck.client.fillFromRecipe("minecraft:stick") then
   minecheck.log("viewer filled the container")
 end
 ```
@@ -1866,17 +1872,17 @@ True when the loader has that mod loaded (e.g. `"jei"`), on either side. The way
 
 ```lua
 if minecheck.isModLoaded("jei") then
-  assert(minecheck.recipeViewer("jei") ~= nil, "JEI is installed but not bridged")
+  assert(minecheck.client.recipeViewer("jei") ~= nil, "JEI is installed but not bridged")
 end
 ```
 
 > **Viewer indexes.** Reading slots needs the viewer itself to have indexed the recipe, which Minecheck cannot influence. In a dev client JEI 11.6.0.1024 can come up with an **empty recipe index** while otherwise loading fine: it has its ingredients and categories (measured: 1133 items, 12 categories) but registers 0 recipes — on a local world as well as on a dedicated-server client, and neither a client resource reload ([`reloadResources`](#minecheckreloadresourcestimeout--boolean)) nor a server-side datapack reload (which does restart JEI) changes it. In that state `getRecipeSlots` returns empty for every recipe while `recipeViewer("jei")` still reports JEI as bridged, so treat empty slots as *no data yet*, not as *no viewer* — branch on [`isModLoaded`](#minecheckismodloadedmodid--boolean) for that. EMI and REI index from the client's synced recipes and have no such gap. Each provider logs a one-shot index line on the first read — `JEI index: …` / `REI index: …` — which makes the difference visible in the log.
 
-### `minecheck.isInWorld() → boolean`
+### `minecheck.client.isInWorld() → boolean`
 
 True when the client is currently in a world (not on the title screen).
 
-### `minecheck.isOnTitleScreen() → boolean`
+### `minecheck.client.isOnTitleScreen() → boolean`
 
 True when the client is at the title screen.
 
@@ -2016,7 +2022,7 @@ The plugin's verdict, in full:
 
 ## Coordinators
 
-A coordinator is a multi-phase Lua script that uses a **single long-lived client session** to run several actions in sequence, returning to the title screen between phases via `minecheck.disconnect()`. This avoids restarting the client between scenarios — there is no clean-state requirement.
+A coordinator is a multi-phase Lua script that uses a **single long-lived client session** to run several actions in sequence, returning to the title screen between phases via `minecheck.client.disconnect()`. This avoids restarting the client between scenarios — there is no clean-state requirement.
 
 ```lua
 local function runPhase(name, fn)
@@ -2024,7 +2030,7 @@ local function runPhase(name, fn)
     local ok, err = pcall(fn)
     minecheck.expect(ok, name)
     if ok then
-        local d = minecheck.disconnect(30)
+        local d = minecheck.client.disconnect(30)
         minecheck.expect(d, name .. " (back to title)")
     else
         minecheck.log("phase failed: " .. tostring(err), "error")
@@ -2035,23 +2041,23 @@ end
 
 -- Phase A: create a world, leave it
 runPhase("create world", function()
-    local c = minecheck.createWorld({ name = "minecheck_world" })
+    local c = minecheck.client.createWorld({ name = "minecheck_world" })
     if not c then minecheck.fail("createWorld failed") end
 end)
 
 -- Phase B: rejoin the saved world, leave it
 runPhase("rejoin world", function()
-    local j = minecheck.joinLocalWorld("minecheck_world", 300)
+    local j = minecheck.client.joinLocalWorld("minecheck_world", 300)
     if not j then minecheck.fail("joinLocalWorld failed") end
 end)
 
 -- Phase C: join the parallel dedicated server, leave it
 runPhase("join+leave server", function()
-    local j = minecheck.joinServer("localhost:25565", 300)
+    local j = minecheck.client.joinServer("localhost:25565", 300)
     if not j then minecheck.fail("joinServer failed") end
 end)
 
-minecheck.quit()  -- shut down once all phases are done
+minecheck.client.quit()  -- shut down once all phases are done
 ```
 
 Key points:
@@ -2074,7 +2080,7 @@ end
 
 phase("beacon-client.lua")
 phase("query-client.lua")
-minecheck.quit()
+minecheck.client.quit()
 ```
 
 While a phase runs, `_G.MINECHECK_PHASE` holds its file name (it is `nil` in a top-level run), which
@@ -2085,8 +2091,8 @@ local phase = _G.MINECHECK_PHASE ~= nil
 
 -- A phase does not end the session it is running inside.
 if not phase then
-    minecheck.leaveWorld(60)
-    minecheck.quit()
+    minecheck.client.leaveWorld(60)
+    minecheck.client.quit()
 end
 ```
 
