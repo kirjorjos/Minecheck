@@ -856,14 +856,19 @@ public class NeoForgeClientPlatform implements ClientPlatform {
     onClientThread(
         () -> {
           Minecraft mc = mc();
-          // Stopping the client while the integrated server is still live hangs its shutdown on
-          // 1.21: `Minecraft.stop()` waits for the server thread, which never finishes saving.
-          // Leave the world through the same two steps as leaveWorld -- the level disconnect tells
-          // the integrated server to shut down, and disconnect(screen) then ticks until it has --
-          // so the final stop has no server left to wait for.
-          if (mc.level != null) {
-            mc.level.disconnect();
-            mc.disconnect(new TitleScreen());
+          // Hand the clock back first: a held clock parks the server inside its own tick, and the
+          // shutdown below waits for that server thread to finish.
+          net.minecheck.common.tick.TickClock.get().resume();
+          // `stop()` only ends the client's loop. The integrated server has its own thread, and the
+          // client's shutdown ticks until that thread is dead, so it has to be told to stop too --
+          // a window that closes while that thread saves is a process that lingers with no window.
+          net.minecraft.server.MinecraftServer server = mc.getSingleplayerServer();
+          if (server != null) {
+            server.halt(false);
+            // A halted server can still be parked in the loop's tick wait, whose condition only
+            // looks at the tick schedule. Wake it so it sees the stop, saves, and lets its thread
+            // die.
+            java.util.concurrent.locks.LockSupport.unpark(server.getRunningThread());
           }
           mc.stop();
         });
