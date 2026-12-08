@@ -689,12 +689,27 @@ public class LegacyFabricServerPlatform implements ServerPlatform {
   @Override
   public net.minecheck.platform.api.BlockInfo getBlock(
       net.minecheck.platform.api.BlockPosition pos) {
+    return getBlock(pos, null);
+  }
+
+  /**
+   * The same read scoped to {@code dimension}, or to the overworld when it is {@code null} - see
+   * {@link net.minecheck.platform.api.ServerPlatform#getBlock(BlockPosition, String)}. The answer
+   * is {@code null} when that dimension is not loaded, the same "no answer yet" the unnamed read
+   * reports for an unloaded position.
+   */
+  @Override
+  public net.minecheck.platform.api.BlockInfo getBlock(
+      net.minecheck.platform.api.BlockPosition pos, String dimension) {
     if (server == null) {
+      return null;
+    }
+    ServerWorld level = levelNamed(dimension);
+    if (level == null) {
       return null;
     }
     return onServerThread(
         () -> {
-          ServerWorld level = overworld();
           BlockPos blockPos = new BlockPos(pos.x(), pos.y(), pos.z());
           if (!level.getChunkProvider().chunkExists(pos.x() >> 4, pos.z() >> 4)) {
             return null;
@@ -714,5 +729,17 @@ public class LegacyFabricServerPlatform implements ServerPlatform {
               LegacyFabricNbt.modernId(blockId == null ? "minecraft:air" : blockId),
               blockEntity == null ? null : LegacyFabricNbt.toMap(blockEntityTag));
         });
+  }
+
+  /** The world a read is scoped to: only the overworld can be named before 1.16. */
+  private ServerWorld levelNamed(String dimension) {
+    if (dimension == null || dimension.isBlank() || "minecraft:overworld".equals(dimension)) {
+      return overworld();
+    }
+    throw new IllegalArgumentException(
+        "unknown dimension: "
+            + dimension
+            + " (this Minecraft version names dimensions by number, so only the overworld has an"
+            + " id)");
   }
 }

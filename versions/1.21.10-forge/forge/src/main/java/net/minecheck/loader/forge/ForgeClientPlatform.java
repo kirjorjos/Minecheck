@@ -1551,6 +1551,25 @@ public class ForgeClientPlatform implements ClientPlatform {
     return view.getBlock(pos);
   }
 
+  /**
+   * The hosted world's view of the block in {@code dimension}, or in the overworld when it is
+   * {@code null} - see {@link
+   * net.minecheck.platform.api.ClientPlatform#getServerBlock(BlockPosition, String)}. The client's
+   * own copy only holds the dimension the player is in, so a read of any other one has an answer
+   * only through the server this client hosts.
+   */
+  @Override
+  public net.minecheck.platform.api.BlockInfo getServerBlock(
+      net.minecheck.platform.api.BlockPosition pos, String dimension) {
+    MinecraftServer server = mc().getSingleplayerServer();
+    if (server == null) {
+      return null;
+    }
+    ForgeServerPlatform view = new ForgeServerPlatform();
+    view.setServer(server);
+    return view.getBlock(pos, dimension);
+  }
+
 
   @Override
   public Long worldTime() {

@@ -541,6 +541,26 @@ public interface ClientPlatform {
    */
   BlockInfo getServerBlock(BlockPosition pos);
 
+  /**
+   * The same read scoped to {@code dimension} — a dimension id such as {@code
+   * "minecraft:the_nether"}, or {@code null} for the overworld, which is what {@link
+   * #getServerBlock(BlockPosition)} reads.
+   *
+   * <p>This is what a client script uses to read the world it hosts from another dimension: the
+   * client's own copy only ever holds the dimension the player is in, so a read of a machine room
+   * only has an answer through the hosted server.
+   *
+   * <p>Default: the unnamed read, so a loader that has not learned to resolve dimensions keeps the
+   * overworld answer rather than failing to build.
+   *
+   * @return the block and its block entity's save NBT, or {@code null} when this client hosts no
+   *     world, when that dimension is not loaded, or when the position is not loaded in it
+   */
+  default BlockInfo getServerBlock(BlockPosition pos, String dimension) {
+    return getServerBlock(pos);
+  }
+
+
 
   /**
    * The y of the first air block above the surface at block column {@code (x, z)}, read from the

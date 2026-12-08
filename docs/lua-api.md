@@ -1707,7 +1707,7 @@ assert(tank ~= nil and tank.nbt.tanks[1].stored > 0, "the fluid never crossed th
 **`dimension` is what makes a position outside the overworld readable.** Coordinates only name a block together with the dimension holding it: a compact machine's room, the Nether and the End all have their own copy of `(8, 64, -4)`, and the unnamed read answers for the overworld's — usually air. Pass the dimension you are standing in to read the block in front of you:
 
 ```lua
-local here = minecheck.client.getPlayer().dimension -- e.g. "compactmachines:room_1a2b3c"
+local here = minecheck.client.getPlayer().dimension -- e.g. "compactmachines:compact_world"
 local machine = minecheck.client.getBlockData({ x = 8, y = 64, z = -4 }, here)
 assert(machine ~= nil and machine.nbt.energy > 0, "the machine in this room has power")
 ```
