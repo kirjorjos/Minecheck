@@ -64,7 +64,8 @@ minecheck.phase{
     -- The clock the client reads is the copy the server's packet carries, so it is waited for.
     minecheck.expect(
       minecheck.waitFor(function()
-        return minecheck.client.getWorldTime() == 6000
+        local t = minecheck.client.getWorldTime()
+        return t >= 6000 and t < 6100
       end, 10),
       "world time was restored"
     )

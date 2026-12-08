@@ -25,6 +25,8 @@ minecheck.phase{
       end, 30),
       "the chest is still in the arena"
     )
-    minecheck.expect(minecheck.client.getWorldTime() == 6000, "world time is still noon")
+    -- Same tolerance as the first test: the client's clock has ticked on since the restore.
+    local noonTime = minecheck.client.getWorldTime()
+    minecheck.expect(noonTime >= 6000 and noonTime < 6100, "world time is still noon")
   end,
 }

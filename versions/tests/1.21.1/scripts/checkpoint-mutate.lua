@@ -60,7 +60,11 @@ minecheck.phase{
       #minecheck.client.findNearbyEntities("minecraft:pig") > 0,
       "the arena pig came back"
     )
-    minecheck.expect(minecheck.client.getWorldTime() == 6000, "world time was restored")
+    -- apply() puts back the instant the capture pinned and the client's own clock ticks on from
+    -- there, so the read lands a tick or two late: assert the restored hour, not one tick of it.
+    -- The mutation set 18000, and that is the value this must not see.
+    local restoredTime = minecheck.client.getWorldTime()
+    minecheck.expect(restoredTime >= 6000 and restoredTime < 6100, "world time was restored")
     minecheck.expect(minecheck.client.getWeather() == "clear", "weather was restored")
     minecheck.expect(
       minecheck.waitFor(function()

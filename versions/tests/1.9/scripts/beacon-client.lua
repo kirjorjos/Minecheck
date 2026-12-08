@@ -121,27 +121,40 @@ local settled = minecheck.waitFor(function()
   return pl ~= nil and math.floor(pl.pos.y) == by + 1
 end, 10)
 check(settled, "client back on top of the beacon")
-minecheck.client.look(90, 0)
+-- The beacon replaces a setblock pair, so the client is sent the air first and the beacon a packet
+-- later: read the block before picking it, so a miss names the half that broke instead of only the
+-- expectation, and so a slow sync gets its time.
+check(
+  minecheck.waitFor(function()
+    local b = minecheck.client.getBlock({ x = bx, y = by, z = bz })
+    return b ~= nil and b.id == "minecraft:beacon"
+  end, 60),
+  "the client's world holds the beacon"
+)
 
--- The target block is read along the look ray from the eye, and the beacon is directly under the
--- player's feet: a stance that drifted even a fraction sideways (a settling teleport, a server-side
--- nudge) puts the ray past the block instead of into it. Re-assert the stance and the look while
--- polling — standing centred on the beacon and looking straight down must hit it.
-local beaconSeen = false
-for _ = 1, 6 do
-  minecheck.client.runCommand("tp @s " .. (bx + 0.5) .. " " .. (by + 1) .. " " .. (bz + 0.5))
-  minecheck.client.look(90, 0)
-  -- Five ticks is a countdown, not a wait: the crosshair is refreshed once per frame and a loaded
-  -- runner draws few, so each attempt gets the ticks it needs or the check fails on frame rate.
-  beaconSeen = minecheck.waitFor(function()
+-- Then the pick, aimed at the beacon from the pyramid's top layer beside it. Aiming straight down
+-- from on top of the block puts the ray on the block's own centre line: a stance that drifts a
+-- fraction sideways, or a pick read before the frame that recomputes the crosshair, slides past the
+-- block and every retry misses the same way. A player standing next to the block hits its side face
+-- instead, which is the pick the crosshair makes all the time on every line.
+minecheck.client.runCommand("tp @s " .. (bx + 1.5) .. " " .. by .. " " .. (bz + 0.5))
+check(
+  minecheck.waitFor(function()
     local pl = minecheck.client.getPlayer()
-    local t = pl ~= nil and minecheck.client.getTargetBlock(pl) or nil
-    return t ~= nil and t.x == bx and t.y == by and t.z == bz
-  end, 20)
-  if beaconSeen then
-    break
+    return pl ~= nil and math.floor(pl.pos.y) == by
+  end, 10),
+  "client stands beside the beacon"
+)
+minecheck.client.lookAt(bx + 0.5, by + 0.2, bz + 0.5)
+
+local beaconSeen = minecheck.waitFor(function()
+  local pl = minecheck.client.getPlayer()
+  if pl == nil then
+    return false
   end
-end
+  local t = minecheck.client.getTargetBlock(pl)
+  return t ~= nil and t.x == bx and t.y == by and t.z == bz
+end, 60)
 check(beaconSeen, "beacon visible in the client world")
 
 local beaconBlock = minecheck.client.getBlock({ x = bx, y = by, z = bz })
