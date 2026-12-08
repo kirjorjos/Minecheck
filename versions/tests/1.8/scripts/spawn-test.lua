@@ -34,9 +34,13 @@ check(minecheck.server.loadChunk(0, 0), "the fixture's chunk is force-loaded")
 local SURFACE_Y = minecheck.server.groundHeight(0, 0)
 check(SURFACE_Y ~= nil, "the fixture's surface is known")
 -- High enough above that surface that no terrain, tree or structure can be at the fixture's
--- coordinates. The fixture clears its own volume below, so this is a choice of neighbourhood rather
--- than a load-bearing height.
-local FIXTURE_Y = SURFACE_Y + 160
+-- coordinates, and inside the world on every line. A line whose flat generator cannot read the
+-- harness's preset gets a normally generated world instead, and its surface can be high enough that
+-- 160 above it is past the build limit: every placement there is refused ("Cannot place block outside
+-- of the world") and the wait below never sees its column. The clamp keeps the fixture inside the
+-- band every line has, and the fixture clears its own volume below, so this is a choice of
+-- neighbourhood rather than a load-bearing height.
+local FIXTURE_Y = math.min(SURFACE_Y + 160, 100)
 
 -- entity (spawned with NoAI so it stands still, keeping all tests deterministic)
 local cow = minecheck.server.spawnEntity("minecraft:cow", { x = 0.5, y = FIXTURE_Y, z = 0.5 }, { NoAI = true })
