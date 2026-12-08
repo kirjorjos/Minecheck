@@ -14,8 +14,8 @@ minecheck.phase{
   expectedSeconds = 3,
   timeout = 30,
   body = function()
-    minecheck.runCommand("setblock " .. o.x .. " " .. (o.y + 1) .. " " .. o.z .. " minecraft:diamond_block")
-    minecheck.runCommand("time set 18000")
+    minecheck.client.runCommand("setblock " .. o.x .. " " .. (o.y + 1) .. " " .. o.z .. " minecraft:diamond_block")
+    minecheck.client.runCommand("time set 18000")
     minecheck.expect(not minecheck.checkpoint.get("arena"):matches(), "the arena is dirty before the failure")
   end,
 }

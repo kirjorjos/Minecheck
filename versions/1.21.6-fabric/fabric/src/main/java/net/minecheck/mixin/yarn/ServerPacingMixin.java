@@ -18,6 +18,9 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * non-blocking {@code runTasks()} right before it still drains the queue. A paused clock still wins
  * — the gate in the tick event runs the wait later, not sooner.
  *
+ * <p>It also carries the other direction: a run with {@code MINECHECK_TARGET_TPS} set paces to that
+ * rate through {@link TickClock#paceToTarget}.
+ *
  * <p>{@code require = 0}: the injection's whole job is an optimisation, and a Minecraft build whose
  * loop spells this differently must keep the vanilla cadence rather than fail to start. {@link
  * TickClock#pacingHook()} reports whether it bound, which is what {@code uncappedTicks} warns on.
@@ -43,5 +46,9 @@ public class ServerPacingMixin {
     // The wait also ends when the server is no longer running: a server halted while parked here
     // would otherwise keep its thread (and the whole JVM) alive after the client has stopped.
     server.runTasks(() -> condition.getAsBoolean() || !server.isRunning());
+    // A watched run can ask for a rate slower than vanilla's (`MINECHECK_TARGET_TPS`). That time is
+    // slept after this wait, never instead of it: the call above also drains the server's task
+    // queue for the tick, and a hook that replaced it would stall world setup.
+    clock.paceToTarget(() -> condition.getAsBoolean() || !server.isRunning());
   }
 }

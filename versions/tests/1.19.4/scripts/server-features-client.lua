@@ -29,7 +29,7 @@ end
 
 -- The session owns the join: the phases below are in the world already and would fail on a client
 -- that never entered one (each of them skips its own `joinServer` in phase mode).
-if not minecheck.expect(minecheck.joinServer("localhost:25565", 300), "joined the server for the merged session") then
+if not minecheck.expect(minecheck.client.joinServer("localhost:25565", 300), "joined the server for the merged session") then
   minecheck.fail("joinServer failed")
 end
 
@@ -49,5 +49,5 @@ phase("spawn-client.lua")
 local serverDone = minecheck.waitForPacket("server-done:spawn-test.lua", 600)
 minecheck.expect(serverDone ~= false, "the server finished its spawn phase")
 
-minecheck.expect(minecheck.leaveWorld(60), "left the server after every phase")
-minecheck.quit()
+minecheck.expect(minecheck.client.leaveWorld(60), "left the server after every phase")
+minecheck.client.quit()

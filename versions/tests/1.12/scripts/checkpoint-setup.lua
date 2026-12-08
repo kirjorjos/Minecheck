@@ -13,18 +13,18 @@ minecheck.phase{
   expectedSeconds = 20,
   timeout = 180,
   body = function()
-    if not minecheck.createWorld({ name = "minecheck_world", seed = 42, reuse = true }) then
+    if not minecheck.client.createWorld({ name = "minecheck_world", seed = 42, reuse = true }) then
       minecheck.fail("createWorld failed")
     end
-    minecheck.expect(minecheck.waitFor(minecheck.worldGenSettled, 120), "worldgen settled")
-    minecheck.expect(minecheck.setWorldTime(6000), "time pinned to noon")
-    minecheck.expect(minecheck.setWeather("clear"), "weather pinned to clear")
-    minecheck.runCommand("gamerule randomTickSpeed 3")
+    minecheck.expect(minecheck.waitFor(minecheck.client.worldGenSettled, 120), "worldgen settled")
+    minecheck.expect(minecheck.client.setWorldTime(6000), "time pinned to noon")
+    minecheck.expect(minecheck.client.setWeather("clear"), "weather pinned to clear")
+    minecheck.client.runCommand("gamerule randomTickSpeed 3")
   end,
 }
 
 -- The arena sits beside the player's spawn column, low enough that its chunks are already loaded.
-local p = minecheck.getPlayer()
+local p = minecheck.client.getPlayer()
 local origin = { x = math.floor(p.pos.x) + 8, y = math.floor(p.pos.y), z = math.floor(p.pos.z) + 8 }
 local region = {
   origin = origin,
@@ -38,12 +38,12 @@ minecheck.phase{
   timeout = 120,
   body = function()
     local o = origin
-    minecheck.runCommand(
+    minecheck.client.runCommand(
       "fill " .. o.x .. " " .. o.y .. " " .. o.z .. " "
         .. (o.x + 3) .. " " .. (o.y + 2) .. " " .. (o.z + 3) .. " minecraft:air"
     )
     local function set(dx, dy, dz, block)
-      minecheck.runCommand(
+      minecheck.client.runCommand(
         "setblock " .. (o.x + dx) .. " " .. (o.y + dy) .. " " .. (o.z + dz) .. " " .. block
       )
     end
@@ -54,21 +54,21 @@ minecheck.phase{
     end
     set(1, 1, 1, "minecraft:chest")
     set(2, 1, 2, "minecraft:oak_sign")
-    minecheck.runCommand(
+    minecheck.client.runCommand(
       "summon minecraft:pig "
         .. (o.x + 1.5) .. " " .. (o.y + 1) .. " " .. (o.z + 2.5)
         .. " {NoAI:1b,NoGravity:1b,Silent:1b,CustomName:\"arena-pig\"}"
     )
     minecheck.expect(
       minecheck.waitFor(function()
-        local chest = minecheck.getBlock({ x = o.x + 1, y = o.y + 1, z = o.z + 1 })
+        local chest = minecheck.client.getBlock({ x = o.x + 1, y = o.y + 1, z = o.z + 1 })
         return chest ~= nil and chest.id == "minecraft:chest"
       end, 10),
       "the arena chest reached the client"
     )
     minecheck.expect(
       minecheck.waitFor(function()
-        return #minecheck.findNearbyEntities("minecraft:pig") > 0
+        return #minecheck.client.findNearbyEntities("minecraft:pig") > 0
       end, 10),
       "the arena pig reached the client"
     )
@@ -90,7 +90,7 @@ minecheck.phase{
     }
     minecheck.expect(
       minecheck.waitFor(function()
-        local b = minecheck.getBlock({ x = origin.x - 1, y = origin.y, z = origin.z })
+        local b = minecheck.client.getBlock({ x = origin.x - 1, y = origin.y, z = origin.z })
         return b ~= nil and b.id == "minecraft:structure_block"
       end, 10),
       "the structure block helper placed its block"

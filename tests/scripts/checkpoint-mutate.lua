@@ -15,16 +15,16 @@ minecheck.phase{
   timeout = 60,
   body = function()
     minecheck.expect(arena:matches(), "the test entered on the arena checkpoint")
-    minecheck.runCommand("setblock " .. (o.x + 1) .. " " .. (o.y + 1) .. " " .. (o.z + 1) .. " minecraft:air")
-    minecheck.runCommand("setblock " .. o.x .. " " .. (o.y + 1) .. " " .. o.z .. " minecraft:gold_block")
-    minecheck.runCommand("kill @e[type=minecraft:pig]")
-    minecheck.runCommand("time set 18000")
-    minecheck.runCommand("weather rain")
-    minecheck.runCommand("gamerule randomTickSpeed 99")
-    minecheck.runCommand("tp @s " .. (o.x + 4.5) .. " " .. (o.y + 1) .. " " .. (o.z + 4.5))
+    minecheck.client.runCommand("setblock " .. (o.x + 1) .. " " .. (o.y + 1) .. " " .. (o.z + 1) .. " minecraft:air")
+    minecheck.client.runCommand("setblock " .. o.x .. " " .. (o.y + 1) .. " " .. o.z .. " minecraft:gold_block")
+    minecheck.client.runCommand("kill @e[type=minecraft:pig]")
+    minecheck.client.runCommand("time set 18000")
+    minecheck.client.runCommand("weather rain")
+    minecheck.client.runCommand("gamerule randomTickSpeed 99")
+    minecheck.client.runCommand("tp @s " .. (o.x + 4.5) .. " " .. (o.y + 1) .. " " .. (o.z + 4.5))
     minecheck.expect(
       minecheck.waitFor(function()
-        local chest = minecheck.getBlock({ x = o.x + 1, y = o.y + 1, z = o.z + 1 })
+        local chest = minecheck.client.getBlock({ x = o.x + 1, y = o.y + 1, z = o.z + 1 })
         return chest ~= nil and chest.id == "minecraft:air"
       end, 10),
       "the chest was removed"
@@ -44,24 +44,28 @@ minecheck.phase{
     -- been sent yet, and reports the restore as having put nothing back.
     minecheck.expect(
       minecheck.waitFor(function()
-        local chest = minecheck.getBlock({ x = o.x + 1, y = o.y + 1, z = o.z + 1 })
+        local chest = minecheck.client.getBlock({ x = o.x + 1, y = o.y + 1, z = o.z + 1 })
         return chest ~= nil and chest.id == "minecraft:chest"
       end, 20),
       "the chest came back"
     )
     minecheck.expect(
       minecheck.waitFor(function()
-        local leftover = minecheck.getBlock({ x = o.x, y = o.y + 1, z = o.z })
+        local leftover = minecheck.client.getBlock({ x = o.x, y = o.y + 1, z = o.z })
         return leftover ~= nil and leftover.id == "minecraft:air"
       end, 20),
       "the added block was removed"
     )
     minecheck.expect(
-      #minecheck.findNearbyEntities("minecraft:pig") > 0,
+      #minecheck.client.findNearbyEntities("minecraft:pig") > 0,
       "the arena pig came back"
     )
-    minecheck.expect(minecheck.getWorldTime() == 6000, "world time was restored")
-    minecheck.expect(minecheck.getWeather() == "clear", "weather was restored")
+    -- apply() puts back the instant the capture pinned and the client's own clock ticks on from
+    -- there, so the read lands a tick or two late: assert the restored hour, not one tick of it.
+    -- The mutation set 18000, and that is the value this must not see.
+    local restoredTime = minecheck.client.getWorldTime()
+    minecheck.expect(restoredTime >= 6000 and restoredTime < 6100, "world time was restored")
+    minecheck.expect(minecheck.client.getWeather() == "clear", "weather was restored")
     minecheck.expect(
       minecheck.waitFor(function()
         return arena:matches()

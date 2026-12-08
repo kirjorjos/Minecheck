@@ -16,5 +16,5 @@ end
 phase("input-test.lua")
 phase("live-test.lua")
 
-minecheck.leaveWorld(30)
-minecheck.quit()
+minecheck.client.leaveWorld(30)
+minecheck.client.quit()

@@ -14,6 +14,9 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * replacing the sleep is enough to turn twenty ticks a second into "as many as fit". A paused clock
  * still wins — the gate in the tick event runs the sleep later, not sooner.
  *
+ * <p>It also carries the other direction: a run with {@code MINECHECK_TARGET_TPS} set paces to that
+ * rate through {@link TickClock#paceToTarget}.
+ *
  * <p>{@code require = 0}: the injection's whole job is an optimisation, and a Minecraft build whose
  * loop spells this differently must keep the vanilla cadence rather than fail to start. {@link
  * TickClock#pacingHook()} reports whether it bound, which is what {@code uncappedTicks} warns on.
@@ -33,5 +36,8 @@ public class ServerPacingMixin {
       return;
     }
     Thread.sleep(millis);
+    // A watched run can ask for a rate slower than vanilla's (`MINECHECK_TARGET_TPS`),
+    // measured from the tick's start: a tick that already outran the period waits not at all.
+    clock.paceToTarget(() -> true);
   }
 }

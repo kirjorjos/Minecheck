@@ -73,5 +73,5 @@ minecheck.expect(done ~= false, "client reported done")
 
 -- A phase leaves the server running for the phases after it (see `_G.MINECHECK_PHASE`).
 if not _G.MINECHECK_PHASE then
-  minecheck.runCommand("stop")
+  minecheck.server.runCommand("stop")
 end

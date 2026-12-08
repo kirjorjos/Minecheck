@@ -18,5 +18,5 @@ if not minecheck.test("after") then
   minecheck.fail("the test after the failure did not run from a restored entry")
 end
 
-minecheck.leaveWorld(30)
-minecheck.quit()
+minecheck.client.leaveWorld(30)
+minecheck.client.quit()

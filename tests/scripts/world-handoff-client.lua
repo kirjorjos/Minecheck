@@ -4,21 +4,21 @@
 --
 -- The world is the flat one the generating client built: the marker sits well above its surface, and
 -- the height is read from the joined world below rather than declared here.
-local joined = minecheck.joinServer("localhost:25565", 300)
+local joined = minecheck.client.joinServer("localhost:25565", 300)
 minecheck.expect(joined, "joined the server running the generated world")
 if not joined then
   minecheck.fail("could not join the handoff server")
 end
 
-minecheck.expect(minecheck.waitFor(minecheck.worldGenSettled, 90), "joined worldgen settled")
+minecheck.expect(minecheck.waitFor(minecheck.client.worldGenSettled, 90), "joined worldgen settled")
 
 -- A joined client only receives chunks around itself, and the marker's column is not at every
 -- line's spawn: step sideways onto 0,0 at the height the player already stands at (a flat world has
 -- the same ground there, so the move cannot drop them into it). A client cannot ask for a chunk —
 -- `loadChunk` is server-only for exactly that reason — so the move is what makes the server send it,
 -- and `waitForChunk` is the wait for it to arrive.
-minecheck.runCommand("tp @s 0.5 ~ 0.5")
-minecheck.expect(minecheck.waitForChunk(0, 0, 90), "the marker's chunk arrived from the server")
+minecheck.client.runCommand("tp @s 0.5 ~ 0.5")
+minecheck.expect(minecheck.server.waitForChunk(0, 0, 90), "the marker's chunk arrived from the server")
 -- Read the ground beside the marker, not under it: the marker is itself a blocking block, so
 -- once it exists, the marked column's heightmap answers with the marker instead of the ground. The
 -- later phases would then place and look for their own marker 160 blocks too high — outside the
@@ -28,7 +28,7 @@ minecheck.expect(minecheck.waitForChunk(0, 0, 90), "the marker's chunk arrived f
 -- (their layers start at 0 or -64), so a non-zero height is the heightmap answering.
 local SURFACE_Y
 local function surfaceKnown()
-  local height = minecheck.groundHeight(1, 0)
+  local height = minecheck.client.groundHeight(1, 0)
   SURFACE_Y = height
   return height ~= nil and height ~= 0
 end
@@ -36,15 +36,15 @@ minecheck.expect(minecheck.waitFor(surfaceKnown, 90), "the marker's surface is k
 local MARKER_Y = SURFACE_Y + 160
 minecheck.observe("surfaceY", SURFACE_Y)
 minecheck.observe("markerY", MARKER_Y)
-minecheck.observe("markerChunkLoaded", minecheck.isChunkLoaded(0, 0))
+minecheck.observe("markerChunkLoaded", minecheck.client.isChunkLoaded(0, 0))
 
 local marked = minecheck.waitFor(function()
-  local b = minecheck.getBlock({ x = 0, y = MARKER_Y, z = 0 })
+  local b = minecheck.client.getBlock({ x = 0, y = MARKER_Y, z = 0 })
   return b ~= nil and b.id == "minecraft:gold_block"
 end, 60)
 minecheck.expect(marked, "the joined server serves the client's own world (marker present)")
-local marker = minecheck.getBlock({ x = 0, y = MARKER_Y, z = 0 })
+local marker = minecheck.client.getBlock({ x = 0, y = MARKER_Y, z = 0 })
 minecheck.observe("markerBlock", marker ~= nil and marker.id or "missing")
 
-minecheck.leaveWorld(60)
-minecheck.quit()
+minecheck.client.leaveWorld(60)
+minecheck.client.quit()

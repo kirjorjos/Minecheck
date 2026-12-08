@@ -21,6 +21,9 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * since 1.21.4's {@code Minecraft.destroy} ticks until the integrated server's thread is dead —
  * could otherwise keep that thread (and the whole JVM) alive.
  *
+ * <p>It also carries the other direction: a run with {@code MINECHECK_TARGET_TPS} set paces to that
+ * rate through {@link TickClock#paceToTarget}.
+ *
  * <p>{@code require = 0}: an optimisation may not break a launch. {@link TickClock#pacingHook()}
  * reports whether it bound, which is what {@code uncappedTicks} warns on.
  */
@@ -43,5 +46,9 @@ public class ServerPacingMixin {
       return;
     }
     server.managedBlock(() -> condition.getAsBoolean() || !server.isRunning());
+    // A watched run can ask for a rate slower than vanilla's (`MINECHECK_TARGET_TPS`). That time is
+    // slept after this wait, never instead of it: the call above also drains the server's task
+    // queue for the tick, and a hook that replaced it would stall world setup.
+    clock.paceToTarget(() -> condition.getAsBoolean() || !server.isRunning());
   }
 }

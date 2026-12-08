@@ -20,11 +20,13 @@ minecheck.phase{
     -- later, so the block is waited for rather than read in the same tick.
     minecheck.expect(
       minecheck.waitFor(function()
-        local chest = minecheck.getBlock({ x = o.x + 1, y = o.y + 1, z = o.z + 1 })
+        local chest = minecheck.client.getBlock({ x = o.x + 1, y = o.y + 1, z = o.z + 1 })
         return chest ~= nil and chest.id == "minecraft:chest"
       end, 10),
       "the chest is still in the arena"
     )
-    minecheck.expect(minecheck.getWorldTime() == 6000, "world time is still noon")
+    -- Same tolerance as the first test: the client's clock has ticked on since the restore.
+    local noonTime = minecheck.client.getWorldTime()
+    minecheck.expect(noonTime >= 6000 and noonTime < 6100, "world time is still noon")
   end,
 }

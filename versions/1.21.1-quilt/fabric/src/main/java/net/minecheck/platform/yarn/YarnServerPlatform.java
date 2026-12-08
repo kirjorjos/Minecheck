@@ -44,6 +44,75 @@ public class YarnServerPlatform implements ServerPlatform {
     return s;
   }
 
+  @Override
+  public java.nio.file.Path worldDirectory() {
+    MinecraftServer s = server;
+    return s == null ? null : s.getSavePath(net.minecraft.util.WorldSavePath.ROOT);
+  }
+
+  @Override
+  public byte[] captureStructure(
+      int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
+    return onServerThread(
+        () -> {
+          ServerWorld world = overworld();
+          net.minecraft.structure.StructureTemplate template =
+              new net.minecraft.structure.StructureTemplate();
+          template.setAuthor("Minecheck");
+          template.saveFromWorld(
+              world,
+              new net.minecraft.util.math.BlockPos(x, y, z),
+              new net.minecraft.util.math.Vec3i(sizeX, sizeY, sizeZ),
+              !ignoreEntities,
+              net.minecraft.block.Blocks.AIR);
+          net.minecraft.nbt.NbtCompound tag = template.writeNbt(new net.minecraft.nbt.NbtCompound());
+          java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+          try {
+            net.minecraft.nbt.NbtIo.writeCompressed(tag, out);
+            return out.toByteArray();
+          } catch (java.io.IOException e) {
+            LOG.log(java.util.logging.Level.WARNING, "Minecheck: could not write structure NBT", e);
+            return null;
+          }
+        });
+  }
+
+  @Override
+  public boolean placeStructure(int x, int y, int z, byte[] structure) {
+    return onServerThread(
+        () -> {
+          if (structure == null) {
+            return false;
+          }
+          ServerWorld world = overworld();
+          try {
+            net.minecraft.nbt.NbtCompound tag =
+                net.minecraft.nbt.NbtIo.readCompressed(
+                    new java.io.ByteArrayInputStream(structure),
+                    net.minecraft.nbt.NbtSizeTracker.ofUnlimitedBytes());
+            net.minecraft.structure.StructureTemplate template =
+                new net.minecraft.structure.StructureTemplate();
+            template.readNbt(
+                world
+                    .getRegistryManager()
+                    .get(net.minecraft.registry.RegistryKeys.BLOCK)
+                    .getReadOnlyWrapper(),
+                tag);
+            net.minecraft.util.math.BlockPos pos = new net.minecraft.util.math.BlockPos(x, y, z);
+            return template.place(
+                world,
+                pos,
+                pos,
+                new net.minecraft.structure.StructurePlacementData(),
+                world.getRandom(),
+                2);
+          } catch (java.io.IOException e) {
+            LOG.log(java.util.logging.Level.WARNING, "Minecheck: could not read structure NBT", e);
+            return false;
+          }
+        });
+  }
+
   private <T> T onServerThread(Supplier<T> action) {
     MinecraftServer s = requireServer();
     if (s.isOnThread()) {
@@ -176,7 +245,10 @@ public class YarnServerPlatform implements ServerPlatform {
 
   @Override
   public boolean setWorldTime(long ticks) {
-    return runCommand("time set " + ticks) > 0;
+    // `time set` reports the players it changed, so a world already at that time answers 0. The
+    // command having run is success; only an unknown command is a failure.
+    runCommand("time set " + ticks);
+    return true;
   }
 
   @Override
@@ -197,7 +269,9 @@ public class YarnServerPlatform implements ServerPlatform {
 
   @Override
   public boolean setWeather(String weather) {
-    return runCommand("weather " + weather) > 0;
+    // Same no-op rule as setWorldTime: `weather clear` answers 0 when it is already clear.
+    runCommand("weather " + weather);
+    return true;
   }
 
   @Override
