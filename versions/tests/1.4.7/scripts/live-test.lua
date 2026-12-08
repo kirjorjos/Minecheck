@@ -11,8 +11,8 @@
 -- Forge dev clients stop on FML's "mod loading warnings" screen instead of the title screen. Dismiss
 -- it before anything else: the button is `fml.button.continue.launch`. On a loader that never shows
 -- that screen this matches nothing and does nothing.
-if minecheck.clickGui("Proceed to main menu", 0, 1) then
-  minecheck.expect(minecheck.waitFor(minecheck.isOnTitleScreen, 30), "dismissed the mod-loading screen")
+if minecheck.client.clickGui("Proceed to main menu", 0, 1) then
+  minecheck.expect(minecheck.waitFor(minecheck.client.isOnTitleScreen, 30), "dismissed the mod-loading screen")
 end
 
 local function expect(cond, name)
@@ -25,10 +25,10 @@ end
 -- game rather than the title screen. A phase reuses the world the session already has open (see
 -- `_G.MINECHECK_PHASE` in docs/lua-api.md).
 local phase = _G.MINECHECK_PHASE ~= nil
-if not minecheck.isInWorld() then
-  expect(minecheck.createWorld({ name = "minecheck_world", seed = 42 }), "created superflat world")
+if not minecheck.client.isInWorld() then
+  expect(minecheck.client.createWorld({ name = "minecheck_world", seed = 42 }), "created superflat world")
 end
-expect(minecheck.waitFor(minecheck.worldGenSettled, 90), "worldgen settled")
+expect(minecheck.waitFor(minecheck.client.worldGenSettled, 90), "worldgen settled")
 
 minecheck.log("live test: serving (port is logged above)")
 
@@ -64,5 +64,5 @@ viaRaw:close()
 
 minecheck.log("live test: session served and closed")
 if not phase then
-  minecheck.quit()
+  minecheck.client.quit()
 end

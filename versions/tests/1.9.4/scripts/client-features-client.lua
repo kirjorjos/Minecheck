@@ -19,5 +19,5 @@ phase("live-test.lua")
 -- the player exactly where it found it.
 phase("camera-test.lua")
 
-minecheck.leaveWorld(30)
-minecheck.quit()
+minecheck.client.leaveWorld(30)
+minecheck.client.quit()

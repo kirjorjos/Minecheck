@@ -117,7 +117,7 @@ public final class ScriptEngine {
     this.config = config;
     this.scriptFile = scriptFile;
     this.resultFile = resultFile;
-    this.clock = clock;
+    this.clock = pacedClock(clock);
     this.plugins = plugins == null ? new PluginRegistry(services.dedicatedServer()) : plugins;
     this.packets = new PacketChannel(services.network(), PacketInbox.instance(), this::failScript);
   }
@@ -696,7 +696,51 @@ public final class ScriptEngine {
     live.clear();
   }
 
+  /**
+   * The clock a script's own waits and timeouts are measured against.
+   *
+   * <p>{@code MINECHECK_TARGET_TPS} slows the world down so a person can follow a scene, but a
+   * script writes its waits in game time: fifty ticks of falling, four ticks between two reads. A
+   * wall clock that keeps running while the world drops to a twentieth leaves every one of those
+   * timeouts expiring against a world that has not moved yet — the paced run does not run slowly,
+   * it fails. So the script's second is scaled to the rate the run asked for: at twenty ticks a
+   * second it is a real second, and at one it is the twenty seconds that rate needs for the same
+   * twenty ticks. A run with no target rate (the default) reads the wall clock untouched.
+   */
+  private static LongSupplier pacedClock(LongSupplier wall) {
+    long startedAt = wall.getAsLong();
+    return () -> {
+      double tps = TickClock.get().targetTps();
+      long elapsed = wall.getAsLong() - startedAt;
+      if (tps <= 0) {
+        return startedAt + elapsed;
+      }
+      return startedAt + (long) (elapsed * (tps / 20d));
+    };
+  }
+
+  /**
+   * Puts the run's result on disk before the run is finished.
+   *
+   * <p>A dedicated server's script ends by telling its server to stop, and that stop saves the
+   * dimensions and then exits the JVM. The write {@link #finish(boolean)} does when the script
+   * returns can lose that race — 1.4.7's handoff did, leaving the harness a server that had exited
+   * with no result at all — so the verdict is written before the stop is handed over. The finish
+   * that follows rewrites the same file with the finished run's own content.
+   */
+  public void flushResult() {
+    // A script that told its own server to stop has done everything it meant to do, and the finish
+    // that would rewrite this file can lose the race with the JVM's exit - 1.4.7 and 1.10.2 exit
+    // inside the stop. Written unfinished, those runs read back as "the run failed" with every
+    // expectation passed, which is a crash sentence for a run that finished its work.
+    writeResult(true);
+  }
+
   private void writeResult() {
+    writeResult(finished);
+  }
+
+  private void writeResult(boolean completed) {
     if (resultFile == null) {
       LOG.warning("Minecheck: no result file configured — run-result.json not written");
       return;
@@ -704,7 +748,7 @@ public final class ScriptEngine {
     RunResult result =
         new RunResult(
             scriptFile.getFileName().toString(),
-            finished,
+            completed,
             failed,
             failureMessage,
             java.util.List.copyOf(expects),

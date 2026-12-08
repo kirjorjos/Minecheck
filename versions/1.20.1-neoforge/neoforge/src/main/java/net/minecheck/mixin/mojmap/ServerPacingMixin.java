@@ -10,6 +10,9 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * stops waiting out the rest of its fifty milliseconds and starts the next tick immediately, so the
  * world runs at the machine's own rate.
  *
+ * <p>It also carries the other direction: a run with {@code MINECHECK_TARGET_TPS} set paces to that
+ * rate through {@link TickClock#paceToTarget}.
+ *
  * <p>{@code require = 0}: an optimisation may not break a launch. {@link TickClock#pacingHook()}
  * reports whether it bound, which is what {@code uncappedTicks} warns on.
  */
@@ -28,5 +31,8 @@ public class ServerPacingMixin {
       return;
     }
     Thread.sleep(millis);
+    // A watched run can ask for a rate slower than vanilla's (`MINECHECK_TARGET_TPS`),
+    // measured from the tick's start: a tick that already outran the period waits not at all.
+    clock.paceToTarget(() -> true);
   }
 }

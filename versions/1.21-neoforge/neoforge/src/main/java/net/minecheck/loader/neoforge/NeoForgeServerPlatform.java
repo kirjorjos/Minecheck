@@ -45,6 +45,64 @@ public class NeoForgeServerPlatform implements ServerPlatform {
     return s;
   }
 
+  @Override
+  public java.nio.file.Path worldDirectory() {
+    MinecraftServer s = server;
+    return s == null ? null : s.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT);
+  }
+
+  @Override
+  public byte[] captureStructure(
+      int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
+    return onServerThread(
+        () -> {
+          ServerLevel level = overworld();
+          StructureTemplate template = new StructureTemplate();
+          template.fillFromWorld(
+              level,
+              new BlockPos(x, y, z),
+              new net.minecraft.core.Vec3i(sizeX, sizeY, sizeZ),
+              !ignoreEntities,
+              net.minecraft.world.level.block.Blocks.AIR);
+          net.minecraft.nbt.CompoundTag tag = template.save(new net.minecraft.nbt.CompoundTag());
+          java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+          try {
+            net.minecraft.nbt.NbtIo.writeCompressed(tag, out);
+            return out.toByteArray();
+          } catch (java.io.IOException e) {
+            LOG.log(java.util.logging.Level.WARNING, "Minecheck: could not write structure NBT", e);
+            return null;
+          }
+        });
+  }
+
+  @Override
+  public boolean placeStructure(int x, int y, int z, byte[] structure) {
+    return onServerThread(
+        () -> {
+          if (structure == null) {
+            return false;
+          }
+          ServerLevel level = overworld();
+          try {
+            net.minecraft.nbt.CompoundTag tag =
+                net.minecraft.nbt.NbtIo.readCompressed(
+                    new java.io.ByteArrayInputStream(structure),
+                    net.minecraft.nbt.NbtAccounter.unlimitedHeap());
+            StructureTemplate template = new StructureTemplate();
+            template.load(
+                level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.BLOCK),
+                tag);
+            BlockPos pos = new BlockPos(x, y, z);
+            return template.placeInWorld(
+                level, pos, pos, new StructurePlaceSettings(), level.random, 2);
+          } catch (java.io.IOException e) {
+            LOG.log(java.util.logging.Level.WARNING, "Minecheck: could not read structure NBT", e);
+            return false;
+          }
+        });
+  }
+
   private <T> T onServerThread(Supplier<T> action) {
     MinecraftServer s = requireServer();
     if (s.isSameThread()) {
@@ -187,7 +245,10 @@ public class NeoForgeServerPlatform implements ServerPlatform {
 
   @Override
   public boolean setWorldTime(long ticks) {
-    return runCommand("time set " + ticks) > 0;
+    // `time set` reports the players it changed, so a world already at that time answers 0. The
+    // command having run is success; only an unknown command is a failure.
+    runCommand("time set " + ticks);
+    return true;
   }
 
   @Override
@@ -208,7 +269,9 @@ public class NeoForgeServerPlatform implements ServerPlatform {
 
   @Override
   public boolean setWeather(String weather) {
-    return runCommand("weather " + weather) > 0;
+    // Same no-op rule as setWorldTime: `weather clear` answers 0 when it is already clear.
+    runCommand("weather " + weather);
+    return true;
   }
 
   @Override

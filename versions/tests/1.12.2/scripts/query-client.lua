@@ -6,14 +6,14 @@
 -- Forge dev clients stop on FML's "mod loading warnings" screen instead of the title screen. Dismiss
 -- it before anything else: the button is `fml.button.continue.launch`. On a loader that never shows
 -- that screen this matches nothing and does nothing.
-if minecheck.clickGui("Proceed to main menu", 0, 1) then
-  minecheck.expect(minecheck.waitFor(minecheck.isOnTitleScreen, 30), "dismissed the mod-loading screen")
+if minecheck.client.clickGui("Proceed to main menu", 0, 1) then
+  minecheck.expect(minecheck.waitFor(minecheck.client.isOnTitleScreen, 30), "dismissed the mod-loading screen")
 end
 
 -- A phase is already in the world; only the coordinator joins and leaves (see `_G.MINECHECK_PHASE`).
 local phase = _G.MINECHECK_PHASE ~= nil
 if not phase then
-  local joined = minecheck.joinServer("localhost:25565", 300)
+  local joined = minecheck.client.joinServer("localhost:25565", 300)
   if not minecheck.expect(joined, "joined query-test server") then
     minecheck.fail("joinServer failed")
   end
@@ -24,7 +24,7 @@ end
 -- worldgen mobs.
 local targetId = nil
 local seen = minecheck.waitFor(function()
-  local found = minecheck.findNearbyEntities("minecraft:vex")
+  local found = minecheck.client.findNearbyEntities("minecraft:vex")
   if #found == 1 then
     targetId = found[1].id
     return true
@@ -37,7 +37,7 @@ end
 minecheck.log("query test: client sees target id " .. tostring(targetId))
 
 local function target()
-  for _, e in pairs(minecheck.findNearbyEntities("minecraft:vex")) do
+  for _, e in pairs(minecheck.client.findNearbyEntities("minecraft:vex")) do
     if e.id == targetId then
       return e
     end
@@ -65,18 +65,18 @@ for _ = 1, 40 do
     break
   end
   -- pos is the entity's feet; a vex is 0.8 tall, so its middle is 0.4 up.
-  minecheck.lookAt(t.pos.x, t.pos.y + 0.4, t.pos.z)
+  minecheck.client.lookAt(t.pos.x, t.pos.y + 0.4, t.pos.z)
   -- Hold the attack until the swing lands: a press that starts and ends between two client ticks is
   -- never sampled, and a busy runner draws few of them.
-  minecheck.press("key.attack", 2, function()
+  minecheck.client.press("key.attack", 2, function()
     return target() == nil
   end)
 end
 minecheck.expect(killed, "punched the target to death")
-minecheck.expect(#minecheck.findNearbyEntities("minecraft:vex") == 0, "the client no longer sees it")
+minecheck.expect(#minecheck.client.findNearbyEntities("minecraft:vex") == 0, "the client no longer sees it")
 
 if not phase then
-  local left = minecheck.leaveWorld(60)
+  local left = minecheck.client.leaveWorld(60)
   minecheck.expect(left, "left query-test server")
-  minecheck.quit()
+  minecheck.client.quit()
 end

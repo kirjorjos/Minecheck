@@ -1196,7 +1196,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local ok = minecheck.createWorld({ name = 'suite', reuse = true })\n"
+            "local ok = minecheck.client.createWorld({ name = 'suite', reuse = true })\n"
                 + "assert(ok, 'the existing world was joined')\n");
 
     runUntilFinished(engine, 20);
@@ -1214,7 +1214,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local ok = minecheck.createWorld({ name = 'fresh', reuse = true })\n"
+            "local ok = minecheck.client.createWorld({ name = 'fresh', reuse = true })\n"
                 + "assert(ok)\n");
 
     runUntilFinished(engine, 20);
@@ -1232,10 +1232,10 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "assert(minecheck.worldExists('suite'), 'the world is there')\n"
-                + "assert(minecheck.deleteWorld('suite'), 'deleted')\n"
-                + "assert(not minecheck.worldExists('suite'), 'and gone')\n"
-                + "assert(not minecheck.deleteWorld('suite'), 'deleting a missing world is false')\n");
+            "assert(minecheck.client.worldExists('suite'), 'the world is there')\n"
+                + "assert(minecheck.client.deleteWorld('suite'), 'deleted')\n"
+                + "assert(not minecheck.client.worldExists('suite'), 'and gone')\n"
+                + "assert(not minecheck.client.deleteWorld('suite'), 'deleting a missing world is false')\n");
 
     runUntilFinished(engine, 10);
 
@@ -1251,8 +1251,8 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "assert(minecheck.joinLocalWorld('suite'))\n"
-                + "local ok, err = pcall(function() minecheck.deleteWorld('suite') end)\n"
+            "assert(minecheck.client.joinLocalWorld('suite'))\n"
+                + "local ok, err = pcall(function() minecheck.client.deleteWorld('suite') end)\n"
                 + "assert(not ok, 'a world with its server open must not be deleted')\n"
                 + "assert(string.find(err, 'leave the world first', 1, true), err)\n");
 
@@ -1313,7 +1313,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local ok = minecheck.joinLocalWorld('test')\n"
+            "local ok = minecheck.client.joinLocalWorld('test')\n"
                 + "assert(ok, 'join failed')\n"
                 + "minecheck.log('joined')\n");
     runUntilFinished(engine, 20);
@@ -1329,7 +1329,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local ok = minecheck.createWorld({ name = 'test', seed = 42, structures = false })\n"
+            "local ok = minecheck.client.createWorld({ name = 'test', seed = 42, structures = false })\n"
                 + "assert(ok, 'create failed')\n");
     runUntilFinished(engine, 20);
     assertTrue(engine.isFinished(), "script should finish");
@@ -1361,7 +1361,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local frame = minecheck.captureFrame()\n"
+            "local frame = minecheck.client.captureFrame()\n"
                 + "assert(frame.width == 2 and frame.height == 2, 'frame size')\n"
                 + "assert(frame.path == nil, 'captureFrame must not write a file')\n"
                 + "assert(frame.pixels == nil, 'pixels are opt-in')\n"
@@ -1379,9 +1379,9 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local frame = minecheck.captureFrame({ pixels = true })\n"
+            "local frame = minecheck.client.captureFrame({ pixels = true })\n"
                 + "assert(frame.pixels ~= nil, 'the pixels were asked for')\n"
-                + "local shot = minecheck.saveScreenshot('from-frame', frame)\n"
+                + "local shot = minecheck.client.saveScreenshot('from-frame', frame)\n"
                 + "assert(shot.path ~= nil, 'saveScreenshot returns the path')\n"
                 + "assert(shot.sha256 == 'png-digest', shot.sha256)\n"
                 + "assert(shot.bytes == 4321, shot.bytes)\n");
@@ -1401,8 +1401,8 @@ class ScriptEngineTest {
         engine(
             new FakeClient(),
             ConfigData.defaults(),
-            "local frame = minecheck.captureFrame()\n"
-                + "local ok, err = pcall(function() minecheck.saveScreenshot('no-pixels', frame) end)\n"
+            "local frame = minecheck.client.captureFrame()\n"
+                + "local ok, err = pcall(function() minecheck.client.saveScreenshot('no-pixels', frame) end)\n"
                 + "assert(not ok, 'a frame without pixels must not be written')\n"
                 + "assert(string.find(err, 'captureFrame', 1, true), err)\n");
     runUntilFinished(engine, 5);
@@ -1419,7 +1419,7 @@ class ScriptEngineTest {
         engine(
             client,
             new ConfigData("", null, "exit", 30),
-            "local ok = minecheck.createWorld({ name = 'test' }, 2)\n"
+            "local ok = minecheck.client.createWorld({ name = 'test' }, 2)\n"
                 + "assert(ok, 'create should not return until ready')\n",
             clock);
 
@@ -1449,7 +1449,7 @@ class ScriptEngineTest {
         engine(
             client,
             new ConfigData("", null, "exit", 300),
-            "local ok = minecheck.createWorld({ name = 'test' }, 300)\n"
+            "local ok = minecheck.client.createWorld({ name = 'test' }, 300)\n"
                 + "assert(ok, 'the load was still moving')\n",
             clock);
 
@@ -1472,7 +1472,7 @@ class ScriptEngineTest {
         engine(
             client,
             new ConfigData("", null, "exit", 300),
-            "local ok = minecheck.createWorld({ name = 'test' }, 300)\n"
+            "local ok = minecheck.client.createWorld({ name = 'test' }, 300)\n"
                 + "assert(ok, 'the load stopped moving')\n",
             clock);
     for (int i = 0; i < 5; i++) {
@@ -1498,7 +1498,7 @@ class ScriptEngineTest {
         engine(
             client,
             new ConfigData("", null, "exit", 300),
-            "local ok = minecheck.createWorld({ name = 'test' }, 300)\n"
+            "local ok = minecheck.client.createWorld({ name = 'test' }, 300)\n"
                 + "assert(ok, 'no signal, so the ceiling decides')\n",
             clock);
     for (int i = 0; i < 3; i++) {
@@ -1524,7 +1524,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local ok = minecheck.createWorld({})\n" + "assert(ok)\n");
+            "local ok = minecheck.client.createWorld({})\n" + "assert(ok)\n");
     runUntilFinished(engine, 20);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -1540,7 +1540,8 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local ok = minecheck.joinServer('localhost:25565')\n" + "assert(ok, 'join failed')\n");
+            "local ok = minecheck.client.joinServer('localhost:25565')\n"
+                + "assert(ok, 'join failed')\n");
     runUntilFinished(engine, 20);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -1556,7 +1557,7 @@ class ScriptEngineTest {
         engine(
             client,
             new ConfigData("", null, "exit", 30),
-            "local ok = minecheck.joinLocalWorld('test', 1)\n"
+            "local ok = minecheck.client.joinLocalWorld('test', 1)\n"
                 + "assert(ok, 'expected join failure')\n",
             clock);
 
@@ -1577,9 +1578,9 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local ok = minecheck.joinLocalWorld('test')\n"
+            "local ok = minecheck.client.joinLocalWorld('test')\n"
                 + "assert(ok)\n"
-                + "local left = minecheck.leaveWorld()\n"
+                + "local left = minecheck.client.leaveWorld()\n"
                 + "assert(left, 'leave failed')\n");
     runUntilFinished(engine, 50);
     assertTrue(engine.isFinished());
@@ -1590,7 +1591,7 @@ class ScriptEngineTest {
   @Test
   void quitActionQuitsClient() throws Exception {
     FakeClient client = new FakeClient();
-    ScriptEngine engine = engine(client, ConfigData.defaults(), "minecheck.quit()\n");
+    ScriptEngine engine = engine(client, ConfigData.defaults(), "minecheck.client.quit()\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -1692,7 +1693,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local ok = minecheck.waitFor(minecheck.worldGenSettled, 30)\n"
+            "local ok = minecheck.waitFor(minecheck.client.worldGenSettled, 30)\n"
                 + "assert(ok, 'worldgen never settled')\n",
             clock);
     engine.tick(); // script starts, waitFor polls worldGenSettled (false) and yields
@@ -1712,7 +1713,7 @@ class ScriptEngineTest {
         engine(
             client,
             new ConfigData("", null, "exit", 30),
-            "local ok = minecheck.waitFor(minecheck.worldGenSettled, 1)\n"
+            "local ok = minecheck.waitFor(minecheck.client.worldGenSettled, 1)\n"
                 + "assert(ok, 'should have timed out')\n",
             clock);
     engine.tick();
@@ -1732,7 +1733,7 @@ class ScriptEngineTest {
         serverEngine(
             server,
             ConfigData.defaults(),
-            "local ok = minecheck.waitFor(minecheck.worldGenSettled, 30)\n"
+            "local ok = minecheck.waitFor(minecheck.client.worldGenSettled, 30)\n"
                 + "assert(ok, 'server worldgen never settled')\n",
             clock);
     engine.tick(); // server not settled yet -> yields
@@ -1751,7 +1752,7 @@ class ScriptEngineTest {
         serverEngine(
             server,
             ConfigData.defaults(),
-            "local r = minecheck.runCommand('stop')\n"
+            "local r = minecheck.client.runCommand('stop')\n"
                 + "assert(r.success, 'runCommand failed')\n"
                 + "assert(r.result == 1)\n",
             clock);
@@ -1769,7 +1770,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "assert(minecheck.groundHeight(0, 0) == -60, 'expected the client heightmap')\n");
+            "assert(minecheck.client.groundHeight(0, 0) == -60, 'expected the client heightmap')\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -1784,7 +1785,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "assert(minecheck.groundHeight(4.9, -7.2) == nil, 'an unloaded column has no height')\n");
+            "assert(minecheck.client.groundHeight(4.9, -7.2) == nil, 'an unloaded column has no height')\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -1800,7 +1801,7 @@ class ScriptEngineTest {
         serverEngine(
             server,
             ConfigData.defaults(),
-            "assert(minecheck.groundHeight(0, 0) == 4, 'expected the server heightmap')\n",
+            "assert(minecheck.client.groundHeight(0, 0) == 4, 'expected the server heightmap')\n",
             clock);
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
@@ -1816,7 +1817,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "assert(minecheck.isChunkLoaded(2, -3), 'expected a loaded chunk')\n");
+            "assert(minecheck.client.isChunkLoaded(2, -3), 'expected a loaded chunk')\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -1830,7 +1831,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "assert(not minecheck.isChunkLoaded(0, 0), 'an unsent chunk is not loaded')\n");
+            "assert(not minecheck.client.isChunkLoaded(0, 0), 'an unsent chunk is not loaded')\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -1844,8 +1845,8 @@ class ScriptEngineTest {
         serverEngine(
             server,
             ConfigData.defaults(),
-            "assert(minecheck.loadChunk(0, 0), 'loadChunk failed')\n"
-                + "assert(minecheck.isChunkLoaded(0, 0), 'the chunk is loaded afterwards')\n",
+            "assert(minecheck.server.loadChunk(0, 0), 'loadChunk failed')\n"
+                + "assert(minecheck.client.isChunkLoaded(0, 0), 'the chunk is loaded afterwards')\n",
             clock);
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
@@ -1856,7 +1857,8 @@ class ScriptEngineTest {
   @Test
   void loadChunkRaisesOnAClientBecauseItCannotRequestChunks() throws Exception {
     FakeClient client = new FakeClient();
-    ScriptEngine engine = engine(client, ConfigData.defaults(), "minecheck.loadChunk(0, 0)\n");
+    ScriptEngine engine =
+        engine(client, ConfigData.defaults(), "minecheck.server.loadChunk(0, 0)\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertTrue(engine.isFailed());
@@ -1869,7 +1871,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "assert(minecheck.waitForChunk(0, 0, 5), 'chunk never arrived')\n");
+            "assert(minecheck.server.waitForChunk(0, 0, 5), 'chunk never arrived')\n");
     engine.tick(); // polls once, not there yet -> yields
     assertFalse(engine.isFinished(), "a missing chunk waits, it does not answer inline");
     client.chunkLoaded = true;
@@ -1887,7 +1889,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "assert(not minecheck.waitForChunk(0, 0, 1), 'a chunk that never arrives is no timeout')\n",
+            "assert(not minecheck.server.waitForChunk(0, 0, 1), 'a chunk that never arrives is no timeout')\n",
             clock);
     engine.tick();
     clock.addAndGet(2000); // past the 1s budget
@@ -1904,7 +1906,7 @@ class ScriptEngineTest {
         serverEngine(
             server,
             ConfigData.defaults(),
-            "local ok = minecheck.waitForPlayer('Dev', 10)\n"
+            "local ok = minecheck.server.waitForPlayer('Dev', 10)\n"
                 + "assert(ok, 'waitForPlayer failed')\n",
             clock);
     engine.tick(); // script starts, waitForPlayer yields (Dev offline)
@@ -1923,7 +1925,7 @@ class ScriptEngineTest {
         serverEngine(
             server,
             ConfigData.defaults(),
-            "local ok = minecheck.waitForPlayerLeave('Dev', 10)\n"
+            "local ok = minecheck.server.waitForPlayerLeave('Dev', 10)\n"
                 + "assert(ok, 'should return true immediately when not online')\n",
             clock);
     runUntilFinished(engine, 10);
@@ -1940,7 +1942,7 @@ class ScriptEngineTest {
         serverEngine(
             server,
             ConfigData.defaults(),
-            "local ok = minecheck.waitForPlayerLeave('Dev', 10)\n"
+            "local ok = minecheck.server.waitForPlayerLeave('Dev', 10)\n"
                 + "assert(ok, 'waitForPlayerLeave failed')\n",
             clock);
     engine.tick(); // script starts, waitForPlayerLeave yields (Dev still online)
@@ -1959,7 +1961,7 @@ class ScriptEngineTest {
         serverEngine(
             server,
             ConfigData.defaults(),
-            "local r = minecheck.spawnEntity('minecraft:cow', { x = 1.5, y = 64, z = -2 }, { NoAI = true, CustomName = '\"Boss\"' })\n"
+            "local r = minecheck.server.spawnEntity('minecraft:cow', { x = 1.5, y = 64, z = -2 }, { NoAI = true, CustomName = '\"Boss\"' })\n"
                 + "assert(r.success, 'spawnEntity failed: ' .. tostring(r.error))\n"
                 + "assert(r.id == 42, 'expected fake entity id')\n",
             clock);
@@ -1983,7 +1985,7 @@ class ScriptEngineTest {
             ConfigData.defaults(),
             // A plain literal here would have rounded before reaching the SNBT writer, which is why
             // the value has to be built with minecheck.int64.
-            "local r = minecheck.spawnEntity('minecraft:cow', { x = 0, y = 64, z = 0 }, { Seed = minecheck.int64('72623859790382856'), NoAI = true })\n"
+            "local r = minecheck.server.spawnEntity('minecraft:cow', { x = 0, y = 64, z = 0 }, { Seed = minecheck.int64('72623859790382856'), NoAI = true })\n"
                 + "assert(r.success, 'spawnEntity failed: ' .. tostring(r.error))\n",
             clock);
     runUntilFinished(engine, 10);
@@ -2002,7 +2004,7 @@ class ScriptEngineTest {
         serverEngine(
             server,
             ConfigData.defaults(),
-            "local r = minecheck.spawnEntity('minecraft:not_a_mob', { x = 0, y = 64, z = 0 })\n"
+            "local r = minecheck.server.spawnEntity('minecraft:not_a_mob', { x = 0, y = 64, z = 0 })\n"
                 + "assert(not r.success, 'should fail')\n"
                 + "assert(r.error ~= nil, 'error should be set')\n",
             clock);
@@ -2020,7 +2022,7 @@ class ScriptEngineTest {
         serverEngine(
             server,
             ConfigData.defaults(),
-            "local r = minecheck.spawnBlock('minecraft:stone', { x = 3, y = 64, z = 4 }, { }, true)\n"
+            "local r = minecheck.server.spawnBlock('minecraft:stone', { x = 3, y = 64, z = 4 }, { }, true)\n"
                 + "assert(r.success, 'spawnBlock failed: ' .. tostring(r.error))\n"
                 + "assert(r.error == nil)\n",
             clock);
@@ -2040,7 +2042,7 @@ class ScriptEngineTest {
         serverEngine(
             server,
             ConfigData.defaults(),
-            "local r = minecheck.spawnBlock('minecraft:stone', { x = 3, y = 64, z = 4 })\n"
+            "local r = minecheck.server.spawnBlock('minecraft:stone', { x = 3, y = 64, z = 4 })\n"
                 + "assert(not r.success, 'occupied position should not be replaced')\n"
                 + "assert(r.error ~= nil)\n",
             clock);
@@ -2058,7 +2060,7 @@ class ScriptEngineTest {
         serverEngine(
             server,
             ConfigData.defaults(),
-            "local r = minecheck.spawnItemDrop('minecraft:diamond', { x = 0, y = 65, z = 0 }, 3, { Count = 3 })\n"
+            "local r = minecheck.server.spawnItemDrop('minecraft:diamond', { x = 0, y = 65, z = 0 }, 3, { Count = 3 })\n"
                 + "assert(r.success, 'spawnItemDrop failed: ' .. tostring(r.error))\n"
                 + "assert(r.id == 7)\n",
             clock);
@@ -2079,7 +2081,7 @@ class ScriptEngineTest {
         serverEngine(
             server,
             ConfigData.defaults(),
-            "local r = minecheck.spawnStructure('minecraft:igloo/top', { x = 10, y = 70, z = 10 })\n"
+            "local r = minecheck.server.spawnStructure('minecraft:igloo/top', { x = 10, y = 70, z = 10 })\n"
                 + "assert(r.success, 'spawnStructure failed: ' .. tostring(r.error))\n"
                 + "assert(r.error == nil)\n",
             clock);
@@ -2111,18 +2113,18 @@ class ScriptEngineTest {
                 + "  end\n"
                 + "  return false\n"
                 + "end\n"
-                + "local all = minecheck.findEntities()\n"
+                + "local all = minecheck.server.findEntities()\n"
                 + "assert(#all == 3, 'expected 3 entities, got ' .. #all)\n"
-                + "local cows = minecheck.findEntities('minecraft:cow')\n"
+                + "local cows = minecheck.server.findEntities('minecraft:cow')\n"
                 + "assert(#cows == 2, 'expected 2 cows, got ' .. #cows)\n"
                 + "assert(cows[1].id == 42 and cows[1].type == 'minecraft:cow')\n"
                 + "assert(cows[1].pos.x == 1.5 and cows[1].pos.y == 64 and cows[1].pos.z == -2)\n"
-                + "local herd = minecheck.findEntities('minecraft:cow', 'herd')\n"
+                + "local herd = minecheck.server.findEntities('minecraft:cow', 'herd')\n"
                 + "assert(#herd == 2, 'expected 2 tagged cows, got ' .. #herd)\n"
-                + "local tagged = minecheck.findEntities(nil, 'target')\n"
+                + "local tagged = minecheck.server.findEntities(nil, 'target')\n"
                 + "assert(#tagged == 1 and tagged[1].id == 9, 'expected the tagged cow')\n"
                 + "assert(hasTag(tagged[1], 'herd') and hasTag(tagged[1], 'target'), 'tagged entry reports both tags')\n"
-                + "local none = minecheck.findEntities('minecraft:ender_dragon')\n"
+                + "local none = minecheck.server.findEntities('minecraft:ender_dragon')\n"
                 + "assert(#none == 0, 'no dragons should match')\n",
             clock);
     runUntilFinished(engine, 10);
@@ -2143,12 +2145,12 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local vexes = minecheck.findNearbyEntities('minecraft:vex')\n"
+            "local vexes = minecheck.client.findNearbyEntities('minecraft:vex')\n"
                 + "assert(#vexes == 1 and vexes[1].id == 11, 'the client sees the synced vex')\n"
                 + "assert(vexes[1].pos.x == 9.5, 'entry reports the position the client knows')\n"
-                + "assert(#minecheck.findNearbyEntities() == 2, 'no filter returns everything it knows')\n"
+                + "assert(#minecheck.client.findNearbyEntities() == 2, 'no filter returns everything it knows')\n"
                 + "-- the point of the client-side query: find it, then aim at it\n"
-                + "minecheck.lookAt(vexes[1].pos.x, vexes[1].pos.y + 0.7, vexes[1].pos.z)\n");
+                + "minecheck.client.lookAt(vexes[1].pos.x, vexes[1].pos.y + 0.7, vexes[1].pos.z)\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -2165,11 +2167,11 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local ok, err = pcall(function() minecheck.findEntities() end)\n"
+            "local ok, err = pcall(function() minecheck.server.findEntities() end)\n"
                 + "assert(not ok, 'findEntities on a client should fail')\n"
                 + "assert(err:find('server%-only') ~= nil, 'error should mention server-only: ' .. tostring(err))\n"
                 + "-- the client-side counterpart is the one that works here\n"
-                + "assert(#minecheck.findNearbyEntities() == 0, 'findNearbyEntities works on a client')\n");
+                + "assert(#minecheck.client.findNearbyEntities() == 0, 'findNearbyEntities works on a client')\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -2182,8 +2184,8 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "assert(#minecheck.findNearbyEntities() == 0, 'nothing known: empty, not an error')\n"
-                + "assert(#minecheck.findNearbyEntities('minecraft:vex') == 0, 'type filter too')\n");
+            "assert(#minecheck.client.findNearbyEntities() == 0, 'nothing known: empty, not an error')\n"
+                + "assert(#minecheck.client.findNearbyEntities('minecraft:vex') == 0, 'type filter too')\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -2196,7 +2198,7 @@ class ScriptEngineTest {
         serverEngine(
             server,
             ConfigData.defaults(),
-            "local ok, err = pcall(function() minecheck.findNearbyEntities() end)\n"
+            "local ok, err = pcall(function() minecheck.client.findNearbyEntities() end)\n"
                 + "assert(not ok, 'findNearbyEntities on a server should fail')\n"
                 + "assert(err:find('client%-only') ~= nil, 'error should mention client-only: ' .. tostring(err))\n",
             new AtomicLong(0));
@@ -2293,15 +2295,15 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local ok = minecheck.openScreen('beacon', { x = 10, y = 65, z = 8 }, 10)\n"
+            "local ok = minecheck.client.openScreen('beacon', { x = 10, y = 65, z = 8 }, 10)\n"
                 + "assert(ok, 'beacon screen should open')\n"
-                + "assert(minecheck.isScreenOpen('beacon') == true)\n"
-                + "assert(minecheck.isScreenOpen() == true, 'any-screen check should match')\n"
-                + "assert(minecheck.slotCount('beacon') == 2, 'slot count should be 2')\n"
-                + "local s = minecheck.getSlot(0, 'beacon')\n"
+                + "assert(minecheck.client.isScreenOpen('beacon') == true)\n"
+                + "assert(minecheck.client.isScreenOpen() == true, 'any-screen check should match')\n"
+                + "assert(minecheck.client.slotCount('beacon') == 2, 'slot count should be 2')\n"
+                + "local s = minecheck.client.getSlot(0, 'beacon')\n"
                 + "assert(not s.empty and s.id == 'minecraft:emerald' and s.count == 64)\n"
                 + "assert(s.nbt.display.Name == 'Test Gem', 'nested nbt read: ' .. tostring(s.nbt))\n"
-                + "local e = minecheck.getSlot(1, 'beacon')\n"
+                + "local e = minecheck.client.getSlot(1, 'beacon')\n"
                 + "assert(e.empty == true, 'second slot should be empty')\n");
     runUntilFinished(engine, 20);
     assertTrue(engine.isFinished());
@@ -2324,7 +2326,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local ok = minecheck.openScreen('chest', { x = 2.5, y = -59.5, z = 0.5 }, 10)\n"
+            "local ok = minecheck.client.openScreen('chest', { x = 2.5, y = -59.5, z = 0.5 }, 10)\n"
                 + "assert(ok, 'the chest screen should open')\n");
     runUntilFinished(engine, 20);
     assertTrue(engine.isFinished());
@@ -2347,10 +2349,10 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local ok = minecheck.openScreen('inventory', nil, 10)\n"
+            "local ok = minecheck.client.openScreen('inventory', nil, 10)\n"
                 + "assert(ok, 'inventory should open')\n"
-                + "assert(minecheck.isScreenOpen('inventory') == true)\n"
-                + "local s = minecheck.getSlot(36, 'inventory')\n"
+                + "assert(minecheck.client.isScreenOpen('inventory') == true)\n"
+                + "local s = minecheck.client.getSlot(36, 'inventory')\n"
                 + "assert(not s.empty and s.id == 'minecraft:emerald' and s.count == 64)\n");
     runUntilFinished(engine, 20);
     assertTrue(engine.isFinished());
@@ -2367,8 +2369,8 @@ class ScriptEngineTest {
             client,
             ConfigData.defaults(),
             "-- no screen open: slotCount is 0 and getSlot raises\n"
-                + "assert(minecheck.slotCount('beacon') == 0, 'no screen -> 0 slots')\n"
-                + "local ok, err = pcall(function() minecheck.getSlot(0, 'beacon') end)\n"
+                + "assert(minecheck.client.slotCount('beacon') == 0, 'no screen -> 0 slots')\n"
+                + "local ok, err = pcall(function() minecheck.client.getSlot(0, 'beacon') end)\n"
                 + "assert(not ok, 'getSlot without a screen should fail')\n"
                 + "assert(err:find('no open screen') ~= nil, 'unexpected error: ' .. tostring(err))\n");
     runUntilFinished(engine, 10);
@@ -2384,8 +2386,8 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "assert(minecheck.clickGui(120, 80) == true, 'left click on open screen')\n"
-                + "assert(minecheck.clickGui(120, 80, 1) == true, 'right click on open screen')\n");
+            "assert(minecheck.client.clickGui(120, 80) == true, 'left click on open screen')\n"
+                + "assert(minecheck.client.clickGui(120, 80, 1) == true, 'right click on open screen')\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -2405,11 +2407,11 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "assert(minecheck.clickGui('Cancel') == true, 'element by label')\n"
-                + "assert(minecheck.clickGui('done', 1) == true, 'label is case-insensitive, button passed through')\n"
-                + "assert(minecheck.clickGui('Done', 0, 2) == true, 'index picks the second match')\n"
-                + "assert(minecheck.clickGui('Done', 0, 3) == false, 'no third match')\n"
-                + "assert(minecheck.clickGui('NoSuchButton') == false, 'unknown id -> false')\n");
+            "assert(minecheck.client.clickGui('Cancel') == true, 'element by label')\n"
+                + "assert(minecheck.client.clickGui('done', 1) == true, 'label is case-insensitive, button passed through')\n"
+                + "assert(minecheck.client.clickGui('Done', 0, 2) == true, 'index picks the second match')\n"
+                + "assert(minecheck.client.clickGui('Done', 0, 3) == false, 'no third match')\n"
+                + "assert(minecheck.client.clickGui('NoSuchButton') == false, 'unknown id -> false')\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -2427,7 +2429,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "assert(minecheck.clickGui('Done') == false, 'no screen -> false')\n");
+            "assert(minecheck.client.clickGui('Done') == false, 'no screen -> false')\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -2444,10 +2446,10 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "assert(minecheck.moveItem(36, 0) == true, 'moveItem dispatched')\n"
-                + "local s = minecheck.getSlot(0, 'inventory')\n"
+            "assert(minecheck.client.moveItem(36, 0) == true, 'moveItem dispatched')\n"
+                + "local s = minecheck.client.getSlot(0, 'inventory')\n"
                 + "assert(not s.empty and s.id == 'minecraft:emerald' and s.count == 64, 'item landed in destination')\n"
-                + "assert(minecheck.getSlot(36, 'inventory').empty, 'source slot emptied')\n");
+                + "assert(minecheck.client.getSlot(36, 'inventory').empty, 'source slot emptied')\n");
     runUntilFinished(engine, 20);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -2465,10 +2467,10 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "assert(minecheck.moveItem(28, 1, 10, 'beacon') == true, 'exact count move')\n"
-                + "local d = minecheck.getSlot(1, 'beacon')\n"
+            "assert(minecheck.client.moveItem(28, 1, 10, 'beacon') == true, 'exact count move')\n"
+                + "local d = minecheck.client.getSlot(1, 'beacon')\n"
                 + "assert(not d.empty and d.id == 'minecraft:emerald' and d.count == 10, 'destination holds 10: ' .. tostring(d.count))\n"
-                + "local s = minecheck.getSlot(28, 'beacon')\n"
+                + "local s = minecheck.client.getSlot(28, 'beacon')\n"
                 + "assert(not s.empty and s.count == 54, 'source keeps the rest: ' .. tostring(s.count))\n");
     runUntilFinished(engine, 40);
     assertTrue(engine.isFinished());
@@ -2491,9 +2493,9 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "assert(minecheck.moveItem(28, 1, 999, 'beacon') == true, 'count above the stack size')\n"
-                + "assert(minecheck.getSlot(1, 'beacon').count == 8, 'whole stack moved')\n"
-                + "assert(minecheck.getSlot(28, 'beacon').empty, 'source emptied')\n");
+            "assert(minecheck.client.moveItem(28, 1, 999, 'beacon') == true, 'count above the stack size')\n"
+                + "assert(minecheck.client.getSlot(1, 'beacon').count == 8, 'whole stack moved')\n"
+                + "assert(minecheck.client.getSlot(28, 'beacon').empty, 'source emptied')\n");
     runUntilFinished(engine, 20);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -2511,8 +2513,8 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "assert(minecheck.moveItem(28, 1, 0, 'beacon') == false, 'count 0 moves nothing')\n"
-                + "assert(minecheck.getSlot(28, 'beacon').count == 8, 'source untouched')\n");
+            "assert(minecheck.client.moveItem(28, 1, 0, 'beacon') == false, 'count 0 moves nothing')\n"
+                + "assert(minecheck.client.getSlot(28, 'beacon').count == 8, 'source untouched')\n");
     runUntilFinished(engine, 20);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -2531,9 +2533,9 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "assert(minecheck.moveItem(28, 1, 3, 'beacon') == false, 'incompatible destination -> false')\n"
-                + "assert(minecheck.getSlot(28, 'beacon').count == 8, 'source restored')\n"
-                + "assert(minecheck.getSlot(1, 'beacon').count == 8, 'destination untouched')\n",
+            "assert(minecheck.client.moveItem(28, 1, 3, 'beacon') == false, 'incompatible destination -> false')\n"
+                + "assert(minecheck.client.getSlot(28, 'beacon').count == 8, 'source restored')\n"
+                + "assert(minecheck.client.getSlot(1, 'beacon').count == 8, 'destination untouched')\n",
             clock);
     for (int i = 0; i < 300 && !engine.isFinished(); i++) {
       engine.tick();
@@ -2552,7 +2554,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local ok, err = pcall(function() minecheck.moveItem(36, 0) end)\n"
+            "local ok, err = pcall(function() minecheck.client.moveItem(36, 0) end)\n"
                 + "assert(not ok, 'moveItem without a screen should fail')\n"
                 + "assert(err:find('no matching open screen') ~= nil, 'unexpected error: ' .. tostring(err))\n");
     runUntilFinished(engine, 10);
@@ -2573,7 +2575,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local b = minecheck.getBlock({ x = 8.5, y = 64, z = -4 })\n"
+            "local b = minecheck.client.getBlock({ x = 8.5, y = 64, z = -4 })\n"
                 + "assert(b ~= nil, 'block read')\n"
                 + "assert(b.id == 'minecraft:beacon', 'block id: ' .. tostring(b.id))\n"
                 + "assert(b.nbt ~= nil and b.nbt.Levels == 4, 'block entity nbt: ' .. tostring(b.nbt))\n"
@@ -2605,7 +2607,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local b = minecheck.getBlockData({ x = 8.5, y = 64, z = -4 })\n"
+            "local b = minecheck.client.getBlockData({ x = 8.5, y = 64, z = -4 })\n"
                 + "assert(b ~= nil, 'server block read')\n"
                 + "assert(b.id == 'mekanism:basic_fluid_tank', 'block id: ' .. tostring(b.id))\n"
                 + "assert(b.nbt.tanks[1].stored == 4000, 'tank contents: ' .. tostring(b.nbt))\n");
@@ -2625,7 +2627,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "assert(minecheck.getBlockData({ x = 0, y = 64, z = 0 }) == nil, 'no hosted world')\n");
+            "assert(minecheck.client.getBlockData({ x = 0, y = 64, z = 0 }) == nil, 'no hosted world')\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -2641,7 +2643,7 @@ class ScriptEngineTest {
         serverEngine(
             server,
             ConfigData.defaults(),
-            "local b = minecheck.getBlockData({ x = 1, y = 2, z = 3 })\n"
+            "local b = minecheck.client.getBlockData({ x = 1, y = 2, z = 3 })\n"
                 + "assert(b ~= nil and b.id == 'minecraft:chest', 'server block id')\n"
                 + "assert(b.nbt.Items ~= nil, 'server nbt')\n",
             new AtomicLong(0));
@@ -2658,7 +2660,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "assert(minecheck.getBlock({ x = 0, y = 0, z = 0 }) == nil, 'unloaded -> nil')\n");
+            "assert(minecheck.client.getBlock({ x = 0, y = 0, z = 0 }) == nil, 'unloaded -> nil')\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -2682,11 +2684,11 @@ class ScriptEngineTest {
         engineWithViewer(
             client,
             viewer,
-            "assert(minecheck.moveItem({ recipe = 'minecraft:stick', slot = 0 }, 10, 1, 'inventory') == true, 'ghost source resolved')\n"
-                + "local s = minecheck.getSlot(10, 'inventory')\n"
+            "assert(minecheck.client.moveItem({ recipe = 'minecraft:stick', slot = 0 }, 10, 1, 'inventory') == true, 'ghost source resolved')\n"
+                + "local s = minecheck.client.getSlot(10, 'inventory')\n"
                 + "assert(not s.empty and s.id == 'minecraft:oak_planks' and s.count == 1, 'one oak plank moved')\n"
-                + "assert(minecheck.getSlot(36, 'inventory').count == 3, 'the rest stayed in the source')\n"
-                + "assert(minecheck.getSlot(37, 'inventory').count == 2, 'the decoy stack was untouched')\n");
+                + "assert(minecheck.client.getSlot(36, 'inventory').count == 3, 'the rest stayed in the source')\n"
+                + "assert(minecheck.client.getSlot(37, 'inventory').count == 2, 'the decoy stack was untouched')\n");
     runUntilFinished(engine, 20);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -2707,14 +2709,14 @@ class ScriptEngineTest {
             viewer,
             // Unknown recipe, unknown slot, and an ingredient the container does not hold: all
             // false, no move.
-            "assert(minecheck.moveItem({ recipe = 'minecheck:nope', slot = 0 }, 10, 1, 'inventory') == false, 'unknown recipe')\n"
-                + "assert(minecheck.moveItem({ recipe = 'minecraft:stick', slot = 7 }, 10, 1, 'inventory') == false, 'unknown slot')\n"
-                + "assert(minecheck.moveItem({ recipe = 'minecraft:stick', slot = 0 }, 10, 1, 'inventory') == false, 'ingredient not in the container')\n"
+            "assert(minecheck.client.moveItem({ recipe = 'minecheck:nope', slot = 0 }, 10, 1, 'inventory') == false, 'unknown recipe')\n"
+                + "assert(minecheck.client.moveItem({ recipe = 'minecraft:stick', slot = 7 }, 10, 1, 'inventory') == false, 'unknown slot')\n"
+                + "assert(minecheck.client.moveItem({ recipe = 'minecraft:stick', slot = 0 }, 10, 1, 'inventory') == false, 'ingredient not in the container')\n"
                 // A malformed reference is a programming error, not a silent false.
-                + "local ok = pcall(function() minecheck.moveItem({ slot = 0 }, 10, 1, 'inventory') end)\n"
+                + "local ok = pcall(function() minecheck.client.moveItem({ slot = 0 }, 10, 1, 'inventory') end)\n"
                 + "assert(ok == false, 'a reference without recipe raises')\n"
                 // Viewer slots are display-only: naming one as the destination raises too.
-                + "local ok2, err = pcall(function() minecheck.moveItem(10, { recipe = 'minecraft:stick', slot = 0 }) end)\n"
+                + "local ok2, err = pcall(function() minecheck.client.moveItem(10, { recipe = 'minecraft:stick', slot = 0 }) end)\n"
                 + "assert(ok2 == false, 'a ghost destination raises')\n"
                 + "assert(string.find(err, 'display%-only') ~= nil, 'the error explains why: ' .. tostring(err))\n");
     runUntilFinished(engine, 20);
@@ -2739,14 +2741,14 @@ class ScriptEngineTest {
         engineWithViewer(
             client,
             viewer,
-            "local v = minecheck.recipeViewer()\n"
+            "local v = minecheck.client.recipeViewer()\n"
                 + "assert(v ~= nil, 'viewer available')\n"
                 + "assert(v.id == 'emi', 'viewer id: ' .. tostring(v.id))\n"
-                + "local slots = minecheck.getRecipeSlots('minecraft:stick')\n"
+                + "local slots = minecheck.client.getRecipeSlots('minecraft:stick')\n"
                 + "assert(#slots == 2, 'two ghost slots: ' .. #slots)\n"
                 + "assert(slots[1].index == 0 and slots[1].items[1] == 'minecraft:oak_planks')\n"
                 + "assert(#slots[2].items == 2, 'tag-backed slot lists its members')\n"
-                + "assert(#minecheck.getRecipeSlots('minecraft:unknown') == 0, 'unknown recipe -> empty')\n");
+                + "assert(#minecheck.client.getRecipeSlots('minecraft:unknown') == 0, 'unknown recipe -> empty')\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -2761,9 +2763,9 @@ class ScriptEngineTest {
         engineWithViewer(
             client,
             viewer,
-            "assert(minecheck.recipeViewer() == nil, 'no viewer -> nil')\n"
-                + "assert(#minecheck.getRecipeSlots('minecraft:stick') == 0, 'no viewer -> no slots')\n"
-                + "assert(minecheck.fillFromRecipe('minecraft:stick') == false, 'no viewer -> false')\n");
+            "assert(minecheck.client.recipeViewer() == nil, 'no viewer -> nil')\n"
+                + "assert(#minecheck.client.getRecipeSlots('minecraft:stick') == 0, 'no viewer -> no slots')\n"
+                + "assert(minecheck.client.fillFromRecipe('minecraft:stick') == false, 'no viewer -> false')\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -2778,8 +2780,8 @@ class ScriptEngineTest {
         engineWithViewer(
             client,
             viewer,
-            "assert(minecheck.fillFromRecipe('minecraft:stick') == true, 'default cap fills')\n"
-                + "assert(minecheck.fillFromRecipe('minecraft:stick', 8) == true, 'capped fill')\n");
+            "assert(minecheck.client.fillFromRecipe('minecraft:stick') == true, 'default cap fills')\n"
+                + "assert(minecheck.client.fillFromRecipe('minecraft:stick', 8) == true, 'capped fill')\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -2831,17 +2833,17 @@ class ScriptEngineTest {
         engineWithViewers(
             client,
             java.util.List.of(emi, jei),
-            "assert(minecheck.recipeViewer().id == 'emi', 'priority viewer is emi')\n"
-                + "assert(minecheck.recipeViewer('jei').id == 'jei', 'named viewer is jei')\n"
-                + "assert(minecheck.recipeViewer('rei') == nil, 'unknown viewer -> nil')\n"
+            "assert(minecheck.client.recipeViewer().id == 'emi', 'priority viewer is emi')\n"
+                + "assert(minecheck.client.recipeViewer('jei').id == 'jei', 'named viewer is jei')\n"
+                + "assert(minecheck.client.recipeViewer('rei') == nil, 'unknown viewer -> nil')\n"
                 + "assert(minecheck.isModLoaded('jei') == true, 'jei installed')\n"
                 + "assert(minecheck.isModLoaded('rei') == false, 'rei not installed')\n"
-                + "local slots = minecheck.getRecipeSlots('minecraft:stick', 'jei')\n"
+                + "local slots = minecheck.client.getRecipeSlots('minecraft:stick', 'jei')\n"
                 + "assert(#slots == 1 and slots[1].items[1] == 'birch', 'named viewer slots')\n"
-                + "assert(minecheck.getRecipeSlots('minecraft:stick')[1].items[1] == 'oak')\n"
-                + "assert(minecheck.fillFromRecipe('minecraft:stick', nil, 'emi') == true)\n"
-                + "assert(minecheck.fillFromRecipe('minecraft:stick', 8, 'jei') == false)\n"
-                + "assert(minecheck.fillFromRecipe('minecraft:stick', 8, 'rei') == false)\n");
+                + "assert(minecheck.client.getRecipeSlots('minecraft:stick')[1].items[1] == 'oak')\n"
+                + "assert(minecheck.client.fillFromRecipe('minecraft:stick', nil, 'emi') == true)\n"
+                + "assert(minecheck.client.fillFromRecipe('minecraft:stick', 8, 'jei') == false)\n"
+                + "assert(minecheck.client.fillFromRecipe('minecraft:stick', 8, 'rei') == false)\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -2857,11 +2859,11 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "assert(minecheck.isOnTitleScreen() == true, 'starts at the title screen')\n"
-                + "assert(minecheck.isInWorld() == false, 'not in a world yet')\n"
-                + "assert(minecheck.joinLocalWorld('world') == true, 'join the world')\n"
-                + "assert(minecheck.isInWorld() == true, 'in the world after joining')\n"
-                + "assert(minecheck.isOnTitleScreen() == false, 'no longer at the title screen')\n");
+            "assert(minecheck.client.isOnTitleScreen() == true, 'starts at the title screen')\n"
+                + "assert(minecheck.client.isInWorld() == false, 'not in a world yet')\n"
+                + "assert(minecheck.client.joinLocalWorld('world') == true, 'join the world')\n"
+                + "assert(minecheck.client.isInWorld() == true, 'in the world after joining')\n"
+                + "assert(minecheck.client.isOnTitleScreen() == false, 'no longer at the title screen')\n");
     runUntilFinished(engine, 20);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -2874,9 +2876,9 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "assert(minecheck.typeText('hello world') == true, 'no target types into the open field')\n"
-                + "assert(minecheck.typeText('hi', 'chat') == true, 'chat target types')\n"
-                + "assert(minecheck.typeText('give @s minecraft:stone 1', 'command') == true, 'command target types')\n");
+            "assert(minecheck.client.typeText('hello world') == true, 'no target types into the open field')\n"
+                + "assert(minecheck.client.typeText('hi', 'chat') == true, 'chat target types')\n"
+                + "assert(minecheck.client.typeText('give @s minecraft:stone 1', 'command') == true, 'command target types')\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -2896,7 +2898,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "assert(minecheck.typeText('hello', 'chat') == true, 'typed once the chat is up')\n");
+            "assert(minecheck.client.typeText('hello', 'chat') == true, 'typed once the chat is up')\n");
 
     // The script asks for the chat first; the typing itself is queued on the client thread.
     engine.tick();
@@ -2925,7 +2927,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "assert(minecheck.typeText('nowhere to go') == false, 'no text input -> false')\n");
+            "assert(minecheck.client.typeText('nowhere to go') == false, 'no text input -> false')\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -2939,7 +2941,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "assert(minecheck.reloadResources() == true, 'reload finished')\n");
+            "assert(minecheck.client.reloadResources() == true, 'reload finished')\n");
     engine.tick(); // request issued, first unsettled poll yields
     assertFalse(engine.isFinished());
     runUntilFinished(engine, 10);
@@ -2957,7 +2959,7 @@ class ScriptEngineTest {
         engine(
             client,
             new ConfigData("", null, "exit", 2),
-            "assert(minecheck.reloadResources() == false, 'timeout -> false')\n",
+            "assert(minecheck.client.reloadResources() == false, 'timeout -> false')\n",
             clock);
     // The fake reports unsettled until its counter runs out; without a settle the script must time
     // out at the 2s default rather than hang.
@@ -2976,7 +2978,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "assert(minecheck.clickGui(4, 4) == false, 'no screen -> false')\n");
+            "assert(minecheck.client.clickGui(4, 4) == false, 'no screen -> false')\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -2989,7 +2991,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local r = minecheck.runCommand('fill ~ ~ ~1 ~8 ~ ~8 minecraft:iron_block')\n"
+            "local r = minecheck.client.runCommand('fill ~ ~ ~1 ~8 ~ ~8 minecraft:iron_block')\n"
                 + "assert(r.success, 'client runCommand should succeed')\n"
                 + "assert(r.result == 0, 'client result count is 0: ' .. tostring(r.result))\n");
     runUntilFinished(engine, 10);
@@ -3006,32 +3008,32 @@ class ScriptEngineTest {
         serverEngine(
             server,
             ConfigData.defaults(),
-            "local ok, err = pcall(function() minecheck.openScreen('beacon', { x = 0, y = 1, z = 0 }) end)\n"
+            "local ok, err = pcall(function() minecheck.client.openScreen('beacon', { x = 0, y = 1, z = 0 }) end)\n"
                 + "assert(not ok, 'openScreen on server should fail')\n"
                 + "assert(err:find('client%-only') ~= nil, 'error should mention client-only: ' .. tostring(err))\n"
-                + "local ok2, err2 = pcall(function() minecheck.getSlot(0) end)\n"
+                + "local ok2, err2 = pcall(function() minecheck.client.getSlot(0) end)\n"
                 + "assert(not ok2 and err2:find('client%-only') ~= nil)\n"
-                + "local ok3, err3 = pcall(function() minecheck.isScreenOpen() end)\n"
+                + "local ok3, err3 = pcall(function() minecheck.client.isScreenOpen() end)\n"
                 + "assert(not ok3 and err3:find('client%-only') ~= nil)\n"
-                + "local ok4, err4 = pcall(function() minecheck.clickGui(1, 1) end)\n"
+                + "local ok4, err4 = pcall(function() minecheck.client.clickGui(1, 1) end)\n"
                 + "assert(not ok4 and err4:find('client%-only') ~= nil)\n"
-                + "local ok5, err5 = pcall(function() minecheck.moveItem(36, 0) end)\n"
+                + "local ok5, err5 = pcall(function() minecheck.client.moveItem(36, 0) end)\n"
                 + "assert(not ok5 and err5:find('client%-only') ~= nil)\n"
-                + "local ok6, err6 = pcall(function() minecheck.typeText('hi', 'chat') end)\n"
+                + "local ok6, err6 = pcall(function() minecheck.client.typeText('hi', 'chat') end)\n"
                 + "assert(not ok6 and err6:find('client%-only') ~= nil)\n"
-                + "local ok7, err7 = pcall(function() minecheck.getBlock({ x = 0, y = 64, z = 0 }) end)\n"
+                + "local ok7, err7 = pcall(function() minecheck.client.getBlock({ x = 0, y = 64, z = 0 }) end)\n"
                 + "assert(not ok7 and err7:find('client%-only') ~= nil)\n"
-                + "local ok8, err8 = pcall(function() minecheck.recipeViewer() end)\n"
+                + "local ok8, err8 = pcall(function() minecheck.client.recipeViewer() end)\n"
                 + "assert(not ok8 and err8:find('client%-only') ~= nil)\n"
-                + "local ok9, err9 = pcall(function() minecheck.getRecipeSlots('minecraft:stick') end)\n"
+                + "local ok9, err9 = pcall(function() minecheck.client.getRecipeSlots('minecraft:stick') end)\n"
                 + "assert(not ok9 and err9:find('client%-only') ~= nil)\n"
-                + "local ok10, err10 = pcall(function() minecheck.fillFromRecipe('minecraft:stick') end)\n"
+                + "local ok10, err10 = pcall(function() minecheck.client.fillFromRecipe('minecraft:stick') end)\n"
                 + "assert(not ok10 and err10:find('client%-only') ~= nil)\n"
-                + "local ok11, err11 = pcall(function() minecheck.reloadResources() end)\n"
+                + "local ok11, err11 = pcall(function() minecheck.client.reloadResources() end)\n"
                 + "assert(not ok11 and err11:find('client%-only') ~= nil)\n"
-                + "local ok12, err12 = pcall(function() minecheck.isInWorld() end)\n"
+                + "local ok12, err12 = pcall(function() minecheck.client.isInWorld() end)\n"
                 + "assert(not ok12 and err12:find('client%-only') ~= nil)\n"
-                + "local ok13, err13 = pcall(function() minecheck.isOnTitleScreen() end)\n"
+                + "local ok13, err13 = pcall(function() minecheck.client.isOnTitleScreen() end)\n"
                 + "assert(not ok13 and err13:find('client%-only') ~= nil)\n",
             new AtomicLong(0));
     runUntilFinished(engine, 10);
@@ -3046,10 +3048,10 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local ok, err = pcall(function() minecheck.spawnEntity('minecraft:cow', { x = 0, y = 64, z = 0 }) end)\n"
+            "local ok, err = pcall(function() minecheck.server.spawnEntity('minecraft:cow', { x = 0, y = 64, z = 0 }) end)\n"
                 + "assert(not ok, 'spawnEntity on client should fail')\n"
                 + "assert(err:find('server%-only') ~= nil, 'error should mention server-only: ' .. tostring(err))\n"
-                + "local ok2, err2 = pcall(function() minecheck.spawnBlock('minecraft:stone', { x = 0, y = 64, z = 0 }) end)\n"
+                + "local ok2, err2 = pcall(function() minecheck.server.spawnBlock('minecraft:stone', { x = 0, y = 64, z = 0 }) end)\n"
                 + "assert(not ok2, 'spawnBlock on client should fail')\n"
                 + "assert(err2:find('server%-only') ~= nil)\n");
     runUntilFinished(engine, 10);
@@ -3115,12 +3117,12 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local ok = minecheck.joinLocalWorld('test')\n"
+            "local ok = minecheck.client.joinLocalWorld('test')\n"
                 + "assert(ok)\n"
-                + "local d = minecheck.disconnect()\n"
+                + "local d = minecheck.client.disconnect()\n"
                 + "assert(d, 'disconnect failed')\n"
-                + "assert(minecheck.isOnTitleScreen(), 'disconnect returns to the title screen')\n"
-                + "assert(not minecheck.isInWorld(), 'disconnect leaves the world')\n"
+                + "assert(minecheck.client.isOnTitleScreen(), 'disconnect returns to the title screen')\n"
+                + "assert(not minecheck.client.isInWorld(), 'disconnect leaves the world')\n"
                 + "assert(minecheck.config() ~= nil)\n");
     runUntilFinished(engine, 50);
     assertTrue(engine.isFinished(), "coordinator disconnect should finish");
@@ -3218,17 +3220,17 @@ class ScriptEngineTest {
             client,
             ConfigData.defaults(),
             "local phase = 0\n"
-                + "local p1 = minecheck.createWorld({ name = 'w1' })\n"
+                + "local p1 = minecheck.client.createWorld({ name = 'w1' })\n"
                 + "assert(p1)\n"
-                + "local d1 = minecheck.disconnect()\n"
+                + "local d1 = minecheck.client.disconnect()\n"
                 + "assert(d1)\n"
-                + "local p2 = minecheck.joinLocalWorld('w1', 30)\n"
+                + "local p2 = minecheck.client.joinLocalWorld('w1', 30)\n"
                 + "assert(p2)\n"
-                + "local d2 = minecheck.disconnect()\n"
+                + "local d2 = minecheck.client.disconnect()\n"
                 + "assert(d2)\n"
-                + "local p3 = minecheck.joinServer('localhost:25565', 30)\n"
+                + "local p3 = minecheck.client.joinServer('localhost:25565', 30)\n"
                 + "assert(p3)\n"
-                + "minecheck.quit()\n");
+                + "minecheck.client.quit()\n");
     runUntilFinished(engine, 120);
     assertTrue(engine.isFinished(), "coordinator should finish");
     assertFalse(engine.isFailed());
@@ -3542,14 +3544,14 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "assert(minecheck.getWorldTime() == 6000, 'the time it started at')\n"
-                + "assert(minecheck.setWorldTime(18000), 'the client owns its world')\n"
-                + "assert(minecheck.getWorldTime() == 18000, 'time set')\n"
-                + "assert(minecheck.getWeather() == 'clear', 'clear to begin with')\n"
-                + "assert(minecheck.setWeather('rain'), 'weather set')\n"
-                + "assert(minecheck.getWeather() == 'rain', 'rain afterwards')\n"
-                + "assert(minecheck.setWeather('THUNDER'), 'weather names are case-insensitive')\n"
-                + "assert(minecheck.getWeather() == 'thunder')\n");
+            "assert(minecheck.client.getWorldTime() == 6000, 'the time it started at')\n"
+                + "assert(minecheck.client.setWorldTime(18000), 'the client owns its world')\n"
+                + "assert(minecheck.client.getWorldTime() == 18000, 'time set')\n"
+                + "assert(minecheck.client.getWeather() == 'clear', 'clear to begin with')\n"
+                + "assert(minecheck.client.setWeather('rain'), 'weather set')\n"
+                + "assert(minecheck.client.getWeather() == 'rain', 'rain afterwards')\n"
+                + "assert(minecheck.client.setWeather('THUNDER'), 'weather names are case-insensitive')\n"
+                + "assert(minecheck.client.getWeather() == 'thunder')\n");
 
     runUntilFinished(engine, 10);
 
@@ -3565,8 +3567,8 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "assert(not minecheck.setWorldTime(18000), 'the clock belongs to the other process')\n"
-                + "assert(not minecheck.setWeather('rain'), 'and so does the weather')\n");
+            "assert(not minecheck.client.setWorldTime(18000), 'the clock belongs to the other process')\n"
+                + "assert(not minecheck.client.setWeather('rain'), 'and so does the weather')\n");
 
     runUntilFinished(engine, 10);
 
@@ -3580,7 +3582,7 @@ class ScriptEngineTest {
         engine(
             new FakeClient(),
             ConfigData.defaults(),
-            "local ok, err = pcall(function() minecheck.setWeather('snow') end)\n"
+            "local ok, err = pcall(function() minecheck.client.setWeather('snow') end)\n"
                 + "assert(not ok, 'an unknown weather must raise')\n"
                 + "assert(string.find(err, 'snow', 1, true), err)\n");
 
@@ -3597,12 +3599,12 @@ class ScriptEngineTest {
         serverEngine(
             server,
             ConfigData.defaults(),
-            "assert(minecheck.getWorldTime() == 6000)\n"
-                + "assert(minecheck.setWorldTime(1000))\n"
-                + "assert(minecheck.getWorldTime() == 1000)\n"
-                + "assert(minecheck.getWeather() == 'clear')\n"
-                + "assert(minecheck.setWeather('thunder'))\n"
-                + "assert(minecheck.getWeather() == 'thunder')\n",
+            "assert(minecheck.client.getWorldTime() == 6000)\n"
+                + "assert(minecheck.client.setWorldTime(1000))\n"
+                + "assert(minecheck.client.getWorldTime() == 1000)\n"
+                + "assert(minecheck.client.getWeather() == 'clear')\n"
+                + "assert(minecheck.client.setWeather('thunder'))\n"
+                + "assert(minecheck.client.getWeather() == 'thunder')\n",
             new AtomicLong(0));
 
     runUntilFinished(engine, 10);
@@ -3679,7 +3681,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local r = minecheck.press('key.jump')\n"
+            "local r = minecheck.client.press('key.jump')\n"
                 + "assert(r.pressed, 'press should succeed')\n"
                 + "assert(r.held == nil, 'tap returns no held key')\n");
     runUntilFinished(engine, 10);
@@ -3697,7 +3699,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local r = minecheck.press('key.jump', 2)\n"
+            "local r = minecheck.client.press('key.jump', 2)\n"
                 + "assert(r.pressed)\n"
                 + "assert(not r.held, 'hold timeout should report held=false')\n"
                 + "assert(r.released == 'timeout', 'hold should release on timeout')\n",
@@ -3723,7 +3725,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local r = minecheck.press('key.jump', function() return true end)\n"
+            "local r = minecheck.client.press('key.jump', function() return true end)\n"
                 + "assert(r.released == 'cond', 'released on cond')\n",
             clock);
 
@@ -3746,7 +3748,7 @@ class ScriptEngineTest {
             client,
             ConfigData.defaults(),
             "local n = 0\n"
-                + "local r = minecheck.press('key.jump', nil, function() n = n + 1; return n >= 3 end)\n"
+                + "local r = minecheck.client.press('key.jump', nil, function() n = n + 1; return n >= 3 end)\n"
                 + "assert(r.pressed)\n"
                 + "assert(r.held, 'condition should report held=true')\n"
                 + "assert(r.released == 'cond', 'condition release should report cond')\n",
@@ -3769,7 +3771,7 @@ class ScriptEngineTest {
         engine(
             client,
             new ConfigData("", null, "exit", 3),
-            "local r = minecheck.press('key.jump', nil, function() return false end)\n"
+            "local r = minecheck.client.press('key.jump', nil, function() return false end)\n"
                 + "assert(r.pressed)\n"
                 + "assert(not r.held, 'timeout should report held=false')\n"
                 + "assert(r.released == 'timeout')\n",
@@ -3791,7 +3793,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local r = minecheck.press('key.nonexistent')\n"
+            "local r = minecheck.client.press('key.nonexistent')\n"
                 + "assert(not r.pressed, 'unresolved key should report pressed=false')\n"
                 + "assert(not r.held)\n");
     runUntilFinished(engine, 10);
@@ -3808,7 +3810,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local r = minecheck.pressCombination({ 'key.sneak', 'key.jump' })\n"
+            "local r = minecheck.client.pressCombination({ 'key.sneak', 'key.jump' })\n"
                 + "assert(r.pressed)\n"
                 + "assert(r.held == nil)\n");
     runUntilFinished(engine, 10);
@@ -3828,7 +3830,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local r = minecheck.pressCombination({ 'key.sneak', 'key.jump' })\n"
+            "local r = minecheck.client.pressCombination({ 'key.sneak', 'key.jump' })\n"
                 + "assert(not r.pressed, 'combination with unresolved key should fail')\n"
                 + "assert(r.held == false, 'a failed combination holds nothing')\n");
     runUntilFinished(engine, 10);
@@ -3847,7 +3849,9 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local r = minecheck.mouse(0)\n" + "assert(r.pressed)\n" + "assert(r.held == nil)\n");
+            "local r = minecheck.client.mouse(0)\n"
+                + "assert(r.pressed)\n"
+                + "assert(r.held == nil)\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -3864,7 +3868,7 @@ class ScriptEngineTest {
             client,
             ConfigData.defaults(),
             "local n = 0\n"
-                + "local r = minecheck.mouse(1, nil, function() n = n + 1; return n >= 3 end)\n"
+                + "local r = minecheck.client.mouse(1, nil, function() n = n + 1; return n >= 3 end)\n"
                 + "assert(r.pressed)\n"
                 + "assert(r.held)\n"
                 + "assert(r.released == 'cond')\n",
@@ -3885,7 +3889,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local p = minecheck.getPlayer()\n"
+            "local p = minecheck.client.getPlayer()\n"
                 + "assert(p ~= nil, 'player should exist')\n"
                 + "assert(p.name == 'Dev')\n"
                 + "assert(p.pos.x == 8.5 and p.pos.y == 65.0 and p.pos.z == 8.5)\n"
@@ -3903,7 +3907,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local p = minecheck.getPlayer()\n"
+            "local p = minecheck.client.getPlayer()\n"
                 + "assert(p == nil, 'no player outside a world')\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
@@ -3915,7 +3919,9 @@ class ScriptEngineTest {
     FakeClient client = new FakeClient();
     ScriptEngine engine =
         engine(
-            client, ConfigData.defaults(), "local ok = minecheck.look(90, 0)\n" + "assert(ok)\n");
+            client,
+            ConfigData.defaults(),
+            "local ok = minecheck.client.look(90, 0)\n" + "assert(ok)\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -3931,7 +3937,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local ok = minecheck.lookAt(8, 64, 8)\n" + "assert(ok)\n");
+            "local ok = minecheck.client.lookAt(8, 64, 8)\n" + "assert(ok)\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -3948,8 +3954,8 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local p = minecheck.getPlayer()\n"
-                + "local t = minecheck.getTargetBlock(p)\n"
+            "local p = minecheck.client.getPlayer()\n"
+                + "local t = minecheck.client.getTargetBlock(p)\n"
                 + "assert(t ~= nil, 'should hit the block below')\n"
                 + "assert(t.x == 8 and t.y == 64 and t.z == 8)\n");
     runUntilFinished(engine, 10);
@@ -3964,7 +3970,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local t = minecheck.getTargetBlock({ name = 'Stranger' })\n"
+            "local t = minecheck.client.getTargetBlock({ name = 'Stranger' })\n"
                 + "assert(t == nil, 'unknown entity should miss')\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
@@ -3978,7 +3984,7 @@ class ScriptEngineTest {
         engine(
             client,
             ConfigData.defaults(),
-            "local ok = minecheck.keyPress('key.jump')\n" + "assert(ok)\n");
+            "local ok = minecheck.client.keyPress('key.jump')\n" + "assert(ok)\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -3991,7 +3997,9 @@ class ScriptEngineTest {
     FakeClient client = new FakeClient();
     ScriptEngine engine =
         engine(
-            client, ConfigData.defaults(), "local ok = minecheck.mousePress(2)\n" + "assert(ok)\n");
+            client,
+            ConfigData.defaults(),
+            "local ok = minecheck.client.mousePress(2)\n" + "assert(ok)\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
@@ -4006,7 +4014,7 @@ class ScriptEngineTest {
         serverEngine(
             server,
             ConfigData.defaults(),
-            "local ok, err = pcall(function() minecheck.press('key.jump') end)\n"
+            "local ok, err = pcall(function() minecheck.client.press('key.jump') end)\n"
                 + "assert(not ok, 'press on server should fail')\n"
                 + "assert(err:find('client%-only') ~= nil, 'error should mention client-only: ' .. tostring(err))\n",
             new AtomicLong(0));

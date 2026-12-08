@@ -10,7 +10,8 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 /**
  * Drops the server loop's fifty-millisecond cadence while a script asked for uncapped ticks, so a
  * tick starts as soon as the previous one finished and throughput is whatever the machine's
- * milliseconds-per-tick allow.
+ * milliseconds-per-tick allow. It also carries the other direction: a run with {@code
+ * MINECHECK_TARGET_TPS} set paces to that rate through {@link TickClock#paceToTarget}.
  *
  * <p>1.21 no longer spells the wait as a {@code Thread.sleep} inside {@code runServer}: the loop
  * ends each tick in {@code runTasksTillTickEnd}, whose blocking {@code runTasks(condition)} call is
@@ -43,5 +44,10 @@ public class ServerPacingMixin {
     // The wait also ends when the server is no longer running: a server halted while parked here
     // would otherwise keep its thread (and the whole JVM) alive after the client has stopped.
     server.runTasks(() -> condition.getAsBoolean() || !server.isRunning());
+    // A watched run can ask for a rate slower than vanilla's (`MINECHECK_TARGET_TPS`). That time is
+    // slept after this wait, never instead of it: the call above also drains the server's task
+    // queue
+    // for the tick, and a hook that replaced it would stall world setup.
+    clock.paceToTarget(() -> condition.getAsBoolean() || !server.isRunning());
   }
 }

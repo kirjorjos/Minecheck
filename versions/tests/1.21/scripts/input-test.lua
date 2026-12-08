@@ -17,8 +17,8 @@
 -- Forge dev clients stop on FML's "mod loading warnings" screen instead of the title screen. Dismiss
 -- it before anything else: the button is `fml.button.continue.launch`. On a loader that never shows
 -- that screen this matches nothing and does nothing.
-if minecheck.clickGui("Proceed to main menu", 0, 1) then
-  minecheck.expect(minecheck.waitFor(minecheck.isOnTitleScreen, 30), "dismissed the mod-loading screen")
+if minecheck.client.clickGui("Proceed to main menu", 0, 1) then
+  minecheck.expect(minecheck.waitFor(minecheck.client.isOnTitleScreen, 30), "dismissed the mod-loading screen")
 end
 
 local function expect(cond, name)
@@ -36,14 +36,14 @@ end
 
 -- A phase attaches to the world the coordinator already opened; on its own it still creates one.
 local phase = _G.MINECHECK_PHASE ~= nil
-if not minecheck.isInWorld() then
-  expect(minecheck.createWorld({ name = "minecheck_world", seed = 42 }), "created superflat world")
+if not minecheck.client.isInWorld() then
+  expect(minecheck.client.createWorld({ name = "minecheck_world", seed = 42 }), "created superflat world")
 end
 
-local settled = minecheck.waitFor(minecheck.worldGenSettled, 90)
+local settled = minecheck.waitFor(minecheck.client.worldGenSettled, 90)
 expect(settled, "worldgen settled")
 
-local start = minecheck.getPlayer()
+local start = minecheck.client.getPlayer()
 expect(start ~= nil, "player exists")
 local startY = math.floor(start.pos.y + 0.5)
 minecheck.log("input test: start y = " .. startY)
@@ -56,15 +56,15 @@ minecheck.log("input test: start y = " .. startY)
 -- never rose more than 0.25 of a block while the key was held, though a jump did happen on the
 -- server). On the settled surface nothing is pending, so the arc is the client's own.
 local function aboveSurface()
-  local p = minecheck.getPlayer()
+  local p = minecheck.client.getPlayer()
   return p ~= nil and p.pos.y > startY + 0.5
 end
-local jumped = minecheck.press("key.jump", 5, aboveSurface)
+local jumped = minecheck.client.press("key.jump", 5, aboveSurface)
 expect(jumped ~= nil and jumped.pressed, "space jump")
 expect(jumped ~= nil and jumped.released == "cond", "jump observed leaving the ground")
 expect(
   minecheck.waitFor(function()
-    local p = minecheck.getPlayer()
+    local p = minecheck.client.getPlayer()
     return p ~= nil and p.pos.y <= startY + 0.05
   end, 10),
   "player landed back on the surface"
@@ -72,7 +72,7 @@ expect(
 
 -- --- mouse: pick + break the block under the player -------------------------
 
-minecheck.look(90, 0) -- straight down
+minecheck.client.look(90, 0) -- straight down
 -- The rotation is applied on the client thread and the crosshair is raycast from the camera, so
 -- wait for it to land instead of giving the change a fixed 0.3 s to happen. The wait names the
 -- exact block the choreography below acts on, x/z included: "a block under the crosshair" is
@@ -80,7 +80,7 @@ minecheck.look(90, 0) -- straight down
 local feetBlock = { x = math.floor(start.pos.x), y = startY - 1, z = math.floor(start.pos.z) }
 expect(
   minecheck.waitFor(function()
-    local hit = minecheck.getTargetBlock(start)
+    local hit = minecheck.client.getTargetBlock(start)
     return hit ~= nil and hit.x == feetBlock.x and hit.y == feetBlock.y and hit.z == feetBlock.z
   end, 5),
   "the crosshair landed on the block below the player"
@@ -89,18 +89,18 @@ expect(
 -- raycast above, so a rotation the script can already see is not yet a crosshair a click can use.
 expect(
   minecheck.waitFor(function()
-    local hit = minecheck.getCrosshairBlock()
+    local hit = minecheck.client.getCrosshairBlock()
     return hit ~= nil and hit.x == feetBlock.x and hit.y == feetBlock.y and hit.z == feetBlock.z
   end, 30),
-  "the renderer's crosshair reached the block below (crosshair on " .. blockLabel(minecheck.getCrosshairBlock()) .. ")"
+  "the renderer's crosshair reached the block below (crosshair on " .. blockLabel(minecheck.client.getCrosshairBlock()) .. ")"
 )
 
-local target = minecheck.getTargetBlock(start)
+local target = minecheck.client.getTargetBlock(start)
 expect(target ~= nil, "crosshair on a block when looking down")
 expect(target.y == startY - 1, "crosshair on the block below the player")
 minecheck.log("input test: target block y = " .. target.y)
 
-local pickedBlock = minecheck.getBlock(target)
+local pickedBlock = minecheck.client.getBlock(target)
 expect(pickedBlock ~= nil and pickedBlock.id ~= "minecraft:air", "read the block the crosshair is on")
 
 -- Creative is deliberate: pick-block (middle click) puts the block type in hand with no drops
@@ -128,10 +128,10 @@ local HOTBAR_FIRST = CHEST_SLOTS + PLAYER_SLOTS
 -- only ever copy the ground block into the hand.
 local chestPos = { x = target.x, y = target.y + 3, z = target.z }
 local chestAim = { x = chestPos.x + 0.5, y = chestPos.y + 0.5, z = chestPos.z + 0.5 }
-minecheck.runCommand("setblock " .. chestPos.x .. " " .. chestPos.y .. " " .. chestPos.z .. " minecraft:chest")
+minecheck.client.runCommand("setblock " .. chestPos.x .. " " .. chestPos.y .. " " .. chestPos.z .. " minecraft:chest")
 expect(
   minecheck.waitFor(function()
-    local b = minecheck.getBlock(chestPos)
+    local b = minecheck.client.getBlock(chestPos)
     return b ~= nil and b.id == "minecraft:chest"
   end, 10),
   "chest placed above the player's head"
@@ -143,9 +143,9 @@ expect(
 -- by aiming back down and waiting for the crosshair itself, the batch is allowed to land before the
 -- read moves the camera, and the read selects the slot the picked block landed in.
 local function aimBackDown()
-  minecheck.look(90, 0)
+  minecheck.client.look(90, 0)
   return minecheck.waitFor(function()
-    local hit = minecheck.getCrosshairBlock()
+    local hit = minecheck.client.getCrosshairBlock()
     return hit ~= nil and hit.x == target.x and hit.y == target.y and hit.z == target.z
   end, 30)
 end
@@ -155,7 +155,7 @@ local function hotbarSlotHolding(itemId)
   local found = nil
   minecheck.waitFor(function()
     for i = HOTBAR_FIRST, HOTBAR_FIRST + 8 do
-      local s = minecheck.getSlot(i, "chest")
+      local s = minecheck.client.getSlot(i, "chest")
       if s ~= nil and not s.empty and s.id == itemId then
         found = i
         return true
@@ -171,27 +171,27 @@ end
 -- on the chest puts a chest in the hand exactly that way. Select the slot the block was found in, by
 -- its hotbar number key, so the hand is the block the assertion below is about.
 local function handHolds(itemId)
-  local opened = minecheck.openScreen("chest", chestAim, 10)
+  local opened = minecheck.client.openScreen("chest", chestAim, 10)
   local found = nil
   if opened then
     found = hotbarSlotHolding(itemId)
-    minecheck.press("Escape")
+    minecheck.client.press("Escape")
   end
   -- The presses are meant for the world: a screen that stayed open takes them as slot clicks.
   local closed = minecheck.waitFor(function()
-    return not minecheck.isScreenOpen()
+    return not minecheck.client.isScreenOpen()
   end, 5)
   local aimed = aimBackDown()
   if not (opened and found ~= nil and closed and aimed) then
     return false
   end
-  return minecheck.keyPress("key.hotbar." .. (found - HOTBAR_FIRST + 1))
+  return minecheck.client.keyPress("key.hotbar." .. (found - HOTBAR_FIRST + 1))
 end
 
 local picked = false
 for _ = 1, 3 do
   for _ = 1, 20 do
-    minecheck.mousePress(2)
+    minecheck.client.mousePress(2)
   end
   -- The read moves the camera to the chest: let the batch land first, so no press is spent on the
   -- chest once it does.
@@ -201,7 +201,7 @@ for _ = 1, 3 do
     break
   end
   minecheck.waitFor(function()
-    local hit = minecheck.getTargetBlock(start)
+    local hit = minecheck.client.getTargetBlock(start)
     return hit ~= nil and hit.x == target.x and hit.y == target.y and hit.z == target.z
   end, 5)
 end
@@ -212,10 +212,10 @@ expect(picked, "middle-click put the picked block in the selected hotbar slot")
 -- says nothing about what the next press will hit. Wait for the crosshair itself.
 expect(
   minecheck.waitFor(function()
-    local hit = minecheck.getCrosshairBlock()
+    local hit = minecheck.client.getCrosshairBlock()
     return hit ~= nil and hit.x == target.x and hit.y == target.y and hit.z == target.z
   end, 30),
-  "the crosshair reached the block below (crosshair on " .. blockLabel(minecheck.getCrosshairBlock()) .. ")"
+  "the crosshair reached the block below (crosshair on " .. blockLabel(minecheck.client.getCrosshairBlock()) .. ")"
 )
 
 -- Break the block *beside* the player's column rather than the one under its feet. A tap is only
@@ -224,14 +224,14 @@ expect(
 -- feet went to startY-2) and drops the camera below the surface. Beside the player the second break
 -- is harmless — its column is never stood on.
 local dugPos = { x = target.x, y = target.y, z = target.z - 1 }
-minecheck.lookAt(dugPos.x + 0.5, dugPos.y + 1.0, dugPos.z + 0.5)
+minecheck.client.lookAt(dugPos.x + 0.5, dugPos.y + 1.0, dugPos.z + 0.5)
 -- lookAt is dispatched to the client thread; wait for the crosshair to arrive rather than assuming
 -- 0.2 s is enough for the rotation to apply.
 minecheck.waitFor(function()
-  local hit = minecheck.getTargetBlock(minecheck.getPlayer())
+  local hit = minecheck.client.getTargetBlock(minecheck.client.getPlayer())
   return hit ~= nil and hit.x == dugPos.x and hit.y == dugPos.y and hit.z == dugPos.z
 end, 5)
-local dugAim = minecheck.getTargetBlock(minecheck.getPlayer())
+local dugAim = minecheck.client.getTargetBlock(minecheck.client.getPlayer())
 expect(
   dugAim ~= nil and dugAim.x == dugPos.x and dugAim.y == dugPos.y and dugAim.z == dugPos.z,
   "aimed at the surface block beside the player"
@@ -240,22 +240,22 @@ expect(
 -- itself to carry the block before spending a press on it.
 expect(
   minecheck.waitFor(function()
-    local hit = minecheck.getCrosshairBlock()
+    local hit = minecheck.client.getCrosshairBlock()
     return hit ~= nil and hit.x == dugPos.x and hit.y == dugPos.y and hit.z == dugPos.z
   end, 30),
-  "the crosshair reached the block to break (crosshair on " .. blockLabel(minecheck.getCrosshairBlock()) .. ")"
+  "the crosshair reached the block to break (crosshair on " .. blockLabel(minecheck.client.getCrosshairBlock()) .. ")"
 )
 local broke = false
 for _ = 1, 20 do
-  local b = minecheck.getBlock(dugPos)
+  local b = minecheck.client.getBlock(dugPos)
   if b ~= nil and b.id == "minecraft:air" then
     broke = true
     break
   end
-  minecheck.mousePress(0)
+  minecheck.client.mousePress(0)
 end
 expect(broke, "left-click broke the block beside the player")
-local afterBreak = minecheck.getPlayer()
+local afterBreak = minecheck.client.getPlayer()
 expect(
   math.abs(afterBreak.pos.y - start.pos.y) < 0.05,
   string.format("player stayed on the surface after the break (y %.2f, was %.2f)", afterBreak.pos.y, start.pos.y)
@@ -270,23 +270,23 @@ local placePos = { x = besidePos.x, y = besidePos.y + 1, z = besidePos.z }
 -- The step asserts a click put a block in that cell, so the cell has to start empty: anything
 -- already there would be read as the placed block and reported as the wrong one.
 local function placeCellFree()
-  local b = minecheck.getBlock(placePos)
+  local b = minecheck.client.getBlock(placePos)
   return b ~= nil and b.id == "minecraft:air"
 end
 if not placeCellFree() then
-  local before = minecheck.getBlock(placePos)
-  minecheck.runCommand("setblock " .. placePos.x .. " " .. placePos.y .. " " .. placePos.z .. " minecraft:air")
+  local before = minecheck.client.getBlock(placePos)
+  minecheck.client.runCommand("setblock " .. placePos.x .. " " .. placePos.y .. " " .. placePos.z .. " minecraft:air")
   expect(
     minecheck.waitFor(placeCellFree, 10),
     "the cell above the block beside the player starts empty (was " .. tostring(before and before.id) .. ")"
   )
 end
-minecheck.lookAt(besidePos.x + 0.5, besidePos.y + 1.0, besidePos.z + 0.5)
+minecheck.client.lookAt(besidePos.x + 0.5, besidePos.y + 1.0, besidePos.z + 0.5)
 minecheck.waitFor(function()
-  local hit = minecheck.getTargetBlock(minecheck.getPlayer())
+  local hit = minecheck.client.getTargetBlock(minecheck.client.getPlayer())
   return hit ~= nil and hit.x == besidePos.x and hit.y == besidePos.y and hit.z == besidePos.z
 end, 5)
-local besideAim = minecheck.getTargetBlock(minecheck.getPlayer())
+local besideAim = minecheck.client.getTargetBlock(minecheck.client.getPlayer())
 expect(
   besideAim ~= nil and besideAim.x == besidePos.x and besideAim.y == besidePos.y and besideAim.z == besidePos.z,
   "aimed at the block the placed block goes beside"
@@ -296,10 +296,10 @@ expect(
 -- the block first makes the press the last step rather than a retry.
 expect(
   minecheck.waitFor(function()
-    local hit = minecheck.getCrosshairBlock()
+    local hit = minecheck.client.getCrosshairBlock()
     return hit ~= nil and hit.x == besidePos.x and hit.y == besidePos.y and hit.z == besidePos.z
   end, 30),
-  "the crosshair reached the block to place beside (crosshair on " .. blockLabel(minecheck.getCrosshairBlock()) .. ")"
+  "the crosshair reached the block to place beside (crosshair on " .. blockLabel(minecheck.client.getCrosshairBlock()) .. ")"
 )
 
 -- Use is a *held* input, not an edge: the game reads the use button while it is down, so a one-tick
@@ -310,12 +310,12 @@ expect(
 -- so an attempt spent on a frame that raycast a different block places where this loop is not
 -- looking. A refusal then costs a tick rather than the attempt.
 local function crosshairOn(pos)
-  local hit = minecheck.getCrosshairBlock()
+  local hit = minecheck.client.getCrosshairBlock()
   return hit ~= nil and hit.x == pos.x and hit.y == pos.y and hit.z == pos.z
 end
 local placedBlock = nil
 for attempt = 1, 20 do
-  local b = minecheck.getBlock(placePos)
+  local b = minecheck.client.getBlock(placePos)
   if b ~= nil and b.id ~= "minecraft:air" then
     placedBlock = b
     break
@@ -323,13 +323,13 @@ for attempt = 1, 20 do
   minecheck.waitFor(function()
     return crosshairOn(besidePos)
   end, 10)
-  minecheck.mouse(1, 0.25)
+  minecheck.client.mouse(1, 0.25)
 end
-local restingAfterPlace = minecheck.getPlayer()
+local restingAfterPlace = minecheck.client.getPlayer()
 expect(
   placedBlock ~= nil,
   "right-click placed the block (20 holds; crosshair on "
-    .. blockLabel(minecheck.getCrosshairBlock())
+    .. blockLabel(minecheck.client.getCrosshairBlock())
     .. ", target cell "
     .. blockLabel(placePos)
     .. ", player at "
@@ -341,7 +341,7 @@ expect(
   "the placed block is the picked block (got " .. tostring(placedBlock and placedBlock.id) .. ")"
 )
 
-local resting = minecheck.getPlayer()
+local resting = minecheck.client.getPlayer()
 local restingY = math.floor(resting.pos.y + 0.5)
 expect(restingY == startY, "player stayed on the surface after the place (got " .. restingY .. ")")
 minecheck.log("input test: final y = " .. restingY)
@@ -371,7 +371,7 @@ end
 -- control back to the game rather than only look like they did.
 minecheck.wait()
 minecheck.wait(0.05)
-expect(minecheck.isInWorld(), "still in the world after wait()")
+expect(minecheck.client.isInWorld(), "still in the world after wait()")
 
 -- sleepUntil is the waitFor alias, timeout result included.
 expect(
@@ -385,17 +385,17 @@ expect(minecheck.sleepUntil(function()
 end, 0.3) == false, "sleepUntil returns false on timeout")
 
 -- lookAt: aim at a point below the feet and confirm the crosshair lands on the block under them.
-local standing = minecheck.getPlayer()
+local standing = minecheck.client.getPlayer()
 local feetY = math.floor(standing.pos.y + 0.5)
-expect(minecheck.lookAt(standing.pos.x, standing.pos.y - 2.0, standing.pos.z), "lookAt aimed")
+expect(minecheck.client.lookAt(standing.pos.x, standing.pos.y - 2.0, standing.pos.z), "lookAt aimed")
 -- Same as the look-down above: the aim is applied on the client thread, so wait for the crosshair
 -- to carry the exact block the assertion reads rather than for "some" block to be under it.
 local underFeet = { x = math.floor(standing.pos.x), y = feetY - 1, z = math.floor(standing.pos.z) }
 minecheck.waitFor(function()
-  local hit = minecheck.getTargetBlock(standing)
+  local hit = minecheck.client.getTargetBlock(standing)
   return hit ~= nil and hit.x == underFeet.x and hit.y == underFeet.y and hit.z == underFeet.z
 end, 5)
-local aimed = minecheck.getTargetBlock(standing)
+local aimed = minecheck.client.getTargetBlock(standing)
 expect(aimed ~= nil, "lookAt produced a target block")
 if aimed then
   expect(
@@ -406,35 +406,35 @@ end
 
 -- mouse: the held form (as opposed to the mousePress tap used above). Middle-click picks the
 -- block the lookAt aiming is now pointing at.
-local picked = minecheck.mouse(2, 0.05)
+local picked = minecheck.client.mouse(2, 0.05)
 expect(type(picked) == "table" and picked.pressed == true, "mouse(2) pressed and released")
 
 -- pressCombination: both keys go down, and an unresolvable key makes the whole thing a no-op
 -- that releases whatever it had already pressed.
-local combo = minecheck.pressCombination({ "key.sneak", "key.jump" }, 0.1)
+local combo = minecheck.client.pressCombination({ "key.sneak", "key.jump" }, 0.1)
 expect(type(combo) == "table" and combo.pressed == true, "pressCombination pressed both keys")
-local noop = minecheck.pressCombination({ "key.jump", "not.a.real.key" })
+local noop = minecheck.client.pressCombination({ "key.jump", "not.a.real.key" })
 expect(type(noop) == "table" and noop.pressed == false, "an invalid key makes the combination a no-op")
 
 -- keyPress: a real tap of the inventory key opens the screen, and the same key closes it again.
 -- (Vanilla has no `key.escape` binding in 1.19.2, so the inventory key is the close path here.)
-expect(minecheck.keyPress("key.inventory"), "keyPress tapped the inventory key")
+expect(minecheck.client.keyPress("key.inventory"), "keyPress tapped the inventory key")
 expect(
   minecheck.waitFor(function()
-    return minecheck.isScreenOpen("inventory")
+    return minecheck.client.isScreenOpen("inventory")
   end, 5),
   "keyPress opened the inventory screen"
 )
-expect(minecheck.keyPress("key.inventory"), "keyPress tapped the inventory key again")
+expect(minecheck.client.keyPress("key.inventory"), "keyPress tapped the inventory key again")
 expect(
   minecheck.waitFor(function()
-    return not minecheck.isScreenOpen("inventory")
+    return not minecheck.client.isScreenOpen("inventory")
   end, 5),
   "the inventory key closed the inventory screen"
 )
 
-expect(minecheck.isInWorld(), "still in the world after the screen opened and closed")
+expect(minecheck.client.isInWorld(), "still in the world after the screen opened and closed")
 
 if not phase then
-  minecheck.quit()
+  minecheck.client.quit()
 end

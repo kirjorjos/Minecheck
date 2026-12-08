@@ -1281,6 +1281,15 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
    * path). In both modes a missing verdict (crashed process) is always a task failure.
    */
   private void requirePassed(RunResultDto result, String what) {
+    if (result == null) {
+      // Without this the missing file surfaces as a NullPointerException with no message at all:
+      // a run that exited before its verdict reached disk has to say so.
+      throw new GradleException(
+          "Minecheck lifecycle test FAILED: "
+              + what
+              + " exited without writing a run result — its script stopped before the verdict"
+              + " reached disk");
+    }
     RunVerdict verdict = RunVerdict.of(result, getExpectFailure().getOrElse(false));
     if (verdict.isFailure()) {
       throw new GradleException(

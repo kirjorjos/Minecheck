@@ -17,8 +17,8 @@
 -- scripted client in `ScriptEngineTest` (see `beaconPaymentCheckAcceptsAPickupAndADroppedStack`).
 local function emeraldCount()
   local total = 0
-  for i = 0, minecheck.slotCount("inventory") - 1 do
-    local s = minecheck.getSlot(i, "inventory")
+  for i = 0, minecheck.client.slotCount("inventory") - 1 do
+    local s = minecheck.client.getSlot(i, "inventory")
     if s ~= nil and not s.empty and s.id == "minecraft:emerald" then
       total = total + s.count
     end
@@ -28,7 +28,7 @@ end
 
 -- The close drop lands next to the player, so it is inside the client's own view of the world.
 local function droppedItems()
-  return #minecheck.findNearbyEntities("minecraft:item")
+  return #minecheck.client.findNearbyEntities("minecraft:item")
 end
 
 local function check(result, name)
@@ -42,8 +42,8 @@ local emeraldBack = minecheck.waitFor(function()
   return emeraldCount() == 1
 end, 10)
 if not emeraldBack and droppedItems() == 0 then
-  for i = 0, minecheck.slotCount("inventory") - 1 do
-    local s = minecheck.getSlot(i, "inventory")
+  for i = 0, minecheck.client.slotCount("inventory") - 1 do
+    local s = minecheck.client.getSlot(i, "inventory")
     if s ~= nil and not s.empty then
       minecheck.log("beacon test: slot " .. i .. " = " .. tostring(s.id) .. " x" .. tostring(s.count))
     end

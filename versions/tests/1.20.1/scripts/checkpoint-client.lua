@@ -21,5 +21,5 @@ if not minecheck.test("second") then
   minecheck.fail("the second test failed")
 end
 
-minecheck.leaveWorld(30)
-minecheck.quit()
+minecheck.client.leaveWorld(30)
+minecheck.client.quit()

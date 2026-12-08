@@ -102,21 +102,43 @@ public final class LuaMinecheck {
     this.plugins = plugins;
   }
 
+  /**
+   * Installs the namespaces a script sees: {@code minecheck} for the calls that mean the same thing
+   * on either side, and {@code minecheck.client} / {@code minecheck.server} for the ones that do
+   * not.
+   *
+   * <p>There is deliberately no flat name for a call that belongs to one side. A client-only call
+   * and a server-only call used to sit side by side in one table, so a coordinator that read well
+   * on a client could only be discovered to be a server script when it ran - and a world-state call
+   * spelled the same way on both sides silently meant the client's copy on one and the server's own
+   * state on the next. Each of those now has to name the side it means.
+   *
+   * <p>Both tables always exist, so {@code minecheck.client} is never nil to test against a
+   * boolean. A call the running side does not have raises when it is invoked, from the guard the
+   * action already carries; a call that both sides have (the world's clock, a command, a block
+   * query) is reachable from either table and answers for the world the process owns.
+   */
   public void register() {
     LuaTable minecheck = new LuaTable();
     globals.set("minecheck", minecheck);
 
-    // World entry / exit
-    minecheck.set("joinLocalWorld", new JoinLocalWorld());
-    minecheck.set("createWorld", new CreateWorld());
-    minecheck.set("worldExists", new WorldExists());
-    minecheck.set("deleteWorld", new DeleteWorld());
-    minecheck.set("joinServer", new JoinServer());
-    minecheck.set("leaveWorld", new LeaveWorld());
-    minecheck.set("disconnect", new Disconnect());
-    minecheck.set("quit", new Quit());
+    LuaTable clientSide = new LuaTable();
+    LuaTable serverSide = new LuaTable();
+    minecheck.set("client", clientSide);
+    minecheck.set("server", serverSide);
 
-    // Assertions / result reporting
+    // World entry / exit (client): the client owns the session it is in, so joining and leaving a
+    // world is something only it does. A dedicated server's world is the one it was started with.
+    clientSide.set("joinLocalWorld", new JoinLocalWorld());
+    clientSide.set("createWorld", new CreateWorld());
+    clientSide.set("worldExists", new WorldExists());
+    clientSide.set("deleteWorld", new DeleteWorld());
+    clientSide.set("joinServer", new JoinServer());
+    clientSide.set("leaveWorld", new LeaveWorld());
+    clientSide.set("disconnect", new Disconnect());
+    clientSide.set("quit", new Quit());
+
+    // Assertions / result reporting (both sides: a result is a result wherever it was measured)
     minecheck.set("expect", new Expect());
     minecheck.set("check", new Check());
     minecheck.set("checkEq", new CheckEq());
@@ -136,27 +158,40 @@ public final class LuaMinecheck {
     minecheck.set("observe", new Observe());
     minecheck.set("fail", new Fail());
 
-    // Utilities
+    // Utilities (both sides)
     minecheck.set("log", new LogAction());
     minecheck.set("sleep", new Sleep());
     minecheck.set("wait", new Wait());
     minecheck.set("waitFor", new WaitFor());
     minecheck.set("sleepUntil", new WaitFor());
-    minecheck.set("waitForChunk", new WaitForChunk());
-    minecheck.set("worldGenSettled", new WorldGenSettled());
     minecheck.set("side", new Side());
     minecheck.set("playerName", new PlayerName());
     minecheck.set("minecraftVersion", new MinecraftVersion());
     minecheck.set("isModLoaded", new IsModLoaded());
-    minecheck.set("isInWorld", new IsInWorld());
-    minecheck.set("isOnTitleScreen", new IsOnTitleScreen());
     minecheck.set("config", new ConfigView());
+    minecheck.set("sha256", new Sha256());
 
-    // World state (both sides): the clocks a shared world carries from phase to phase.
-    minecheck.set("getWorldTime", new GetWorldTime());
-    minecheck.set("setWorldTime", new SetWorldTime());
-    minecheck.set("getWeather", new GetWeather());
-    minecheck.set("setWeather", new SetWeather());
+    // World state: the same call answers for the world this process owns - the client's hosted
+    // world on a client, the dedicated server's own on a server - so both namespaces carry it and
+    // the side a suite is written for is the side it names.
+    for (LuaTable side : new LuaTable[] {clientSide, serverSide}) {
+      side.set("getWorldTime", new GetWorldTime());
+      side.set("setWorldTime", new SetWorldTime());
+      side.set("getWeather", new GetWeather());
+      side.set("setWeather", new SetWeather());
+      side.set("getBlock", new GetBlock());
+      side.set("getBlockData", new GetBlockData());
+      side.set("groundHeight", new GroundHeight());
+      side.set("isChunkLoaded", new IsChunkLoaded());
+      side.set("runCommand", new RunCommand());
+      side.set("worldGenSettled", new WorldGenSettled());
+    }
+
+    // Client-only state: where this client is, what it is showing, and what it holds.
+    clientSide.set("isInWorld", new IsInWorld());
+    clientSide.set("isOnTitleScreen", new IsOnTitleScreen());
+    clientSide.set("getPlayer", new GetPlayer());
+    clientSide.set("findNearbyEntities", new FindNearbyEntities());
 
     // Coordinators: run another staged script as a phase of this same session.
     minecheck.set("runScript", new RunScript());
@@ -169,66 +204,61 @@ public final class LuaMinecheck {
     minecheck.set("uncappedTicks", new UncappedTicks());
 
     // Input actions (client)
-    minecheck.set("press", new Press());
-    minecheck.set("pressCombination", new PressCombination());
-    minecheck.set("mouse", new MouseAction());
-    minecheck.set("keyPress", new KeyPress());
-    minecheck.set("mousePress", new MousePress());
+    clientSide.set("press", new Press());
+    clientSide.set("pressCombination", new PressCombination());
+    clientSide.set("mouse", new MouseAction());
+    clientSide.set("keyPress", new KeyPress());
+    clientSide.set("mousePress", new MousePress());
 
-    // World / entity queries (client)
-    minecheck.set("getPlayer", new GetPlayer());
-    minecheck.set("look", new Look());
-    minecheck.set("lookAt", new LookAt());
-    minecheck.set("getTargetBlock", new GetTargetBlock());
-    minecheck.set("getCrosshairBlock", new GetCrosshairBlock());
-    minecheck.set("getBlock", new GetBlock());
-    minecheck.set("getBlockData", new GetBlockData());
-    minecheck.set("groundHeight", new GroundHeight());
-    minecheck.set("isChunkLoaded", new IsChunkLoaded());
-    minecheck.set("loadChunk", new LoadChunk());
-    minecheck.set("findNearbyEntities", new FindNearbyEntities());
+    // Where the local player is looking (client)
+    clientSide.set("look", new Look());
+    clientSide.set("lookAt", new LookAt());
+    clientSide.set("getTargetBlock", new GetTargetBlock());
+    clientSide.set("getCrosshairBlock", new GetCrosshairBlock());
 
     // GUI / inventory (client)
-    minecheck.set("openScreen", new OpenScreen());
-    minecheck.set("isScreenOpen", new IsScreenOpen());
-    minecheck.set("slotCount", new SlotCount());
-    minecheck.set("getSlot", new GetSlot());
-    minecheck.set("clickGui", new ClickGui());
-    minecheck.set("moveItem", new MoveItem());
-    minecheck.set("typeText", new TypeText());
-    minecheck.set("reloadResources", new ReloadResources());
+    clientSide.set("openScreen", new OpenScreen());
+    clientSide.set("isScreenOpen", new IsScreenOpen());
+    clientSide.set("slotCount", new SlotCount());
+    clientSide.set("getSlot", new GetSlot());
+    clientSide.set("clickGui", new ClickGui());
+    clientSide.set("moveItem", new MoveItem());
+    clientSide.set("typeText", new TypeText());
+    clientSide.set("reloadResources", new ReloadResources());
 
     // Screenshots (client)
-    minecheck.set("captureScreenshot", new CaptureScreenshot());
-    minecheck.set("captureFrame", new CaptureFrame());
-    minecheck.set("saveScreenshot", new SaveScreenshot());
-    minecheck.set("sha256", new Sha256());
+    clientSide.set("captureScreenshot", new CaptureScreenshot());
+    clientSide.set("captureFrame", new CaptureFrame());
+    clientSide.set("saveScreenshot", new SaveScreenshot());
 
-    // Camera (client) — a flagged feature of this mod, installed only when config.json asks.
-    minecheck.set("cameraMode", new CameraModeAction());
-    minecheck.set("cameraToggle", new CameraToggleAction());
-    minecheck.set("isCameraActive", new IsCameraActiveAction());
-    minecheck.set("cameraPose", new CameraPoseAction());
-    minecheck.set("cameraMove", new CameraMoveAction());
+    // Camera (client) - a flagged feature of this mod, installed only when config.json asks.
+    clientSide.set("cameraMode", new CameraModeAction());
+    clientSide.set("cameraToggle", new CameraToggleAction());
+    clientSide.set("isCameraActive", new IsCameraActiveAction());
+    clientSide.set("cameraPose", new CameraPoseAction());
+    clientSide.set("cameraMove", new CameraMoveAction());
 
-    // Recipe viewers (soft dependencies: EMI / JEI / ...)
-    minecheck.set("recipeViewer", new RecipeViewerInfo());
-    minecheck.set("getRecipeSlots", new GetRecipeSlots());
-    minecheck.set("fillFromRecipe", new FillFromRecipe());
+    // Recipe viewers (soft dependencies: EMI / JEI / ...) - a client draws the screens these read.
+    clientSide.set("recipeViewer", new RecipeViewerInfo());
+    clientSide.set("getRecipeSlots", new GetRecipeSlots());
+    clientSide.set("fillFromRecipe", new FillFromRecipe());
 
-    // Dedicated-server actions
-    minecheck.set("startServer", new StartServer());
-    minecheck.set("serverStatus", new ServerStatus());
-    minecheck.set("waitForServer", new WaitForServer());
-    minecheck.set("stopServer", new StopServer());
-    minecheck.set("runCommand", new RunCommand());
-    minecheck.set("waitForPlayer", new WaitForPlayer());
-    minecheck.set("waitForPlayerLeave", new WaitForPlayerLeave());
-    minecheck.set("spawnEntity", new SpawnEntity());
-    minecheck.set("spawnBlock", new SpawnBlock());
-    minecheck.set("spawnItemDrop", new SpawnItemDrop());
-    minecheck.set("spawnStructure", new SpawnStructure());
-    minecheck.set("findEntities", new FindEntities());
+    // The dedicated server a client launched and drives, and the calls that talk to it.
+    clientSide.set("startServer", new StartServer());
+    clientSide.set("serverStatus", new ServerStatus());
+    clientSide.set("waitForServer", new WaitForServer());
+    clientSide.set("stopServer", new StopServer());
+
+    // Dedicated-server actions: the world a server owns, and the players and entities in it.
+    serverSide.set("loadChunk", new LoadChunk());
+    serverSide.set("findEntities", new FindEntities());
+    serverSide.set("waitForChunk", new WaitForChunk());
+    serverSide.set("waitForPlayer", new WaitForPlayer());
+    serverSide.set("waitForPlayerLeave", new WaitForPlayerLeave());
+    serverSide.set("spawnEntity", new SpawnEntity());
+    serverSide.set("spawnBlock", new SpawnBlock());
+    serverSide.set("spawnItemDrop", new SpawnItemDrop());
+    serverSide.set("spawnStructure", new SpawnStructure());
 
     // Packets (both sides; the loader supplies the transport)
     minecheck.set("sendPacket", new SendPacket());
@@ -711,7 +741,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.createWorld(opts, [timeout]) -> boolean
+   * minecheck.client.createWorld(opts, [timeout]) -> boolean
    *
    * <p>opts: name (default "minecheck_world"), seed (number|string, default 0), gamemode (default
    * "creative"), difficulty (default "normal"), structures (default false), mobSpawning (default
@@ -803,7 +833,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.worldExists(name) -> boolean
+   * minecheck.client.worldExists(name) -> boolean
    *
    * <p>Client only: whether a world of that name is on disk, so a suite can decide between creating
    * it and {@code createWorld({ name = ..., reuse = true })} joining it.
@@ -818,7 +848,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.deleteWorld(name) -> boolean
+   * minecheck.client.deleteWorld(name) -> boolean
    *
    * <p>Client only, and only with no world open: deleting the save a running integrated server has
    * open is a torn tree, so the action refuses rather than corrupting it. False when there was no
@@ -947,7 +977,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.disconnect([timeout]) -> boolean
+   * minecheck.client.disconnect([timeout]) -> boolean
    *
    * <p>Coordinator phase terminator: leaves the current world / disconnects from the server and
    * returns to the TITLE SCREEN (not a process quit). Waits until no world is entered; a later
@@ -2015,7 +2045,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.press(key, [hold], [until]) -> table
+   * minecheck.client.press(key, [hold], [until]) -> table
    *
    * <p>Presses a key (binding id like "key.jump" or key name like "F3") down and releases it per
    * the hold/until rules above. See the Lua action reference for the return contract.
@@ -2036,7 +2066,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.pressCombination(keys, [hold], [until]) -> table
+   * minecheck.client.pressCombination(keys, [hold], [until]) -> table
    *
    * <p>As {@code press} but for a table of keys, e.g. {@code { "key.sneak", "key.jump" }}. All keys
    * are pressed down together; if any key fails to resolve, nothing is pressed and {@code pressed =
@@ -2085,7 +2115,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.mouse(button, [hold], [until]) -> table
+   * minecheck.client.mouse(button, [hold], [until]) -> table
    *
    * <p>Mouse button down/up (0 = left, 1 = right, 2 = middle) with the same hold/until rules as
    * {@code press}.
@@ -2207,11 +2237,11 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.getTargetBlock(entity) -> table|nil
+   * minecheck.client.getTargetBlock(entity) -> table|nil
    *
    * <p>Raycasts from the given entity's eyes along its look direction (reach 5) and returns the
    * block position hit as {@code { x =, y =, z = }}, or {@code nil} on a miss. Only the local
-   * player is resolvable; pass the table returned by {@code minecheck.getPlayer()}.
+   * player is resolvable; pass the table returned by {@code minecheck.client.getPlayer()}.
    */
   private final class GetTargetBlock extends VarArgFunction {
     @Override
@@ -2241,7 +2271,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.getCrosshairBlock() -> table|nil
+   * minecheck.client.getCrosshairBlock() -> table|nil
    *
    * <p>The block the renderer's crosshair is on — the target a click acts on, which the game
    * refreshes once per frame rather than on demand. Returns {@code { x =, y =, z = }}, or {@code
@@ -2269,7 +2299,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.getBlock(pos) -> table|nil
+   * minecheck.client.getBlock(pos) -> table|nil
    *
    * <p>Client: reads the block at integer position {@code pos} ({@code { x =, y =, z = }}) from the
    * client world: {@code { id = <registry id>, nbt = <table|nil> }} where {@code nbt} is the block
@@ -2304,7 +2334,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.getBlockData(pos) -> table|nil
+   * minecheck.client.getBlockData(pos) -> table|nil
    *
    * <p>The <em>server's</em> view of the block at integer position {@code pos} ({@code { x =, y =,
    * z = }}): {@code { id = <registry id>, nbt = <table|nil> }} where {@code nbt} is the block
@@ -2351,7 +2381,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.groundHeight(x, z) -> integer|nil
+   * minecheck.client.groundHeight(x, z) -> integer|nil
    *
    * <p>Both sides: the y of the first air block above the surface at block column {@code (x, z)},
    * from the vanilla {@code MOTION_BLOCKING} heightmap — where a player standing on that column
@@ -2379,7 +2409,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.isChunkLoaded(chunkX, chunkZ) -> boolean
+   * minecheck.client.isChunkLoaded(chunkX, chunkZ) -> boolean
    *
    * <p>Both sides: whether this side holds that chunk — on the client a chunk the server has sent,
    * on the server one that is loaded (by a nearby player, by {@code loadChunk}, or by an earlier
@@ -2407,7 +2437,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.loadChunk(chunkX, chunkZ) -> boolean
+   * minecheck.server.loadChunk(chunkX, chunkZ) -> boolean
    *
    * <p>Server only: force-loads that chunk (the ticket {@code forceload add} sets, so it stays
    * loaded) and returns true once it is. Raises on a client, which cannot make the server send it a
@@ -2437,7 +2467,7 @@ public final class LuaMinecheck {
   // ------------------------------------------------------------ GUI / inventory (client)
 
   /**
-   * minecheck.openScreen(id[, pos][, timeout]) -> boolean
+   * minecheck.client.openScreen(id[, pos][, timeout]) -> boolean
    *
    * <p>Client: opens a container/handled screen and waits until it is open. {@code id} is the
    * screen id ({@code "inventory"} opens the player inventory via the inventory key; any other id
@@ -2547,7 +2577,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.isScreenOpen([id]) -> boolean
+   * minecheck.client.isScreenOpen([id]) -> boolean
    *
    * <p>Client: non-blocking check of whether a screen is open. No id (or {@code nil}) returns true
    * when any container screen is open; a known id ({@code "inventory"}, {@code "beacon"}, {@code
@@ -2581,7 +2611,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.getSlot(index[, id]) -> table
+   * minecheck.client.getSlot(index[, id]) -> table
    *
    * <p>Client: reads one slot of the open screen's container: {@code { empty = bool, id = string,
    * count = int, nbt = table|nil }}. Slots are indexed like the vanilla container (0 = first).
@@ -2613,8 +2643,8 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.clickGui(x, y[, button]) -> boolean minecheck.clickGui(elementId[, button[, index]])
-   * -> boolean
+   * minecheck.client.clickGui(x, y[, button]) -> boolean minecheck.client.clickGui(elementId[,
+   * button[, index]]) -> boolean
    *
    * <p>Client: clicks the currently open screen. With numeric arguments the click lands at scaled
    * GUI coordinates ({@code 0..scaledWidth} / {@code 0..scaledHeight}) and {@code mouseClicked} is
@@ -2656,8 +2686,8 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.moveItem(fromSlot, toSlot[, count][, screen]) -> boolean minecheck.moveItem(ghostRef,
-   * toSlot[, count][, screen]) -> boolean
+   * minecheck.client.moveItem(fromSlot, toSlot[, count][, screen]) -> boolean
+   * minecheck.client.moveItem(ghostRef, toSlot[, count][, screen]) -> boolean
    *
    * <p>Client: moves {@code count} items (or the whole stack when {@code count} is omitted or at
    * least the stack size) from {@code fromSlot} to {@code toSlot} of the open screen's container
@@ -2857,7 +2887,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.isInWorld() -> boolean
+   * minecheck.client.isInWorld() -> boolean
    *
    * <p>Client: true when the client is currently in a world (not on the title screen).
    * Non-blocking, which makes it the cheap predicate for a {@link WaitFor} condition or a branch
@@ -2876,7 +2906,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.isOnTitleScreen() -> boolean
+   * minecheck.client.isOnTitleScreen() -> boolean
    *
    * <p>Client: true when the client is at the title screen. The complement of {@link IsInWorld} in
    * the sense that a disconnect lands here, and the phase terminator the coordinator waits on.
@@ -2894,7 +2924,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.recipeViewer([viewerId]) -> table|nil
+   * minecheck.client.recipeViewer([viewerId]) -> table|nil
    *
    * <p>Client: the recipe viewer Minecheck is bridged to, as {@code { id = "emi" }}, or {@code nil}
    * when no viewer is installed/ready. {@code viewerId} (e.g. {@code "jei"}) reports that specific
@@ -2935,7 +2965,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.getRecipeSlots(recipeId[, viewerId]) -> table
+   * minecheck.client.getRecipeSlots(recipeId[, viewerId]) -> table
    *
    * <p>Client: the ghost ingredient slots the viewer shows for a recipe (by registry id, e.g.
    * {@code "minecraft:stick"}) as a list of {@code { index = int, items = { <item id>, ... } }}.
@@ -2978,7 +3008,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.fillFromRecipe(recipeId[, maxItems[, viewerId]]) -> boolean
+   * minecheck.client.fillFromRecipe(recipeId[, maxItems[, viewerId]]) -> boolean
    *
    * <p>Client: asks the recipe viewer to fill the open container from the named recipe (its
    * recipe-transfer / fill action). {@code maxItems} caps how many items may be placed ({@code 0},
@@ -3075,7 +3105,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.reloadResources([timeout]) -> boolean
+   * minecheck.client.reloadResources([timeout]) -> boolean
    *
    * <p>Client: requests a resource reload (the reload a player triggers with F3+T) and waits until
    * it has finished. Everything registered as a resource-reload listener rebuilds during the reload
@@ -3106,7 +3136,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.typeText(text[, target]) -> boolean
+   * minecheck.client.typeText(text[, target]) -> boolean
    *
    * <p>Client: types {@code text} character by character through the vanilla input path. {@code
    * target} selects where: {@code "chat"} opens the chat screen and types there; {@code "command"}
@@ -3147,7 +3177,7 @@ public final class LuaMinecheck {
   private final java.util.Set<String> capturedScreenshots = new java.util.HashSet<>();
 
   /**
-   * minecheck.captureScreenshot(name[, options][, timeout]) -> table
+   * minecheck.client.captureScreenshot(name[, options][, timeout]) -> table
    *
    * <p>Client: captures the frame the client is showing to a PNG under the run directory's {@code
    * screenshots/} folder and returns {@code { path, width, height, bytes, sha256 }} for the file
@@ -3404,7 +3434,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.captureFrame([options][, timeout]) -> table
+   * minecheck.client.captureFrame([options][, timeout]) -> table
    *
    * <p>Client: reads the frame the client is showing into memory — the same crop, downscale and
    * chat clear a written capture does — and returns {@code { width, height, bytes, sha256, guiScale
@@ -3439,7 +3469,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.saveScreenshot(name, frame[, timeout]) -> table
+   * minecheck.client.saveScreenshot(name, frame[, timeout]) -> table
    *
    * <p>Client: encodes and writes a frame {@code captureFrame} returned and reports it the way
    * {@code captureScreenshot} does — {@code { path, width, height, bytes, sha256 }} — with the
@@ -3642,7 +3672,7 @@ public final class LuaMinecheck {
   // ------------------------------------------------------------ server actions
 
   /**
-   * minecheck.startServer(opts) -> boolean
+   * minecheck.client.startServer(opts) -> boolean
    *
    * <p>Launches the run's dedicated server from the client, after the integrated phases have
    * passed: the harness stages the launch descriptor and a server template, and this stages the
@@ -3724,7 +3754,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.stopServer([timeout]) -> boolean
+   * minecheck.client.stopServer([timeout]) -> boolean
    *
    * <p>Writes {@code stop} to the child's console and waits, a tick at a time, for it to exit — the
    * client keeps running, so a server that takes a while to save does not freeze the run. False
@@ -3761,7 +3791,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.runCommand(cmd) -> table
+   * minecheck.client.runCommand(cmd) -> table
    *
    * <p>Executes {@code cmd} (no leading '/') and returns {@code { success = true, result = <result
    * count>, error = nil }}. On the dedicated server it runs as a console command; on the client it
@@ -3775,6 +3805,12 @@ public final class LuaMinecheck {
       LuaTable t = new LuaTable();
       try {
         if (server != null) {
+          // The verdict has to be on disk before the server is told to go: its stop saves the world
+          // and then exits the JVM, which can beat the write the engine does when the script
+          // returns, and the harness then has a server that exited with no result to read.
+          if (engine != null && cmd.trim().equals("stop")) {
+            engine.flushResult();
+          }
           try {
             t.set("result", LuaValue.valueOf(server.runCommand(cmd)));
           } catch (IllegalStateException e) {
@@ -3806,7 +3842,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.waitForPlayer(name, [timeout]) -> boolean
+   * minecheck.server.waitForPlayer(name, [timeout]) -> boolean
    *
    * <p>Server: pauses until a player with the given name is online. Returns true when they join,
    * false on timeout.
@@ -3836,7 +3872,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.waitForPlayerLeave(name, [timeout]) -> boolean
+   * minecheck.server.waitForPlayerLeave(name, [timeout]) -> boolean
    *
    * <p>Server: pauses until a player with the given name disconnects. Returns true immediately if
    * they are not online at call time ("already left"); otherwise waits and returns true on leave,
@@ -3867,7 +3903,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.spawnEntity(id, pos, [nbt]) -> table
+   * minecheck.server.spawnEntity(id, pos, [nbt]) -> table
    *
    * <p>Server: spawns an entity by registry id (e.g. {@code minecraft:cow}) at {@code pos = { x = ,
    * y =, z = }} with optional NBT (Lua table). Returns {@code { success = true, id = <network id>
@@ -3894,7 +3930,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.spawnBlock(id, pos, [nbt], [replace]) -> table
+   * minecheck.server.spawnBlock(id, pos, [nbt], [replace]) -> table
    *
    * <p>Server: sets a block by registry id (e.g. {@code minecraft:stone}) at {@code pos = { x =, y
    * =, z = }} with optional block-entity NBT. {@code replace} (default false) allows overwriting a
@@ -3922,7 +3958,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.spawnItemDrop(id, pos, [count], [nbt]) -> table
+   * minecheck.server.spawnItemDrop(id, pos, [count], [nbt]) -> table
    *
    * <p>Server: spawns an item entity (drop) by item registry id (e.g. {@code minecraft:diamond}) at
    * {@code pos = { x =, y =, z = }} with a count (default 1) and optional stack NBT. Returns {@code
@@ -3950,7 +3986,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.spawnStructure(id, pos) -> table
+   * minecheck.server.spawnStructure(id, pos) -> table
    *
    * <p>Server: places a structure template by id (e.g. {@code minecraft:igloo/top}) at {@code pos =
    * { x =, y =, z = }}. Returns {@code { success = true }} or {@code { success = false, error =
@@ -3975,7 +4011,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.findEntities([type][, tag]) -> table
+   * minecheck.server.findEntities([type][, tag]) -> table
    *
    * <p>Server: lists live entities in the overworld matching an optional entity type (registry id,
    * e.g. {@code "minecraft:cow"}) and an optional scoreboard tag. With no args it returns all
@@ -4004,7 +4040,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.findNearbyEntities([type]) -> table
+   * minecheck.client.findNearbyEntities([type]) -> table
    *
    * <p>Client: the entities the client currently knows about (the server has synced them into our
    * loaded chunks) — i.e. what the local player can see and reach, which is the precondition for
@@ -4554,13 +4590,13 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.waitForChunk(chunkX, chunkZ, [timeout]) -> boolean
+   * minecheck.server.waitForChunk(chunkX, chunkZ, [timeout]) -> boolean
    *
    * <p>Both sides: pauses until this side holds that chunk, polling {@link #isChunkLoaded(int,
    * int)} once per tick, and returns false on timeout. The client-side companion to {@code
    * loadChunk}: a client cannot ask the server for a chunk, so after moving the player onto a
    * column it waits for the chunk to arrive instead of hand-rolling {@code waitFor(function()
-   * return minecheck.isChunkLoaded(x, z) end)}.
+   * return minecheck.client.isChunkLoaded(x, z) end)}.
    */
   private final class WaitForChunk extends VarArgFunction {
     @Override
@@ -4640,7 +4676,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.worldGenSettled() -> boolean
+   * minecheck.client.worldGenSettled() -> boolean
    *
    * <p>True once world chunk generation has settled (no pending chunk work). Designed to be driven
    * by {@code minecheck.waitFor}: pass it as the condition function and it is re-polled every tick.
@@ -4664,7 +4700,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.getWorldTime() -> number | nil
+   * minecheck.client.getWorldTime() -> number | nil
    *
    * <p>The world's daylight time in ticks ({@code 0} sunrise, {@code 6000} noon, {@code 18000}
    * midnight), or {@code nil} outside a world. Both sides: on a client this is the time the client
@@ -4684,7 +4720,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.setWorldTime(ticks) -> boolean
+   * minecheck.client.setWorldTime(ticks) -> boolean
    *
    * <p>Sets the daylight time, so the next phase starts from a pinned time rather than from
    * whatever the previous one advanced it to. False when this process does not own the world's
@@ -4723,7 +4759,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.setWeather(weather) -> boolean
+   * minecheck.client.setWeather(weather) -> boolean
    *
    * <p>Sets the weather to {@code "clear"}, {@code "rain"} or {@code "thunder"}, with the same
    * ownership rule as {@code setWorldTime}. An unknown name raises rather than silently doing
@@ -4788,7 +4824,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.cameraMode() -> string
+   * minecheck.client.cameraMode() -> string
    *
    * <p>The effective mode — {@code "off"} whenever {@code restoreVanillaCamera} is on, whatever the
    * file's {@code cameraMode} says. Readable in every mode, {@code off} included, because a
@@ -4820,7 +4856,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.cameraToggle([active]) -> boolean
+   * minecheck.client.cameraToggle([active]) -> boolean
    *
    * <p>Attach or detach the camera: with no argument it flips the current state, with a boolean it
    * makes the camera match, so {@code cameraToggle(true)} is idempotent. Returns whether the camera
@@ -4850,7 +4886,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.cameraPose() -> table / nil
+   * minecheck.client.cameraPose() -> table / nil
    *
    * <p>{@code {x, y, z, yaw, pitch}} in world coordinates and degrees, or {@code nil} while the
    * camera is detached. The table is a fresh copy every call, so mutating it moves nothing.
@@ -4873,7 +4909,7 @@ public final class LuaMinecheck {
   }
 
   /**
-   * minecheck.cameraMove(forward, up, right) -> boolean
+   * minecheck.client.cameraMove(forward, up, right) -> boolean
    *
    * <p>Moves the camera along its own basis: {@code forward} along the yaw-only look direction,
    * {@code up} along world Y, {@code right} along that forward turned 90 degrees. The vertical

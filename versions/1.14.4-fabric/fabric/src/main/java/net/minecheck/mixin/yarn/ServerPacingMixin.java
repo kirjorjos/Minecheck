@@ -38,6 +38,15 @@ public class ServerPacingMixin {
   private long minecheck$nextTickDeadline(long deadline, long tickStart) {
     TickClock clock = TickClock.get();
     clock.notePacingHook();
-    return clock.uncapped() ? tickStart : Math.max(deadline, tickStart);
+    if (clock.uncapped()) {
+      return tickStart;
+    }
+    double tps = clock.targetTps();
+    if (tps <= 0) {
+      return Math.max(deadline, tickStart);
+    }
+    // A watched run can ask for a rate slower than vanilla's (`MINECHECK_TARGET_TPS`): the deadline
+    // is this loop's whole cadence, so pushing it out is how the tick is held back.
+    return Math.max(tickStart + (long) (1000d / tps), tickStart);
   }
 }

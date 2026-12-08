@@ -6,14 +6,14 @@
 -- Forge dev clients stop on FML's "mod loading warnings" screen instead of the title screen. Dismiss
 -- it before anything else: the button is `fml.button.continue.launch`. On a loader that never shows
 -- that screen this matches nothing and does nothing.
-if minecheck.clickGui("Proceed to main menu", 0, 1) then
-  minecheck.expect(minecheck.waitFor(minecheck.isOnTitleScreen, 30), "dismissed the mod-loading screen")
+if minecheck.client.clickGui("Proceed to main menu", 0, 1) then
+  minecheck.expect(minecheck.waitFor(minecheck.client.isOnTitleScreen, 30), "dismissed the mod-loading screen")
 end
 
 -- A phase is already in the world; only the coordinator joins and leaves (see `_G.MINECHECK_PHASE`).
 local phase = _G.MINECHECK_PHASE ~= nil
 if not phase then
-  local joined = minecheck.joinServer("localhost:25565", 300)
+  local joined = minecheck.client.joinServer("localhost:25565", 300)
   if not minecheck.expect(joined, "joined query-test server") then
     minecheck.fail("joinServer failed")
   end
@@ -27,7 +27,7 @@ local TARGET_TYPE = (tonumber((minecheck.minecraftVersion():match("^%d+%.(%d+)")
   or "minecraft:vex"
 local targetId = nil
 local seen = minecheck.waitFor(function()
-  local found = minecheck.findNearbyEntities(TARGET_TYPE)
+  local found = minecheck.client.findNearbyEntities(TARGET_TYPE)
   if #found == 1 then
     targetId = found[1].id
     return true
@@ -40,7 +40,7 @@ end
 minecheck.log("query test: client sees target id " .. tostring(targetId))
 
 local function target()
-  for _, e in pairs(minecheck.findNearbyEntities(TARGET_TYPE)) do
+  for _, e in pairs(minecheck.client.findNearbyEntities(TARGET_TYPE)) do
     if e.id == targetId then
       return e
     end
@@ -71,38 +71,38 @@ for _ = 1, 40 do
   -- the player's head, and in a merged session the player stands on a six-block beacon pyramid, so
   -- it lands at the bottom of the tower. Step to it rather than swinging at air — an op client can,
   -- and a client that is not op simply stays where it is and the swings below are unchanged.
-  local p = minecheck.getPlayer()
+  local p = minecheck.client.getPlayer()
   if p ~= nil then
     local dx = t.pos.x - p.pos.x
     local dy = t.pos.y - p.pos.y
     local dz = t.pos.z - p.pos.z
     if dx * dx + dy * dy + dz * dz > 9 then
-      minecheck.runCommand("tp @s " .. string.format("%.2f %.2f %.2f", t.pos.x - 1.5, t.pos.y, t.pos.z))
+      minecheck.client.runCommand("tp @s " .. string.format("%.2f %.2f %.2f", t.pos.x - 1.5, t.pos.y, t.pos.z))
       minecheck.waitFor(function()
-        local now = minecheck.getPlayer()
+        local now = minecheck.client.getPlayer()
         local still = target()
         return now ~= nil and still ~= nil and math.abs(now.pos.x - (still.pos.x - 1.5)) < 1.5
       end, 5)
     end
   end
   -- pos is the entity's feet, so aim a little above them rather than at the feet themselves.
-  minecheck.lookAt(t.pos.x, t.pos.y + 0.4, t.pos.z)
+  minecheck.client.lookAt(t.pos.x, t.pos.y + 0.4, t.pos.z)
   -- Hold the attack until the swing lands: a press that starts and ends between two client ticks is
   -- never sampled, and a busy runner draws few of them.
-  minecheck.press("key.attack", 2, function()
+  minecheck.client.press("key.attack", 2, function()
     return target() == nil
   end)
 end
 minecheck.expect(killed, "punched the target to death")
 minecheck.expect(
   minecheck.waitFor(function()
-    return #minecheck.findNearbyEntities(TARGET_TYPE) == 0
+    return #minecheck.client.findNearbyEntities(TARGET_TYPE) == 0
   end, 30),
   "the client no longer sees it"
 )
 
 if not phase then
-  local left = minecheck.leaveWorld(60)
+  local left = minecheck.client.leaveWorld(60)
   minecheck.expect(left, "left query-test server")
-  minecheck.quit()
+  minecheck.client.quit()
 end
