@@ -2384,12 +2384,13 @@ public final class LuaMinecheck {
    * on either side. {@code nil} when the position is not loaded on the server, or when this client
    * hosts no world to read (a client on somebody else's server owns none of its data).
    *
-   * <p>{@code dimension} is the dimension id to read in ({@code "minecraft:the_nether"}, {@code
-   * "compactmachines:compact_world"}): a scene standing inside a machine's room reads that machine
-   * with {@code minecheck.client.getBlockData(pos, minecheck.client.getPlayer().dimension)},
-   * because a position in another dimension is air to the overworld — same coordinates, different
-   * blocks. Omitted or {@code nil} reads the overworld, which is where every position meant before
-   * this argument existed. {@code nil} when that dimension is not loaded.
+   * <p>{@code dimension} is the dimension id to read in ({@code "minecraft:the_nether"}, or any id
+   * the server has loaded, a modded one included): a scene reads a position in the dimension it
+   * stands in with {@code minecheck.client.getBlockData(pos,
+   * minecheck.client.getPlayer().dimension)}, because a position in another dimension is air to the
+   * overworld — same coordinates, different blocks. Omitted or {@code nil} reads the overworld,
+   * which is where every position meant before this argument existed. {@code nil} when that
+   * dimension is not loaded.
    */
   private final class GetBlockData extends VarArgFunction {
     @Override

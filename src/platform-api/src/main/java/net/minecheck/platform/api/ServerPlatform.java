@@ -76,8 +76,8 @@ public interface ServerPlatform {
    * "minecraft:the_nether"}, or {@code null} for the overworld, which is what {@link
    * #getBlock(BlockPosition)} reads.
    *
-   * <p>A script standing in another dimension (a compact machine's room, the Nether, the End) reads
-   * a position there by naming it; without the name the overworld is what answers, and a position
+   * <p>A script standing in another dimension — the Nether, the End, or one a mod adds — reads a
+   * position there by naming it; without the name the overworld is what answers, and a position
    * that only exists in the other dimension reads as air.
    *
    * <p>Default: the unnamed read, so a platform that has not learned to resolve dimensions keeps
