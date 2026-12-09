@@ -108,11 +108,15 @@ check(
 )
 minecheck.client.lookAt(bx + 0.5, by + 0.2, bz + 0.5)
 
+-- The aim is a ray from the eye, and a client that is still settling after the teleport can turn
+-- the player's head away from where it was pointed, so re-aim on every round rather than once
+-- before the wait: a block the client has, with the player looking at it, is what "visible" means.
 local beaconSeen = minecheck.waitFor(function()
   local pl = minecheck.client.getPlayer()
   if pl == nil then
     return false
   end
+  minecheck.client.lookAt(bx + 0.5, by + 0.2, bz + 0.5)
   local t = minecheck.client.getTargetBlock(pl)
   return t ~= nil and t.x == bx and t.y == by and t.z == bz
 end, 60)
