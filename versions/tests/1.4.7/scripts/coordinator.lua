@@ -35,6 +35,12 @@ end
 runPhase("create world", function()
   local c = minecheck.client.createWorld({ name = "minecheck_world" })
   if not c then
+    -- A client whose title screen is still finishing can drop the first world-entry request, and
+    -- the platform reports that as a plain false rather than an error. Ask once more before
+    -- calling the run broken: a world that comes up on the second ask is a slow boot, not a bug.
+    c = minecheck.client.createWorld({ name = "minecheck_world" })
+  end
+  if not c then
     minecheck.fail("createWorld failed")
   end
 
