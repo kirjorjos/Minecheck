@@ -93,6 +93,11 @@ for _ = 1, 40 do
     return target() == nil
   end)
 end
+-- The kill is the server's to decide and crosses a packet: a swing that landed on the last
+-- pass of the loop is not a miss, it is a death that has not arrived yet.
+killed = killed or minecheck.waitFor(function()
+  return target() == nil
+end, 15)
 minecheck.expect(killed, "punched the target to death")
 minecheck.expect(
   minecheck.waitFor(function()

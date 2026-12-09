@@ -622,7 +622,7 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
             : List.of();
 
     RunResultDto result = awaitVerdict(resultFile, verdictTimeout(), p, logFile);
-    int exit = waitExit(p, Duration.ofSeconds(60));
+    int exit = waitExit(p, EXIT_BUDGET);
     getLogger().lifecycle("Minecheck: [{}] client exited (code {})", phase, exit);
 
     requireCleanExit(exit, "client " + phase);
@@ -855,7 +855,7 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
                 false),
             "server-generate");
     RunResultDto verdict = awaitVerdict(serverResult, verdictTimeout(), server);
-    int exit = waitExit(server, Duration.ofSeconds(60));
+    int exit = waitExit(server, EXIT_BUDGET);
     // Never the suite's `expectFailure` inversion: this run has to succeed on its own terms.
     RunVerdict outcome = RunVerdict.of(verdict, false);
     if (outcome.isFailure()) {
@@ -958,7 +958,7 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
             "client",
             clientLog);
     RunResultDto clientVerdict = awaitVerdict(clientResult, verdictTimeout(), client, clientLog);
-    int clientExit = waitExit(client, Duration.ofSeconds(60));
+    int clientExit = waitExit(client, EXIT_BUDGET);
     getLogger().lifecycle("Minecheck: [server] client exited (code {})", clientExit);
 
     // The dedicated half is driven by the client: `server-features-server.lua` waits for a
@@ -980,7 +980,7 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
     }
 
     RunResultDto serverVerdict = awaitVerdict(serverResult, Duration.ofMinutes(5), server);
-    int serverExit = waitExit(server, Duration.ofSeconds(60));
+    int serverExit = waitExit(server, EXIT_BUDGET);
     getLogger().lifecycle("Minecheck: [server] server exited (code {})", serverExit);
 
     requireCleanExit(clientExit, "client");
@@ -1321,8 +1321,21 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
    * <p>Without this, a game that boots and then never ticks — the 1.4.7 client never reaches its
    * first tick — sits on the whole verdict timeout, and a checkpoint task of three launches spends
    * an hour saying nothing. The launch is stopped instead, with the reason.
+   *
+   * <p>It times silence, not the whole boot: every byte the launch writes pushes it out again, so a
+   * client still loading its mods on a busy runner is not stopped for being slow, while one that
+   * has written nothing for four minutes still is. The verdict timeout stays the hard ceiling.
    */
   private static final Duration STARTUP_BUDGET = Duration.ofMinutes(4);
+
+  /**
+   * How long a game that has already written its verdict is given to exit on its own.
+   *
+   * <p>A shutdown that is only slow — every dimension saved, a non-daemon loader thread taking its
+   * time — is not a hung one, and a minute was not enough for it on a loaded runner: the process
+   * then exits cleanly well after the harness had already called it a crash.
+   */
+  private static final Duration EXIT_BUDGET = Duration.ofMinutes(5);
 
   private RunResultDto awaitVerdict(Path resultFile, Duration giveUp, Process p)
       throws IOException {
@@ -1333,6 +1346,7 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
       throws IOException {
     long deadline = System.currentTimeMillis() + giveUp.toMillis();
     long startupDeadline = System.currentTimeMillis() + STARTUP_BUDGET.toMillis();
+    long lastLogSize = -1;
     while (System.currentTimeMillis() < deadline) {
       if (Files.exists(resultFile)) {
         try {
@@ -1347,21 +1361,27 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
       if (p != null && !p.isAlive()) {
         return null;
       }
-      if (logFile != null
-          && System.currentTimeMillis() > startupDeadline
-          && !scriptStarted(logFile)) {
-        // A game that is stuck rather than dead leaves nothing to read but a thread dump, and the
-        // dump is what says where it stopped: SIGQUIT writes it to the same stderr the log holds.
-        threadDump(p);
-        p.destroyForcibly();
-        throw new GradleException(
-            "Minecheck: the launch never started its script within "
-                + STARTUP_BUDGET.toMinutes()
-                + " minutes (its output is in "
-                + logFile
-                + "); it is stopped rather than left for the "
-                + giveUp.toMinutes()
-                + "-minute verdict timeout");
+      if (logFile != null && !scriptStarted(logFile)) {
+        long logSize = logSize(logFile);
+        if (logSize != lastLogSize) {
+          // Still writing: a slow boot, not a stuck one.
+          lastLogSize = logSize;
+          startupDeadline = System.currentTimeMillis() + STARTUP_BUDGET.toMillis();
+        }
+        if (System.currentTimeMillis() > startupDeadline) {
+          // A game that is stuck rather than dead leaves nothing to read but a thread dump, and the
+          // dump is what says where it stopped: SIGQUIT writes it to the same stderr the log holds.
+          threadDump(p);
+          p.destroyForcibly();
+          throw new GradleException(
+              "Minecheck: the launch wrote nothing for "
+                  + STARTUP_BUDGET.toMinutes()
+                  + " minutes and never started its script (its output is in "
+                  + logFile
+                  + "); it is stopped rather than left for the "
+                  + giveUp.toMinutes()
+                  + "-minute verdict timeout");
+        }
       }
       sleep(2000);
     }
@@ -1382,6 +1402,15 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
   }
 
   /** Whether a launch's own log shows the script engine running. */
+  /** The current length of a launch's log, or -1 while it cannot be read. */
+  private static long logSize(Path logFile) {
+    try {
+      return Files.size(logFile);
+    } catch (IOException e) {
+      return -1;
+    }
+  }
+
   private static boolean scriptStarted(Path logFile) {
     try {
       String text = Files.readString(logFile, StandardCharsets.UTF_8);

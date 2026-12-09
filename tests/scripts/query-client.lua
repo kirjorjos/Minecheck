@@ -68,8 +68,18 @@ for _ = 1, 40 do
   minecheck.client.lookAt(t.pos.x, t.pos.y + 0.4, t.pos.z)
   minecheck.client.press("key.attack", 0.7)
 end
+-- The kill is the server's to decide and crosses a packet: a swing that landed on the last
+-- pass of the loop is not a miss, it is a death that has not arrived yet.
+killed = killed or minecheck.waitFor(function()
+  return target() == nil
+end, 15)
 minecheck.expect(killed, "punched the target to death")
-minecheck.expect(#minecheck.client.findNearbyEntities("minecraft:vex") == 0, "the client no longer sees it")
+minecheck.expect(
+  minecheck.waitFor(function()
+    return #minecheck.client.findNearbyEntities("minecraft:vex") == 0
+  end, 15),
+  "the client no longer sees it"
+)
 
 if not phase then
   local left = minecheck.client.leaveWorld(60)
