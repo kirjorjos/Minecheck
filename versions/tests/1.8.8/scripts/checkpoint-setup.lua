@@ -103,9 +103,15 @@ minecheck.phase{
       world = true,
     }
     minecheck.observe("checkpoint_digest", arena:digest())
-    minecheck.expect(arena:matches(), "the freshly captured arena matches itself")
-    if not arena:matches() then
-      minecheck.fail("the arena did not match immediately after capture")
+    -- A capture reads the region, the player and the world one after another, so a piece that
+    -- moved in between - a player landing, the clock ticking over a second of drift - says the
+    -- world is still settling, not that the capture is wrong. Let it hold still for a moment.
+    local settled = minecheck.waitFor(function()
+      return arena:matches()
+    end, 15)
+    minecheck.expect(settled, "the freshly captured arena matches itself")
+    if not settled then
+      minecheck.fail("the arena did not match after the capture settled")
     end
   end,
 }

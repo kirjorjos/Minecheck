@@ -1704,12 +1704,12 @@ local tank = minecheck.client.getBlockData({ x = 8, y = 64, z = -4 })
 assert(tank ~= nil and tank.nbt.tanks[1].stored > 0, "the fluid never crossed the tunnel")
 ```
 
-**`dimension` is what makes a position outside the overworld readable.** Coordinates only name a block together with the dimension holding it: a compact machine's room, the Nether and the End all have their own copy of `(8, 64, -4)`, and the unnamed read answers for the overworld's — usually air. Pass the dimension you are standing in to read the block in front of you:
+**`dimension` is what makes a position outside the overworld readable.** Coordinates only name a block together with the dimension holding it: the Nether, the End and any dimension a mod adds all have their own copy of `(8, 64, -4)`, and the unnamed read answers for the overworld's — usually air. Pass the dimension you are standing in to read the block in front of you:
 
 ```lua
-local here = minecheck.client.getPlayer().dimension -- e.g. "compactmachines:room_1a2b3c"
-local machine = minecheck.client.getBlockData({ x = 8, y = 64, z = -4 }, here)
-assert(machine ~= nil and machine.nbt.energy > 0, "the machine in this room has power")
+local here = minecheck.client.getPlayer().dimension -- e.g. "minecraft:the_nether"
+local furnace = minecheck.client.getBlockData({ x = 8, y = 64, z = -4 }, here)
+assert(furnace ~= nil and furnace.nbt ~= nil, "the furnace in this dimension has its NBT")
 ```
 
 An unknown name raises an error; a dimension the server has not loaded answers `nil`, like an unloaded position. [`getBlock`](#minecheckgetblockpos--table--nil) takes no dimension: a client's copy of the world only holds the one the player is in.

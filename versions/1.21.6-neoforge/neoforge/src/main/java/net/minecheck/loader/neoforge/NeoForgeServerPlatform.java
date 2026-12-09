@@ -539,12 +539,27 @@ public class NeoForgeServerPlatform implements ServerPlatform {
   @Override
   public net.minecheck.platform.api.BlockInfo getBlock(
       net.minecheck.platform.api.BlockPosition pos) {
+    return getBlock(pos, null);
+  }
+
+  /**
+   * The same read scoped to {@code dimension}, or to the overworld when it is {@code null} - see
+   * {@link net.minecheck.platform.api.ServerPlatform#getBlock(BlockPosition, String)}. The answer
+   * is {@code null} when that dimension is not loaded, the same "no answer yet" the unnamed read
+   * reports for an unloaded position.
+   */
+  @Override
+  public net.minecheck.platform.api.BlockInfo getBlock(
+      net.minecheck.platform.api.BlockPosition pos, String dimension) {
     if (server == null) {
+      return null;
+    }
+    ServerLevel level = levelNamed(dimension);
+    if (level == null) {
       return null;
     }
     return onServerThread(
         () -> {
-          ServerLevel level = overworld();
           net.minecraft.core.BlockPos blockPos =
               new net.minecraft.core.BlockPos(pos.x(), pos.y(), pos.z());
           if (!level.isLoaded(blockPos)) {
@@ -560,6 +575,22 @@ public class NeoForgeServerPlatform implements ServerPlatform {
           return new net.minecheck.platform.api.BlockInfo(
               BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString(), nbt);
         });
+  }
+
+  /** The level a read is scoped to: the named dimension when it is loaded, else the overworld. */
+  private ServerLevel levelNamed(String dimension) {
+    if (dimension == null || dimension.isBlank()) {
+      return overworld();
+    }
+    for (ServerLevel level : server.getAllLevels()) {
+      if (dimension.equals(level.dimension().location().toString())) {
+        return level;
+      }
+    }
+    if (!dimension.contains(":")) {
+      throw new IllegalArgumentException("unknown dimension: " + dimension);
+    }
+    return null;
   }
 
   private static java.util.Map<String, Object> nbtToMap(net.minecraft.nbt.CompoundTag compound) {

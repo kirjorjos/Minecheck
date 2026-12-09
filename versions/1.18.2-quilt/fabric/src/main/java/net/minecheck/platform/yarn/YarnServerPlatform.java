@@ -496,12 +496,27 @@ public class YarnServerPlatform implements ServerPlatform {
   @Override
   public net.minecheck.platform.api.BlockInfo getBlock(
       net.minecheck.platform.api.BlockPosition pos) {
+    return getBlock(pos, null);
+  }
+
+  /**
+   * The same read scoped to {@code dimension}, or to the overworld when it is {@code null} - see
+   * {@link net.minecheck.platform.api.ServerPlatform#getBlock(BlockPosition, String)}. The answer
+   * is {@code null} when that dimension is not loaded, the same "no answer yet" the unnamed read
+   * reports for an unloaded position.
+   */
+  @Override
+  public net.minecheck.platform.api.BlockInfo getBlock(
+      net.minecheck.platform.api.BlockPosition pos, String dimension) {
     if (server == null) {
+      return null;
+    }
+    ServerWorld world = levelNamed(dimension);
+    if (world == null) {
       return null;
     }
     return onServerThread(
         () -> {
-          ServerWorld world = overworld();
           net.minecraft.util.math.BlockPos blockPos =
               new net.minecraft.util.math.BlockPos(pos.x(), pos.y(), pos.z());
           if (!world.getChunkManager().isChunkLoaded(blockPos.getX() >> 4, blockPos.getZ() >> 4)) {
@@ -514,6 +529,22 @@ public class YarnServerPlatform implements ServerPlatform {
           return new net.minecheck.platform.api.BlockInfo(
               net.minecraft.util.registry.Registry.BLOCK.getId(state.getBlock()).toString(), nbt);
         });
+  }
+
+  /** The world a read is scoped to: the named dimension when it is loaded, else the overworld. */
+  private ServerWorld levelNamed(String dimension) {
+    if (dimension == null || dimension.isBlank()) {
+      return overworld();
+    }
+    for (ServerWorld world : server.getWorlds()) {
+      if (dimension.equals(world.getRegistryKey().getValue().toString())) {
+        return world;
+      }
+    }
+    if (!dimension.contains(":")) {
+      throw new IllegalArgumentException("unknown dimension: " + dimension);
+    }
+    return null;
   }
 
   private static java.util.Map<String, Object> nbtToMap(net.minecraft.nbt.NbtCompound compound) {

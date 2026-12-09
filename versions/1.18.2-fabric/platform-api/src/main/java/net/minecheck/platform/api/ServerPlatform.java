@@ -72,6 +72,28 @@ public interface ServerPlatform {
   BlockInfo getBlock(BlockPosition pos);
 
   /**
+   * The same read scoped to {@code dimension} — a dimension id such as {@code
+   * "minecraft:the_nether"}, or {@code null} for the overworld, which is what {@link
+   * #getBlock(BlockPosition)} reads.
+   *
+   * <p>A script standing in another dimension — the Nether, the End, or one a mod adds — reads a
+   * position there by naming it; without the name the overworld is what answers, and a position
+   * that only exists in the other dimension reads as air.
+   *
+   * <p>Default: the unnamed read, so a platform that has not learned to resolve dimensions keeps
+   * the overworld answer rather than failing to build. This is the one copy every loader is
+   * expected to override as it is ported.
+   *
+   * @return the block and its block entity's save NBT, or {@code null} when that dimension is not
+   *     loaded or the position is not loaded in it
+   * @throws IllegalArgumentException if {@code dimension} is not a dimension id
+   */
+  default BlockInfo getBlock(BlockPosition pos, String dimension) {
+    return getBlock(pos);
+  }
+
+
+  /**
    * Apply the deterministic-world gamerules (mob spawning, daylight cycle, weather cycle, insomnia
    * all disabled) to every loaded dimension. Called by the loader right after the server starts,
    * before any script runs, so a test world matches the client-side {@code createWorld}

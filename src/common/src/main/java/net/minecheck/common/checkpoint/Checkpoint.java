@@ -216,7 +216,26 @@ public final class Checkpoint {
     // client's copy of it arrives a packet later, so the first read after a restore can still show
     // the state that was restored away. Give that copy a bounded number of ticks to catch up -
     // each round rewrites the clock, because the ticks a round costs advance it.
-    for (int attempt = 0; attempt < 20; attempt++) {
+    if (restored(ops)) {
+      return true;
+    }
+    // The region is the one piece that is written through the world rather than set outright, and
+    // the one a busy client can still be streaming back: a write that was dropped and a copy that
+    // was merely late look identical here and different after one more write. Every other piece was
+    // set outright and threw if it refused, so the second round is the region's alone.
+    if (region == null) {
+      return false;
+    }
+    ops.restoreRegion(region, entities, structure);
+    return restored(ops);
+  }
+
+  /** How many settle rounds one restore is given before the region is written a second time. */
+  private static final int SETTLE_ROUNDS = 60;
+
+  /** Whether every declared piece reads back as captured, allowing for {@link #SETTLE_ROUNDS}. */
+  private boolean restored(CheckpointOps ops) {
+    for (int attempt = 0; attempt < SETTLE_ROUNDS; attempt++) {
       if (matches(ops)) {
         return true;
       }
