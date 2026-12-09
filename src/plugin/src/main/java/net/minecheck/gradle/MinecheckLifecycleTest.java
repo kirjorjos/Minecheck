@@ -625,7 +625,22 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
     int exit = waitExit(p, EXIT_BUDGET);
     getLogger().lifecycle("Minecheck: [{}] client exited (code {})", phase, exit);
 
-    requireCleanExit(exit, "client " + phase);
+    // The world-generation phase is the one client run whose product is a directory rather than a
+    // verdict. The oldest loaders' shutdown hooks throw after the world is already saved, and the
+    // exit code that leaves behind says nothing about the world that was written; the staging step
+    // refuses a directory without a level, so it is the judge of that phase, not the exit code.
+    if ("generate".equals(phase) && result != null) {
+      if (exit != 0) {
+        getLogger()
+            .warn(
+                "Minecheck: [{}] client exited (code {}) after writing its verdict; the world it"
+                    + " generated is on disk and stays the judge of this phase",
+                phase,
+                exit);
+      }
+    } else {
+      requireCleanExit(exit, "client " + phase);
+    }
     requirePassed(result, "client " + phase);
     if (!liveProblems.isEmpty()) {
       throw new GradleException("Minecheck live driver FAILED: " + String.join("; ", liveProblems));
