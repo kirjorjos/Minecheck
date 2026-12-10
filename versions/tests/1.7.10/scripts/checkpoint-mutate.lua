@@ -30,6 +30,9 @@ minecheck.phase{
       "the chest was removed"
     )
     minecheck.expect(not arena:matches(), "matches() sees the mutation")
+    -- The mutation has been asserted at 99; leaving it there mutates the arena again the tick
+    -- after apply() puts it back, which made a self-match depend on how fast the runner ticked.
+    minecheck.client.runCommand("gamerule randomTickSpeed 0")
   end,
 }
 
