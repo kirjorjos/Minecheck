@@ -2045,4 +2045,10 @@ public class FabricClientPlatform implements ClientPlatform {
       default -> Difficulty.NORMAL;
     };
   }
+
+  @Override
+  public boolean isIntegratedServer() {
+    return mc().getSingleplayerServer() != null;
+  }
+
 }

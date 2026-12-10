@@ -1840,4 +1840,10 @@ public class YarnClientPlatform implements ClientPlatform {
       default -> Difficulty.NORMAL;
     };
   }
+
+  @Override
+  public boolean isIntegratedServer() {
+    return mc().getServer() != null;
+  }
+
 }
