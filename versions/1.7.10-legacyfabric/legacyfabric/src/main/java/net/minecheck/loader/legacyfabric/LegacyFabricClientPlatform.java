@@ -2171,4 +2171,10 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
         return null;
     }
   }
+
+  @Override
+  public boolean isIntegratedServer() {
+    return mc().isIntegratedServerRunning();
+  }
+
 }

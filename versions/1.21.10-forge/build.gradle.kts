@@ -17,8 +17,10 @@ java { toolchain { languageVersion.set(JavaLanguageVersion.of(21)) } }
 val mcVersion = stonecutter.current.version
 
 val nodeRoot = layout.projectDirectory.dir(".")
-sourceSets.main.get().java.srcDir(nodeRoot.dir("common/src/main/java"))
-sourceSets.main.get().java.srcDir(nodeRoot.dir("platform-api/src/main/java"))
+sourceSets.main.get().java.srcDir(
+  rootProject.layout.projectDirectory.dir("src/common/src/main/java"))
+sourceSets.main.get().java.srcDir(
+  rootProject.layout.projectDirectory.dir("src/platform-api/src/main/java"))
 sourceSets.main.get().java.srcDir(nodeRoot.dir("forge/src/main/java"))
 sourceSets.main.get().resources.srcDir(nodeRoot.dir("forge/resources"))
 
