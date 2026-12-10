@@ -2475,4 +2475,10 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
         return null;
     }
   }
+
+  @Override
+  public boolean isIntegratedServer() {
+    return mc().isIntegratedServerRunning();
+  }
+
 }

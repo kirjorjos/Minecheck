@@ -3906,7 +3906,14 @@ public final class LuaMinecheck {
       String cmd = args.arg1().checkjstring();
       LuaTable t = new LuaTable();
       try {
-        if (server != null) {
+        // A client publishes a server platform too - it answers its integrated server's queries -
+        // so `server != null` alone does not mean a console exists. On a client joined to a
+        // dedicated server there is no MinecraftServer at all, and the console call throws
+        // "MinecraftServer not available yet": the client script died there and the server it was
+        // driving was left waiting for cues that never came. Only a dedicated server has a console;
+        // a client sends the command as its player, which its platform routes to the world it is
+        // in.
+        if (server != null && services.dedicatedServer()) {
           // The verdict has to be on disk before the server is told to go: its stop saves the world
           // and then exits the JVM, which can beat the write the engine does when the script
           // returns, and the harness then has a server that exited with no result to read.

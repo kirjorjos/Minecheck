@@ -69,6 +69,15 @@ public final class InjectedInput {
 
   /** Clears one raise of the marker. */
   public static void end() {
-    DEPTH.updateAndGet(depth -> depth > 0 ? depth - 1 : 0);
+    // A compare-and-set loop rather than `updateAndGet`: this line's bytecode is downgraded to Java
+    // 8, and the downgrader rewrites the lambda's `IntUnaryOperator` into its own stub interface,
+    // so `AtomicInteger.updateAndGet` resolves against a descriptor the JDK does not have and the
+    // marker never clears (`NoSuchMethodError` on every press).
+    while (true) {
+      int depth = DEPTH.get();
+      if (depth <= 0 || DEPTH.compareAndSet(depth, depth - 1)) {
+        return;
+      }
+    }
   }
 }
