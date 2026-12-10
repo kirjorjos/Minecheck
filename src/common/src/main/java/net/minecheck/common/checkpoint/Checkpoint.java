@@ -273,7 +273,15 @@ public final class Checkpoint {
     return delta <= TIME_DRIFT_TICKS;
   }
 
-  /** A short window around the first differing character, for a useful log line. */
+  /**
+   * A short window around the first differing character, prefixed with the SNBT field it falls in.
+   *
+   * <p>The console is the only place a failed comparison is read, and an offset into a wall of
+   * values names nothing: on 1.4.7 the arena's player state differed at character 770 for a whole
+   * run without saying which field it was, so the captured player and the live one read the same to
+   * anyone looking at the log. The path is taken from the compound itself, so the line names {@code
+   * Attributes[0].Modifiers[0].UUIDMost} instead.
+   */
   private static String firstDifference(String expected, String actual) {
     if (expected == null || actual == null) {
       return "expected " + expected + ", got " + actual;
@@ -283,15 +291,182 @@ public final class Checkpoint {
     while (i < max && expected.charAt(i) == actual.charAt(i)) {
       i++;
     }
+    String field = fieldAt(expected, i);
+    if (field == null) {
+      field = fieldAt(actual, i);
+    }
     int from = Math.max(0, i - 24);
     int to = Math.min(Math.max(expected.length(), actual.length()), i + 48);
-    return "at "
-        + i
-        + " expected ..."
+    return (field == null ? "at " + i : field)
+        + ": expected ..."
         + expected.substring(from, Math.min(expected.length(), to))
         + "... got ..."
         + actual.substring(from, Math.min(actual.length(), to))
         + "...";
+  }
+
+  /** The SNBT field path the character at {@code index} falls in, or null when it names none. */
+  private static String fieldAt(String text, int index) {
+    if (text == null || index <= 0 || index >= text.length() || text.charAt(0) != '{') {
+      return null;
+    }
+    SnbtPath path = new SnbtPath(text, index);
+    path.value(0);
+    return path.field;
+  }
+
+  /**
+   * Reads an SNBT value far enough to name the field a character offset falls in.
+   *
+   * <p>Only the shape is walked - compounds, lists, and quoted or bare scalars - because the path
+   * is all that is wanted here: nothing interprets a value, and a document this reader cannot
+   * follow simply yields no name and leaves the offset in the message.
+   */
+  private static final class SnbtPath {
+    private final String text;
+    private final int target;
+    private final List<String> path = new ArrayList<>();
+    private String field;
+
+    SnbtPath(String text, int target) {
+      this.text = text;
+      this.target = target;
+    }
+
+    /** Consumes the value starting at {@code start}; returns the offset after it. */
+    private int value(int start) {
+      if (field != null || start >= text.length()) {
+        return start;
+      }
+      int i = skipSpace(start);
+      if (i >= text.length()) {
+        return i;
+      }
+      char c = text.charAt(i);
+      if (c == '{') {
+        return compound(i + 1);
+      }
+      if (c == '[') {
+        return list(i + 1);
+      }
+      return scalar(i);
+    }
+
+    /** Consumes the body of a compound, remembering the key each value sits under. */
+    private int compound(int start) {
+      int i = start;
+      while (i < text.length() && field == null) {
+        i = skipSpace(i);
+        if (i >= text.length()) {
+          break;
+        }
+        char c = text.charAt(i);
+        if (c == '}') {
+          return i + 1;
+        }
+        if (c == ',') {
+          i++;
+          continue;
+        }
+        int colon = text.indexOf(':', i);
+        if (colon < 0) {
+          return text.length();
+        }
+        path.add(unquote(text.substring(i, colon).trim()));
+        i = value(colon + 1);
+        path.remove(path.size() - 1);
+      }
+      return i;
+    }
+
+    /** Consumes the body of a list, remembering which element each value is. */
+    private int list(int start) {
+      int i = start;
+      int element = 0;
+      while (i < text.length() && field == null) {
+        i = skipSpace(i);
+        if (i >= text.length()) {
+          break;
+        }
+        char c = text.charAt(i);
+        if (c == ']') {
+          return i + 1;
+        }
+        if (c == ',') {
+          i++;
+          element++;
+          continue;
+        }
+        path.add("[" + element + "]");
+        i = value(i);
+        path.remove(path.size() - 1);
+      }
+      return i;
+    }
+
+    /** Consumes one scalar and names it when the target offset is inside it. */
+    private int scalar(int start) {
+      int i = start;
+      while (i < text.length()) {
+        char c = text.charAt(i);
+        if (c == '"' || c == '\'') {
+          i = endOfString(i) + 1;
+          continue;
+        }
+        if (c == ',' || c == ']' || c == '}') {
+          break;
+        }
+        i++;
+      }
+      if (field == null && target >= start && target < i) {
+        StringBuilder name = new StringBuilder();
+        for (String segment : path) {
+          if (name.length() > 0 && !segment.startsWith("[")) {
+            name.append('.');
+          }
+          name.append(segment);
+        }
+        field = name.length() == 0 ? null : name.toString();
+      }
+      return i;
+    }
+
+    /**
+     * Index of the quote closing the one at {@code quote}, or the last character when it never
+     * does.
+     */
+    private int endOfString(int quote) {
+      char quoteChar = text.charAt(quote);
+      int i = quote + 1;
+      while (i < text.length()) {
+        char c = text.charAt(i);
+        if (c == '\\') {
+          i += 2;
+          continue;
+        }
+        if (c == quoteChar) {
+          return i;
+        }
+        i++;
+      }
+      return text.length() - 1;
+    }
+
+    private int skipSpace(int i) {
+      while (i < text.length() && Character.isWhitespace(text.charAt(i))) {
+        i++;
+      }
+      return i;
+    }
+
+    private static String unquote(String key) {
+      if (key.length() >= 2
+          && (key.startsWith("\"") && key.endsWith("\"")
+              || key.startsWith("'") && key.endsWith("'"))) {
+        return key.substring(1, key.length() - 1);
+      }
+      return key;
+    }
   }
 
   private String computeDigest() {
