@@ -15,14 +15,7 @@
       "tier": 0
     }
   ],
-  "holder": {
-    "granted_at": "2026-12-10T23:47:05Z",
-    "id": "e-66",
-    "kind": "pr",
-    "lease_until": "2026-12-11T01:17:05Z",
-    "pr": "436",
-    "sha": "28c8b707c1fe81d86cadc10b2fb097261ded846f"
-  },
+  "holder": null,
   "last_runs": {
     "403": {
       "at": "2026-12-05T21:43:48Z",
