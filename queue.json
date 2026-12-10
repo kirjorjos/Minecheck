@@ -2,20 +2,6 @@
   "entries": [
     {
       "compare": "development",
-      "enqueued_at": "2026-12-10T19:40:55Z",
-      "fork": false,
-      "head_repo": "kirjorjos/Minecheck",
-      "id": "e-61",
-      "kind": "pr",
-      "overtaken": 0,
-      "pr": "438",
-      "seq": 61,
-      "sha": "64211ad7e3f174c6161bfe51b324800a40847364",
-      "target": "development",
-      "tier": 0
-    },
-    {
-      "compare": "development",
       "enqueued_at": "2026-12-10T19:40:58Z",
       "fork": false,
       "head_repo": "kirjorjos/Minecheck",
@@ -30,12 +16,12 @@
     }
   ],
   "holder": {
-    "granted_at": "2026-12-10T21:27:00Z",
-    "id": "e-60",
+    "granted_at": "2026-12-10T21:31:03Z",
+    "id": "e-61",
     "kind": "pr",
-    "lease_until": "2026-12-10T22:57:00Z",
-    "pr": "436",
-    "sha": "dc3ed23128133dda1497cc6eaf621428841357f6"
+    "lease_until": "2026-12-10T23:01:03Z",
+    "pr": "438",
+    "sha": "64211ad7e3f174c6161bfe51b324800a40847364"
   },
   "last_runs": {
     "403": {
