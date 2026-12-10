@@ -137,6 +137,9 @@ public final class LuaMinecheck {
     clientSide.set("leaveWorld", new LeaveWorld());
     clientSide.set("disconnect", new Disconnect());
     clientSide.set("quit", new Quit());
+    // A process that dies at the call, for a suite that tests what survives a death.
+    clientSide.set("crash", new Crash(false));
+    serverSide.set("crash", new Crash(true));
 
     // Assertions / result reporting (both sides: a result is a result wherever it was measured)
     minecheck.set("expect", new Expect());
@@ -270,6 +273,16 @@ public final class LuaMinecheck {
     minecheck.set("bytes", new Bytes());
     minecheck.set("int64", new Int64());
     minecheck.set("reader", new Reader());
+
+    // Files: what a mod left on disk outside the world, relative to this side's game directory.
+    LuaTable files = new LuaTable();
+    files.set("exists", new FileExists());
+    files.set("read", new FileRead());
+    files.set("write", new FileWrite());
+    files.set("list", new FileList());
+    files.set("sha256", new FileSha256());
+    files.set("delete", new FileDelete());
+    minecheck.set("files", files);
 
     // Live session: a script-owned loopback socket, plus the builtin served breakpoint on top.
     minecheck.set("listen", new Listen());
@@ -1009,6 +1022,63 @@ public final class LuaMinecheck {
         throw wrap("disconnect", e);
       }
     }
+  }
+
+  /**
+   * minecheck.server.crash([reason]) / minecheck.client.crash([reason]) -> nil
+   *
+   * <p>Ends a process the way a dying game does, so a suite can test what survives one: the run
+   * stops at the call, with a non-zero exit code and no {@code run-result.json} behind it (a run
+   * that died has no verdict), after one line a driver can tell from a real crash — {@code
+   * Minecheck: intentional crash: <reason>}.
+   *
+   * <p>{@code minecheck.client.crash} halts the client. {@code minecheck.server.crash} halts a
+   * dedicated server running this script, and on a client it kills the dedicated server that client
+   * staged and started, so a client-side suite can end a boot before it ever reaches {@code Done} —
+   * the shape a boot-recovery mod is tested in.
+   *
+   * <p>Called after the run has already finished it does nothing: a shutdown in progress is not
+   * something to fake a crash over, and a verdict already written stands.
+   */
+  private final class Crash extends VarArgFunction {
+    private final boolean server;
+
+    Crash(boolean server) {
+      this.server = server;
+    }
+
+    @Override
+    public Varargs invoke(Varargs args) {
+      String reason = args.optjstring(1, server ? "server" : "client");
+      if (engine != null && engine.isFinished()) {
+        return LuaValue.NIL;
+      }
+      if (server && client != null) {
+        if (dedicatedServer == null || !dedicatedServer.running()) {
+          throw new LuaError(
+              "server.crash: this run has no running dedicated server staged; startServer it first");
+        }
+        crashLine(reason);
+        // Forcibly: a boot that is stopped politely would save and shut down cleanly, which is the
+        // one thing a crash has to not do.
+        dedicatedServer.kill();
+        return LuaValue.NIL;
+      }
+      if (!server && services.dedicatedServer()) {
+        throw new LuaError("client-only function called on dedicated server");
+      }
+      crashLine(reason);
+      // halt, not exit: shutdown hooks would run on the way out and could write the verdict that
+      // this call exists to leave unwritten.
+      Runtime.getRuntime().halt(1);
+      return LuaValue.NIL;
+    }
+  }
+
+  /** The one line that tells an intentional crash apart from a real one. */
+  private static void crashLine(String reason) {
+    System.out.println("Minecheck: intentional crash: " + reason);
+    System.out.flush();
   }
 
   /** minecheck.quit() -> nil (shuts down the client) */
@@ -3535,6 +3605,168 @@ public final class LuaMinecheck {
               config.screenshotHeight(),
               guiScale);
       return awaitRequest("saveScreenshot", client::writeFrame, request, args.arg(3), false);
+    }
+  }
+
+  /**
+   * The game directory of the side this script is running on: the root {@code minecheck.files}
+   * resolves against.
+   *
+   * <p>Every loader keeps its config at {@code <gameDir>/config}, so the config directory's parent
+   * is that root, and on a dedicated server it is the server's own run directory — the two sides
+   * never share one, which is why a suite that needs both takes a reading on each.
+   */
+  private Path gameDir(String action) {
+    net.minecheck.platform.api.ConfigDirProvider config = services.configDir();
+    Path dir = config == null ? null : config.getConfigDirectory();
+    Path parent = dir == null ? null : dir.toAbsolutePath().normalize().getParent();
+    if (parent == null) {
+      throw new LuaError(action + ": this side has no game directory to resolve a path against");
+    }
+    return parent;
+  }
+
+  /**
+   * Resolves a {@code minecheck.files} argument against the game directory.
+   *
+   * <p>A relative path is the whole point — a suite asserts on the folder a mod manages — so an
+   * absolute one, or one that climbs out with {@code ..}, is refused with an error instead of
+   * quietly reading something the script never meant to touch.
+   */
+  private Path filePath(String action, Varargs args) {
+    Path root = gameDir(action);
+    String path = args.checkjstring(1).trim();
+    if (path.isEmpty()) {
+      throw new LuaError(action + ": the path must not be blank");
+    }
+    Path resolved = root.resolve(path).normalize();
+    if (!resolved.startsWith(root)) {
+      throw new LuaError(
+          action + ": '" + path + "' is outside this side's game directory (" + root + ")");
+    }
+    return resolved;
+  }
+
+  /** {@code nil, reason} — the shape every failing {@code minecheck.files} read answers with. */
+  private static Varargs nilReason(String reason) {
+    return LuaValue.varargsOf(LuaValue.NIL, LuaValue.valueOf(reason));
+  }
+
+  /** minecheck.files.exists(path) -> boolean */
+  private final class FileExists extends VarArgFunction {
+    @Override
+    public Varargs invoke(Varargs args) {
+      return LuaValue.valueOf(java.nio.file.Files.exists(filePath("files.exists", args)));
+    }
+  }
+
+  /**
+   * minecheck.files.read(path) -> string, or nil plus a reason
+   *
+   * <p>UTF-8, so a journal or a JSON file reads back as the text that was written.
+   */
+  private final class FileRead extends VarArgFunction {
+    @Override
+    public Varargs invoke(Varargs args) {
+      Path path = filePath("files.read", args);
+      try {
+        return LuaValue.valueOf(
+            java.nio.file.Files.readString(path, java.nio.charset.StandardCharsets.UTF_8));
+      } catch (IOException e) {
+        return nilReason(String.valueOf(e));
+      }
+    }
+  }
+
+  /**
+   * minecheck.files.write(path, text) -> true, or nil plus a reason
+   *
+   * <p>Missing parent directories are created, so a suite can build the fixture it then checks the
+   * mod against without staging the whole tree from Gradle first.
+   */
+  private final class FileWrite extends VarArgFunction {
+    @Override
+    public Varargs invoke(Varargs args) {
+      Path path = filePath("files.write", args);
+      String text = args.checkjstring(2);
+      try {
+        Path parent = path.getParent();
+        if (parent != null) {
+          java.nio.file.Files.createDirectories(parent);
+        }
+        java.nio.file.Files.writeString(path, text, java.nio.charset.StandardCharsets.UTF_8);
+        return LuaValue.TRUE;
+      } catch (IOException e) {
+        return nilReason(String.valueOf(e));
+      }
+    }
+  }
+
+  /**
+   * minecheck.files.list(path) -> array of {@code { name, size, mtime }}, or nil plus a reason
+   *
+   * <p>One entry per child, in the order the filesystem lists them (`mtime` in seconds). A suite
+   * that cares about order sorts the table itself.
+   */
+  private final class FileList extends VarArgFunction {
+    @Override
+    public Varargs invoke(Varargs args) {
+      Path path = filePath("files.list", args);
+      if (!java.nio.file.Files.isDirectory(path)) {
+        return nilReason("not a directory: " + path);
+      }
+      LuaTable out = new LuaTable();
+      int index = 1;
+      try (java.util.stream.Stream<Path> children = java.nio.file.Files.list(path)) {
+        for (java.util.Iterator<Path> it = children.iterator(); it.hasNext(); ) {
+          Path child = it.next();
+          LuaTable entry = new LuaTable();
+          entry.set("name", child.getFileName().toString());
+          entry.set(
+              "size",
+              LuaValue.valueOf(
+                  java.nio.file.Files.isDirectory(child) ? 0L : java.nio.file.Files.size(child)));
+          entry.set(
+              "mtime",
+              LuaValue.valueOf(java.nio.file.Files.getLastModifiedTime(child).toMillis() / 1000L));
+          out.set(index++, entry);
+        }
+      } catch (IOException e) {
+        return nilReason(String.valueOf(e));
+      }
+      return out;
+    }
+  }
+
+  /** minecheck.files.sha256(path) -> hex string, or nil plus a reason */
+  private final class FileSha256 extends VarArgFunction {
+    @Override
+    public Varargs invoke(Varargs args) {
+      Path path = filePath("files.sha256", args);
+      try {
+        return LuaValue.valueOf(
+            net.minecheck.common.screenshot.Digests.sha256(java.nio.file.Files.readAllBytes(path)));
+      } catch (IOException e) {
+        return nilReason(String.valueOf(e));
+      }
+    }
+  }
+
+  /**
+   * minecheck.files.delete(path) -> boolean
+   *
+   * <p>A directory has to be empty, as {@code Files.deleteIfExists} requires: a suite that means to
+   * wipe a tree deletes what it listed, so a stray file is not silently thrown away with it.
+   */
+  private final class FileDelete extends VarArgFunction {
+    @Override
+    public Varargs invoke(Varargs args) {
+      Path path = filePath("files.delete", args);
+      try {
+        return LuaValue.valueOf(java.nio.file.Files.deleteIfExists(path));
+      } catch (IOException e) {
+        return LuaValue.FALSE;
+      }
     }
   }
 
