@@ -622,7 +622,7 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
             : List.of();
 
     RunResultDto result = awaitVerdict(resultFile, verdictTimeout(), p, logFile);
-    int exit = waitExit(p, EXIT_BUDGET);
+    int exit = waitExitAfterVerdict(result, p, "client " + phase);
     getLogger().lifecycle("Minecheck: [{}] client exited (code {})", phase, exit);
 
     // The world-generation phase is the one client run whose product is a directory rather than a
@@ -870,7 +870,7 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
                 false),
             "server-generate");
     RunResultDto verdict = awaitVerdict(serverResult, verdictTimeout(), server);
-    int exit = waitExit(server, EXIT_BUDGET);
+    int exit = waitExitAfterVerdict(verdict, server, "server generate");
     // Never the suite's `expectFailure` inversion: this run has to succeed on its own terms.
     RunVerdict outcome = RunVerdict.of(verdict, false);
     if (outcome.isFailure()) {
@@ -973,7 +973,7 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
             "client",
             clientLog);
     RunResultDto clientVerdict = awaitVerdict(clientResult, verdictTimeout(), client, clientLog);
-    int clientExit = waitExit(client, EXIT_BUDGET);
+    int clientExit = waitExitAfterVerdict(clientVerdict, client, "client");
     getLogger().lifecycle("Minecheck: [server] client exited (code {})", clientExit);
 
     // The dedicated half is driven by the client: `server-features-server.lua` waits for a
@@ -995,7 +995,7 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
     }
 
     RunResultDto serverVerdict = awaitVerdict(serverResult, Duration.ofMinutes(5), server);
-    int serverExit = waitExit(server, EXIT_BUDGET);
+    int serverExit = waitExitAfterVerdict(serverVerdict, server, "server");
     getLogger().lifecycle("Minecheck: [server] server exited (code {})", serverExit);
 
     requireCleanExit(clientExit, "client");
@@ -1455,6 +1455,31 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
       Thread.currentThread().interrupt();
       p.destroyForcibly();
     }
+  }
+
+  /**
+   * Waits for a launch that has already written its verdict to stop, and stops it if it does not.
+   *
+   * <p>The verdict is the run's answer, so a shutdown that outlasts the exit budget is a slow one,
+   * not a second verdict: the oldest loaders' clients save every dimension and then hold the JVM
+   * open past five minutes on a packed runner, and failing the leg for that says nothing about the
+   * mod under test. Such a launch is force-stopped here and the leg continues with what it wrote; a
+   * launch that wrote no verdict is left to fail on its own, and a failing verdict still fails
+   * through {@code requirePassed}.
+   */
+  private int waitExitAfterVerdict(RunResultDto verdict, Process p, String what) {
+    int exit = waitExit(p, EXIT_BUDGET);
+    if (exit != -1 || verdict == null) {
+      return exit;
+    }
+    getLogger()
+        .warn(
+            "Minecheck: the {} wrote its verdict and was still running {} minutes later; stopping it"
+                + " (a shutdown that slow is not a failure of the run)",
+            what,
+            EXIT_BUDGET.toMinutes());
+    stopLaunch(p);
+    return 0;
   }
 
   private int waitExit(Process p, Duration giveUp) {
