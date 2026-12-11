@@ -3,6 +3,7 @@ package net.minecheck.common.checkpoint;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -111,6 +112,22 @@ final class CheckpointTest {
     // A script's own time change still differs by hours and is still noticed.
     ops.time = 18000L;
     assertFalse(checkpoint.matches(ops));
+  }
+
+  @Test
+  void aPlayerDifferenceNamesTheFieldItIsIn() {
+    FakeOps ops = new FakeOps();
+    // The shape 1.4.7 actually differs in: an attribute modifier's UUID, deep inside two lists.
+    ops.player =
+        "{Attributes:[{Name:\"generic.movementSpeed\",Modifiers:[{UUIDMost:1L,UUIDLeast:2L}]}],"
+            + "Pos:[0.0d,64.0d,0.0d]}";
+    Checkpoint checkpoint = Checkpoint.capture("arena", null, false, true, false, ops);
+
+    ops.player = ops.player.replace("UUIDMost:1L", "UUIDMost:0L");
+
+    String summary = checkpoint.differenceSummary(ops);
+    assertNotNull(summary);
+    assertTrue(summary.contains("Attributes[0].Modifiers[0].UUIDMost"), summary);
   }
 
   @Test
