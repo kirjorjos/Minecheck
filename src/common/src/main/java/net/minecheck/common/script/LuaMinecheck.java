@@ -1668,11 +1668,15 @@ public final class LuaMinecheck {
   }
 
   private static boolean atLeast113(String version) {
+    return atLeast(version, 1, 13);
+  }
+
+  private static boolean atLeast(String version, int wantedMajor, int wantedMinor) {
     try {
       String[] parts = version.split("\\.");
       int major = Integer.parseInt(parts[0]);
       int minor = parts.length > 1 ? Integer.parseInt(parts[1]) : 0;
-      return major > 1 || (major == 1 && minor >= 13);
+      return major > wantedMajor || (major == wantedMajor && minor >= wantedMinor);
     } catch (RuntimeException e) {
       return true;
     }
@@ -1886,8 +1890,12 @@ public final class LuaMinecheck {
   private boolean placeRegionDirect(Region region, byte[] structure) {
     try {
       // A structure payload omits air, so without clearing first a block a test added would survive
-      // the restore. Air is part of the ideal state.
-      if (atLeast113(services.minecraftVersion())) {
+      // the restore. Air is part of the ideal state. 1.7.10 and 1.8 place through
+      // LegacyStructureNbt,
+      // which writes the blocks a payload leaves out back out as air; the template everything since
+      // applies skips them, so a 1.9 to 1.12 region has to be cleared as well.
+      String version = services.minecraftVersion();
+      if (atLeast(version, 1, 9)) {
         runCheckpointCommand(
             "fill "
                 + region.minX()
@@ -1902,7 +1910,16 @@ public final class LuaMinecheck {
                 + " "
                 + region.maxZ()
                 + " minecraft:air");
-        sleepTicks(1);
+        if (atLeast113(version)) {
+          sleepTicks(1);
+        } else {
+          // A legacy client sends the command to its integrated server as a chat packet, so the
+          // clear lands a tick or two later: wait for the region to read back clear rather than
+          // assuming one tick covered it.
+          for (int attempt = 0; attempt < 40 && !regionIsClear(region); attempt++) {
+            sleepTicks(1);
+          }
+        }
       }
       return client != null
           ? client.placeStructure(region.minX(), region.minY(), region.minZ(), structure)
@@ -1911,6 +1928,25 @@ public final class LuaMinecheck {
       LOG.log(java.util.logging.Level.WARNING, "Minecheck: direct structure placement failed", e);
       return false;
     }
+  }
+
+  /** Whether every block in {@code region} reads back as air. */
+  private boolean regionIsClear(Region region) {
+    if (client == null) {
+      return true;
+    }
+    for (int x = region.minX(); x <= region.maxX(); x++) {
+      for (int y = region.minY(); y <= region.maxY(); y++) {
+        for (int z = region.minZ(); z <= region.maxZ(); z++) {
+          net.minecheck.platform.api.BlockInfo info =
+              client.getBlock(new net.minecheck.platform.api.BlockPosition(x, y, z));
+          if (info == null || !"minecraft:air".equals(info.id())) {
+            return false;
+          }
+        }
+      }
+    }
+    return true;
   }
 
   private boolean configureStructure(
