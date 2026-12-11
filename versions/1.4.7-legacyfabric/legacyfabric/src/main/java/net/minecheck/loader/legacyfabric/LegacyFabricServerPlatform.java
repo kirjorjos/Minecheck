@@ -716,6 +716,12 @@ public class LegacyFabricServerPlatform extends ServerPlatformBase {
     // The template is read by this line's own type table, which keys on the CamelCase name, so the
     // id is translated before it reaches it.
     String legacy = LegacyFabricNbt.legacyEntityId(location);
+    if (legacy == null && !location.contains(":")) {
+      // A summon reaches here through the shim, which rewrites the id into the CamelCase name this
+      // line's table is keyed on (`summon Pig`); parseId lower-cased it, so the name is mapped back
+      // to the id the table lists it under. Read as a bare id, it spawned nothing at all.
+      legacy = LegacyFabricNbt.legacyEntityId(LegacyFabricNbt.modernEntityId(id.trim()));
+    }
     tag.putString("id", legacy == null ? location.substring(location.indexOf(':') + 1) : legacy);
     // This far back an entity's tag carries its position, motion and rotation, and the loader reads
     // all three unconditionally: a tag without them throws before the entity exists. They are
