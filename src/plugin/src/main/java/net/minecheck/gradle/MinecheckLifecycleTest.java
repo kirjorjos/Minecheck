@@ -331,7 +331,8 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
 
   /**
    * Whether the run shows its frames on the machine's own display instead of a headless Xvfb one
-   * (default {@code false}).
+   * (default {@code false}). The Xvfb half is Linux-only: macOS and Windows draw on their own
+   * window server whether the run is watched or not.
    *
    * <p>The frames go to Minecheck's own view window and the game's window is never mapped, so a run
    * that is being watched cannot be focused and cannot take the mouse: the viewer draws what the
@@ -1717,7 +1718,10 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
       String gradleTask, List<String> systemProps, Path descriptorFile, boolean client) {
     systemProps = withPlayerName(systemProps);
     List<String> cmd = new ArrayList<>();
-    if (client && !visible() && getXvfbRun().getOrElse(true)) {
+    if (client && !visible() && getXvfbRun().getOrElse(true) && needsX11()) {
+      // Xvfb is an X11 server, so a host without one has nothing to prepend: macOS and Windows have
+      // a window server of their own and no `xvfb-run` to call, and asking for it there fails the
+      // launch with a missing executable instead of running headless.
       cmd.add(resolveExecutable("xvfb-run"));
       cmd.add("-a");
     }
@@ -1747,6 +1751,13 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
     }
     String java = d.get("javaExecutable");
     cmd.add(java != null && !java.isBlank() ? java : javaExecutable());
+    List<String> jvmArgs = LaunchDescriptor.splitList(d.get("jvmArgs"));
+    if (client && isMacOs() && !jvmArgs.contains("-XstartOnFirstThread")) {
+      // GLFW has to own the main thread on macOS, and the official launcher is what normally says
+      // so; a descriptor-only launch has nobody else to add it, and the client dies creating its
+      // window before any script runs.
+      cmd.add("-XstartOnFirstThread");
+    }
     cmd.add("-cp");
     cmd.add(classpath);
     for (String p : systemProps) {
@@ -1758,7 +1769,7 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
         cmd.add(p);
       }
     }
-    for (String p : LaunchDescriptor.splitList(d.get("jvmArgs"))) {
+    for (String p : jvmArgs) {
       cmd.add(p);
     }
     for (String s : LaunchDescriptor.splitList(d.get("systemProperties"))) {
@@ -1774,9 +1785,10 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
     }
 
     pb.environment().putAll(LaunchDescriptor.parseEnvironment(d.get("environment")));
-    if (client && visible()) {
+    if (client && visible() && needsX11()) {
       // No Xvfb for a watched run: it draws on the display its watcher is using, through the view
-      // window the staged config asked for.
+      // window the staged config asked for. macOS and Windows name their display to nobody, so
+      // there is no variable to hand over there.
       pb.environment().put("DISPLAY", visibleDisplay());
     }
     return pb;
@@ -1785,6 +1797,28 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
   /** Whether this run was asked to show its frames on the machine's own display. */
   private boolean visible() {
     return getVisible().getOrElse(false);
+  }
+
+  /**
+   * Whether this host needs the X11 answers at all: a {@code DISPLAY} to hand a watched run and
+   * {@code xvfb-run} for a headless one. Only Linux does - macOS and Windows have a window server
+   * that needs no variable naming it, and neither ships an Xvfb.
+   */
+  static boolean needsX11(String osName) {
+    return osName != null && osName.toLowerCase(Locale.ROOT).contains("linux");
+  }
+
+  private static boolean needsX11() {
+    return needsX11(System.getProperty("os.name", ""));
+  }
+
+  /** Whether this host is macOS, where GLFW has to own the main thread. */
+  static boolean isMacOs(String osName) {
+    return osName != null && osName.toLowerCase(Locale.ROOT).contains("mac");
+  }
+
+  private static boolean isMacOs() {
+    return isMacOs(System.getProperty("os.name", ""));
   }
 
   /**
