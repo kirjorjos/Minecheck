@@ -17,7 +17,12 @@ minecheck.phase{
     minecheck.expect(arena:matches(), "the test entered on the arena checkpoint")
     minecheck.client.runCommand("setblock " .. (o.x + 1) .. " " .. (o.y + 1) .. " " .. (o.z + 1) .. " minecraft:air")
     minecheck.client.runCommand("setblock " .. o.x .. " " .. (o.y + 1) .. " " .. o.z .. " minecraft:gold_block")
+    -- A pig killed with loot on drops porkchops where it stood, and the player can pick them up
+    -- before the restore - the arena captures the player too, so that pickup would differ from
+    -- the capture. The drop is not what this asserts, so mob loot is off for the kill.
+    minecheck.client.runCommand("gamerule doMobLoot false")
     minecheck.client.runCommand("kill @e[type=minecraft:pig]")
+    minecheck.client.runCommand("gamerule doMobLoot true")
     minecheck.client.runCommand("time set 18000")
     minecheck.client.runCommand("weather rain")
     minecheck.client.runCommand("gamerule randomTickSpeed 99")
