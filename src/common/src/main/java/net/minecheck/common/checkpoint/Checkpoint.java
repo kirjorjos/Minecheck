@@ -375,11 +375,22 @@ public final class Checkpoint {
         path.add(unquote(text.substring(i, colon).trim()));
         i = value(colon + 1);
         path.remove(path.size() - 1);
+        if (i <= colon) {
+          return text.length();
+        }
       }
       return i;
     }
 
-    /** Consumes the body of a list, remembering which element each value is. */
+    /**
+     * Consumes the body of a list, remembering which element each value is.
+     *
+     * <p>1.9-1.12 NBT strings write each element as {@code index:value} ({@code
+     * [0:{Base:20.0d,...},1:{...}]}, {@code Pos:[0:1.5d,1:64.0d]}), so the index is stepped over
+     * before the value is read. Read as part of the value, the {@code 0:} of a compound element
+     * makes the scalar rule swallow {@code 0:&#123;Base:20.0d} and stop at the element's own comma:
+     * the walk then sits on the element's closing brace, consumes nothing, and never moves again.
+     */
     private int list(int start) {
       int i = start;
       int element = 0;
@@ -398,10 +409,32 @@ public final class Checkpoint {
           continue;
         }
         path.add("[" + element + "]");
-        i = value(i);
+        int rest = afterIndex(i);
+        int next = value(rest);
         path.remove(path.size() - 1);
+        if (next <= rest) {
+          // A value that consumed nothing would be read again forever, and this walk only feeds a
+          // log line: give up on naming the field instead of stalling the run.
+          return text.length();
+        }
+        i = next;
       }
       return i;
+    }
+
+    /**
+     * The offset of the value at {@code start}, past a leading {@code index:} when one is there.
+     * Only digits and a colon count as the prefix, so a bare scalar is read where it starts.
+     */
+    private int afterIndex(int start) {
+      int i = start;
+      while (i < text.length() && Character.isDigit(text.charAt(i))) {
+        i++;
+      }
+      if (i > start && i < text.length() && text.charAt(i) == ':') {
+        return i + 1;
+      }
+      return start;
     }
 
     /** Consumes one scalar and names it when the target offset is inside it. */
