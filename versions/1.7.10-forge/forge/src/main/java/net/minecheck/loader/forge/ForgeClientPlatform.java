@@ -2389,4 +2389,10 @@ public final class ForgeClientPlatform implements ClientPlatform {
         return null;
     }
   }
+
+  @Override
+  public boolean isIntegratedServer() {
+    return mc().getIntegratedServer() != null;
+  }
+
 }

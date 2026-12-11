@@ -27,12 +27,14 @@ version = providers.gradleProperty("minecheck.version").get()
 
 // Sources vendored from the 1.7.10-forge branch, so this node builds exactly what shipped.
 val nodeRoot = layout.projectDirectory.dir(".")
-sourceSets.main.get().java.srcDir(nodeRoot.dir("common/src/main/java"))
-sourceSets.main.get().java.srcDir(nodeRoot.dir("platform-api/src/main/java"))
+sourceSets.main.get().java.srcDir(
+  rootProject.layout.projectDirectory.dir("src/common/src/main/java"))
+sourceSets.main.get().java.srcDir(
+  rootProject.layout.projectDirectory.dir("src/platform-api/src/main/java"))
 sourceSets.main.get().java.srcDir(nodeRoot.dir("forge/src/main/java"))
 sourceSets.main.get().resources.srcDir(nodeRoot.dir("forge/resources"))
 
-// The node compiles its own copy of the shared sources, so the sibling projects are only
+// The shared sources come from the root tree, so the sibling projects are only
 val commonOutput = files()
 val platformApiOutput = files()
 val fabricClasses = files()

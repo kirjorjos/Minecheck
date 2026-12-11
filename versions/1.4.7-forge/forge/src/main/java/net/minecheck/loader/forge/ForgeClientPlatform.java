@@ -2654,4 +2654,10 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
         return null;
     }
   }
+
+  @Override
+  public boolean isIntegratedServer() {
+    return mc().getIntegratedServer() != null;
+  }
+
 }
