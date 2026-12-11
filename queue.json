@@ -1,20 +1,5 @@
 {
-  "entries": [
-    {
-      "compare": "development",
-      "enqueued_at": "2026-12-11T00:21:03Z",
-      "fork": false,
-      "head_repo": "kirjorjos/Minecheck",
-      "id": "e-79",
-      "kind": "pr",
-      "overtaken": 0,
-      "pr": "437",
-      "seq": 79,
-      "sha": "fb0dc46f324709165a7cd28e5c5c0a3d4d3d3461",
-      "target": "development",
-      "tier": 0
-    }
-  ],
+  "entries": [],
   "holder": null,
   "last_runs": {
     "403": {
