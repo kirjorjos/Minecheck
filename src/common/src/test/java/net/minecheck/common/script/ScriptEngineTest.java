@@ -1825,8 +1825,9 @@ class ScriptEngineTest {
     assertEquals(1, server.spawnedEntities.size());
     String rec = server.spawnedEntities.get(0);
     assertTrue(rec.startsWith("minecraft:cow|1.5|64.0|-2.0|"), rec);
-    assertTrue(rec.contains("\"NoAI\":true"), rec);
-    assertTrue(rec.contains("\"CustomName\":\"\\\"Boss\\\"\""), rec);
+    // NBT keys go out bare: 1.11 keeps the tags a script passes only without the quotes.
+    assertTrue(rec.contains("NoAI:true") && !rec.contains("\"NoAI\":"), rec);
+    assertTrue(rec.contains("CustomName:\"\\\"Boss\\\"\""), rec);
   }
 
   @Test
@@ -1846,8 +1847,8 @@ class ScriptEngineTest {
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
     String rec = server.spawnedEntities.get(0);
-    assertTrue(rec.contains("\"Seed\":72623859790382856L"), rec);
-    assertTrue(rec.contains("\"NoAI\":true"), rec);
+    assertTrue(rec.contains("Seed:72623859790382856L") && !rec.contains("\"Seed\":"), rec);
+    assertTrue(rec.contains("NoAI:true") && !rec.contains("\"NoAI\":"), rec);
   }
 
   @Test
@@ -1924,7 +1925,7 @@ class ScriptEngineTest {
     assertEquals(1, server.spawnedItemDrops.size());
     String rec = server.spawnedItemDrops.get(0);
     assertTrue(rec.startsWith("minecraft:diamond|3|0.0|65.0|0.0|"), rec);
-    assertTrue(rec.contains("\"Count\":3"), rec);
+    assertTrue(rec.contains("Count:3") && !rec.contains("\"Count\":"), rec);
   }
 
   @Test
