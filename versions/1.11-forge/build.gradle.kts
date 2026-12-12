@@ -718,6 +718,8 @@ tasks.register("devHelperClientLaunch") {
     configurations.runtimeClasspath,
     tasks.named("devHelperDownloadAssets"),
     extractLwjgl2Natives,
+    // The descriptor launch bypasses runClient, so its own dependency on this check never runs here.
+    checkLwjgl2NativeDeps,
   )
   // Unimined's pre-run step extracts the platform natives into the run directory; a
   // descriptor launch bypasses `runClient` itself, so it must depend on this.
@@ -949,12 +951,90 @@ val installPinnedJdk by
     }
   }
 
+// LWJGL 2's natives link the X11 and OpenGL libraries of the host, and a machine that lacks them
+// finds out from the JVM rather than from the build: the client loads the world, registers every
+// mod and only then dies with `UnsatisfiedLinkError: no lwjgl64 in java.library.path` or
+// `libXcursor.so.1: cannot open shared object file`, a minute into the boot. Ask the loader first,
+// and name what is missing while the message can still say how to fix it.
+val checkLwjgl2NativeDeps by
+  tasks.registering {
+    group = "minecheck"
+    description = "Fails with the missing system libraries when the staged LWJGL 2 natives cannot load"
+    dependsOn(installPinnedJdk, extractLwjgl2Natives)
+    val natives = lwjgl2NativeDir
+    val jdk = pinnedJdkDir
+    // Always run: a host that gained a library since the last build must not read a cached verdict.
+    outputs.upToDateWhen { false }
+    doLast {
+      if (!org.gradle.internal.os.OperatingSystem.current().isLinux) return@doLast
+      // The JVM resolves its own libraries (libjawt.so) out of the runtime it launches with, which
+      // ldd knows nothing about; without this the check would report the JDK as a missing package.
+      val searchPath =
+        (fileTree(jdk.get().asFile) { include("**/libjawt.so") }.files.map { it.parentFile.absolutePath } +
+            listOfNotNull(System.getenv("LD_LIBRARY_PATH")))
+          .joinToString(File.pathSeparator)
+      val unresolved = linkedMapOf<String, List<String>>()
+      val staged = natives.get().asFile.listFiles { file -> file.name.endsWith(".so") }.orEmpty()
+      for (native in staged.sortedBy { it.name }) {
+        val report =
+          try {
+            val process =
+              ProcessBuilder("ldd", native.absolutePath)
+                .redirectErrorStream(true)
+                .apply { environment()["LD_LIBRARY_PATH"] = searchPath }
+                .start()
+            process.inputStream.bufferedReader().readText().also { process.waitFor() }
+          } catch (e: java.io.IOException) {
+            logger.info("Minecheck: no ldd on this host; skipping the LWJGL 2 dependency check")
+            return@doLast
+          }
+        val missing =
+          report
+            .lines()
+            .filter { it.contains("not found") }
+            .map { it.trim().substringBefore(' ') }
+            .filter { it.isNotEmpty() }
+        if (missing.isNotEmpty()) unresolved[native.name] = missing
+      }
+      // Sound is optional — the suites run muted and the client falls back to No Sound — so a native
+      // that only binds ALSA is a warning. The display is what the client cannot boot without.
+      unresolved
+        .filterKeys { !it.startsWith("liblwjgl") }
+        .forEach { (native, missing) ->
+          logger.warn(
+            "Minecheck: {} cannot resolve {}; the client will run without sound",
+            native,
+            missing.joinToString(", "),
+          )
+        }
+      val blocking = unresolved.filterKeys { it.startsWith("liblwjgl") }
+      if (blocking.isNotEmpty()) {
+        throw GradleException(
+          buildString {
+            append("Minecheck: the $mcVersion client cannot start on this host: the staged LWJGL 2")
+            append(" natives cannot load, and the JVM only says so once the game has booted, as")
+            append(" UnsatisfiedLinkError or \"cannot open shared object file\".\n")
+            blocking.forEach { (native, missing) ->
+              append("  $native needs: ").append(missing.joinToString(", ")).append('\n')
+            }
+            append("Install this machine's X11 and OpenGL runtime packages - on Debian/Ubuntu:")
+            append(" libx11-6 libxcursor1 libxrandr2 libxxf86vm1 libgl1 - or point LD_LIBRARY_PATH")
+            append(" at a tree that has them.")
+          }
+        )
+      }
+    }
+  }
+
 gradle.projectsEvaluated {
   tasks
     .matching { it.name == "runClient" || it.name == "runServer" }
     .configureEach {
       if (this is JavaExec) {
         dependsOn(installPinnedJdk, stripForgeTweakClass)
+        // Only the client opens a window; the dedicated server has no natives to satisfy beyond
+        // libjawt, which the JVM brings itself.
+        if (name == "runClient") dependsOn(checkLwjgl2NativeDeps)
         // The stripped copy takes the place of the jar it was made from, so the launch keeps one
         // Forge classpath entry and one tweak class. Read here rather than while configuring:
         // unimined fills the run classpath later in the build, and this action runs when the task
