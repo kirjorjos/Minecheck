@@ -56,8 +56,14 @@ minecheck.phase{
     set(2, 1, 2, "minecraft:oak_sign")
     minecheck.server.runCommand(
       "summon minecraft:pig " .. (origin.x + 1.5) .. " " .. (origin.y + 1) .. " " .. (origin.z + 2.5)
-        .. " {NoAI:1b,NoGravity:1b,Silent:1b,CustomName:'\"arena-pig\"'}"
+        .. " {NoAI:1b,NoGravity:1b,Silent:1b,CustomName:\"arena-pig\"}"
     )
+    -- This line has no `NoGravity` (it arrives in 1.8), so the pig keeps settling onto the arena
+    -- floor for a few ticks after `summon`, and its Pos/Motion/OnGround are part of the captured
+    -- entity: read twice a tick apart, the same arena differs. Let it come to rest first.
+    if (tonumber((minecheck.minecraftVersion():match("^%d+%.(%d+)")) or "") or 0) < 8 then
+      minecheck.wait(0.5)
+    end
     minecheck.expect(
       minecheck.waitFor(function()
         return #minecheck.server.findEntities("minecraft:pig") > 0

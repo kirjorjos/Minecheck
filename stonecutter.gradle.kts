@@ -117,11 +117,17 @@ val nodeNames: List<String> =
   } ?: error("settings.gradle.kts did not publish the node list")
 
 /**
- * The tests tree a node runs. The 1.21.4 nodes use the tree's own `tests/`; every other node uses
- * the copy vendored from its 3.x branch, because those scripts and screenshot baselines differ per
- * version even though the suite set is the same.
+ * The scripts tree every node runs. A test is one file: where the game itself differs the script
+ * guards on `minecheck.minecraftVersion()` instead of being copied per version, so a fix lands once.
  */
-fun testsRootFor(node: String): String {
+val SCRIPTS_ROOT = "tests"
+
+/**
+ * The tree a node's per-version data lives in: its screenshot baselines and its handoff baseline.
+ * Those stay per version — a 1.8 frame is not a 1.21 frame — so the 1.21.4 nodes use the tree's own
+ * `tests/` and every other node uses the tree vendored from its 3.x branch.
+ */
+fun dataRootFor(node: String): String {
   val mc = node.substringBeforeLast('-')
   return if (mc == "1.21.4") "tests" else "versions/tests/$mc"
 }
@@ -203,7 +209,7 @@ fun nodeLifecycle(
 ): String {
   val taskName = "test-$node-$suffix"
   val runRoot = "versions/$node"
-  val testsRoot = testsRootFor(node)
+  val dataRoot = dataRootFor(node)
   tasks.register<MinecheckLifecycleTest>(taskName) {
     group = "minecheck"
     this.description = description
@@ -229,10 +235,10 @@ fun nodeLifecycle(
     this.script.set(script)
     coordinator?.let { this.coordinator.set(it) }
     generatorScript?.let { this.worldGeneratorScript.set(it) }
-    expectedObservations?.let { this.expectedObservations.set(file("$testsRoot/$it")) }
+    expectedObservations?.let { this.expectedObservations.set(file("$dataRoot/$it")) }
     this.expectFailure.set(expectFailure)
 
-    scriptsDir.set(file("$testsRoot/scripts").absolutePath)
+    scriptsDir.set(file("$SCRIPTS_ROOT/scripts").absolutePath)
     runDir.set(file("$runRoot/run/client").absolutePath)
     resultFile.set(
       layout.projectDirectory.file("$runRoot/run/client/config/minecheck/run-result.json")
@@ -273,7 +279,7 @@ fun nodeShots(node: String, loader: String): String {
   val taskName = "test-$node-shots"
   val runTask = "run-$node-shots"
   val runRoot = "versions/$node"
-  val testsRoot = testsRootFor(node)
+  val dataRoot = dataRootFor(node)
 
   tasks.register<MinecheckLifecycleTest>(runTask) {
     group = "minecheck"
@@ -283,7 +289,7 @@ fun nodeShots(node: String, loader: String): String {
     dependsOn(":$node:devHelperClientLaunch")
     clientLaunchFile.set(layout.projectDirectory.file("$runRoot/build/minecheck/client-launch.txt"))
     script.set("screenshots-client.lua")
-    scriptsDir.set(file("$testsRoot/scripts").absolutePath)
+    scriptsDir.set(file("$SCRIPTS_ROOT/scripts").absolutePath)
     runDir.set(file("$runRoot/run/client").absolutePath)
     resultFile.set(
       layout.projectDirectory.file("$runRoot/run/client/config/minecheck/run-result.json")
@@ -304,9 +310,10 @@ fun nodeShots(node: String, loader: String): String {
     description = "Compares the $node captures against the vendored $loader baselines, byte for byte"
     dependsOn(runTask)
     getLoader().set(loader)
+    getMinecraftVersion().set(node.substringBeforeLast('-'))
     capturesDir.set(layout.projectDirectory.dir("$runRoot/run/client/screenshots"))
-    baselinesDir.set(layout.projectDirectory.dir("$testsRoot/baselines"))
-    localBaselinesDir.set(layout.projectDirectory.dir("$testsRoot/local-baselines"))
+    baselinesDir.set(layout.projectDirectory.dir("$dataRoot/baselines"))
+    localBaselinesDir.set(layout.projectDirectory.dir("$dataRoot/local-baselines"))
     ciMode.set(nodeCiBaselines)
     update.set(nodeUpdateBaselines)
     report.set(nodeReportBaselines)
@@ -324,8 +331,7 @@ val nodeAggregates = mutableListOf<String>()
 
 nodeNames.forEach { node ->
   val loader = node.substringAfterLast('-')
-  val testsRoot = testsRootFor(node)
-  val scripts = file("$testsRoot/scripts")
+  val scripts = file("$SCRIPTS_ROOT/scripts")
   fun has(name: String) = scripts.resolve(name).isFile
 
   val suites = mutableListOf<String>()
@@ -442,7 +448,7 @@ nodeNames.forEach { node ->
         "live-test.lua",
       )
     tasks.named(taskName, MinecheckLifecycleTest::class.java) {
-      liveDriverFile.set(layout.projectDirectory.file("$testsRoot/scripts/live-driver.txt"))
+      liveDriverFile.set(layout.projectDirectory.file("$SCRIPTS_ROOT/scripts/live-driver.txt"))
     }
     suites += taskName
   }
@@ -470,7 +476,7 @@ nodeNames.forEach { node ->
     // session and needs the driver file; without it the phase serves nothing and fails.
     if (has("live-driver.txt")) {
       tasks.named(taskName, MinecheckLifecycleTest::class.java) {
-        liveDriverFile.set(layout.projectDirectory.file("$testsRoot/scripts/live-driver.txt"))
+        liveDriverFile.set(layout.projectDirectory.file("$SCRIPTS_ROOT/scripts/live-driver.txt"))
       }
     }
     suites += taskName

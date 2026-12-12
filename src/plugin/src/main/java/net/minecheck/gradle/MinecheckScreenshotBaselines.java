@@ -45,6 +45,14 @@ public abstract class MinecheckScreenshotBaselines extends DefaultTask {
   @Input
   public abstract Property<String> getLoader();
 
+  /**
+   * The node's Minecraft version. With {@link #getLoader()} it names the tree this run compares
+   * against: the baselines are per version (a 1.8 frame is not a 1.21 frame) and per loader, so the
+   * path is built from the two rather than from one tests root shared with the scripts.
+   */
+  @Input
+  public abstract Property<String> getMinecraftVersion();
+
   /** The run's {@code screenshots/} directory (captures written by the client). */
   @Internal
   public abstract DirectoryProperty getCapturesDir();
@@ -176,7 +184,8 @@ public abstract class MinecheckScreenshotBaselines extends DefaultTask {
 
     getLogger()
         .lifecycle(
-            "Minecheck: verifying {} screenshots against {}{}",
+            "Minecheck: verifying {} {} screenshots against {}{}",
+            getMinecraftVersion().get(),
             loader,
             active,
             update
