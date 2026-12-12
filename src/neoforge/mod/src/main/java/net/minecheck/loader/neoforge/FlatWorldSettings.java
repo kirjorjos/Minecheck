@@ -1,5 +1,4 @@
 package net.minecheck.loader.neoforge;
-
 import com.google.gson.Gson;
 import java.io.IOException;
 import java.io.InputStream;
@@ -14,14 +13,18 @@ import net.minecraft.core.HolderGetter;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.levelgen.flat.FlatLayerInfo;
 import net.minecraft.world.level.levelgen.flat.FlatLevelGeneratorSettings;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
 import net.minecraft.world.level.levelgen.structure.StructureSet;
-
+//? if 1.20.1 || 1.20.4 || 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 {
+import net.minecraft.resources.ResourceLocation;
+//?}
+//? if 1.21.11 || 26.1.2 || 26.2 || 26.3 {
+import net.minecraft.resources.Identifier;
+//?}
 /**
  * The flat world every Minecheck suite runs in, built from the declaration the harness also hands
  * the dedicated server.
@@ -79,11 +82,26 @@ final class FlatWorldSettings {
     Declaration declared = declaration();
     List<FlatLayerInfo> layers = new ArrayList<>();
     for (Layer layer : declared.layers) {
+//? if 1.20.1 || 1.20.4 {
+      Block block = BuiltInRegistries.BLOCK.get(new ResourceLocation(layer.block));
+//?}
+//? if 1.21 || 1.21.1 {
+      Block block = BuiltInRegistries.BLOCK.get(ResourceLocation.parse(layer.block));
+//?}
+//? if 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 {
       Block block =
           BuiltInRegistries.BLOCK
               .get(ResourceLocation.parse(layer.block))
               .map(Holder.Reference::value)
               .orElse(null);
+//?}
+//? if 1.21.11 || 26.1.2 || 26.2 || 26.3 {
+      Block block =
+          BuiltInRegistries.BLOCK
+              .get(Identifier.parse(layer.block))
+              .map(Holder.Reference::value)
+              .orElse(null);
+//?}
       layers.add(new FlatLayerInfo(layer.height, block));
     }
     FlatLevelGeneratorSettings base =
@@ -92,7 +110,15 @@ final class FlatWorldSettings {
     // the game refuses to write a level whose flat settings name one.
     Holder<Biome> biome =
         biomes
+//? if 1.20.1 || 1.20.4 {
+            .get(ResourceKey.create(Registries.BIOME, new ResourceLocation(declared.biome)))
+//?}
+//? if 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 {
             .get(ResourceKey.create(Registries.BIOME, ResourceLocation.parse(declared.biome)))
+//?}
+//? if 1.21.11 || 26.1.2 || 26.2 || 26.3 {
+            .get(ResourceKey.create(Registries.BIOME, Identifier.parse(declared.biome)))
+//?}
             .<Holder<Biome>>map(holder -> holder)
             .orElseGet(base::getBiome);
     // No structure overrides: the declaration describes bare ground, and the suites place the

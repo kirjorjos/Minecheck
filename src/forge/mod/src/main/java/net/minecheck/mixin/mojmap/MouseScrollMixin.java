@@ -1,12 +1,11 @@
+//? if 1.15.2 || 1.16.4 || 1.16.5 || 1.18.1 || 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 26.1 || 26.1.1 || 26.1.2 || 26.2 || 26.3 {
 package net.minecheck.mixin.mojmap;
-
 import net.minecheck.loader.forge.ForgeCameraPlatform;
 import net.minecraft.client.MouseHandler;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-
 /**
  * The mojmap half of the camera's Ctrl+scroll speed shortcut.
  *
@@ -24,3 +23,4 @@ public class MouseScrollMixin {
     }
   }
 }
+//?}

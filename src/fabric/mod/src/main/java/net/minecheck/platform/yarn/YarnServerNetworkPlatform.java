@@ -1,4 +1,4 @@
-//? if 1.14.4 || 1.15.2 || 1.16.4 || 1.16.5 || 1.18.1 || 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21.4 {
+//? if 1.14.4 || 1.15.2 || 1.16.4 || 1.16.5 || 1.18.1 || 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
 package net.minecheck.platform.yarn;
 import java.util.List;
 import java.util.function.Consumer;
@@ -37,7 +37,7 @@ public class YarnServerNetworkPlatform implements NetworkPlatform {
   private static final Identifier CHANNEL = new Identifier("minecheck", "main");
 
 //?}
-//? if 1.21.4 {
+//? if 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
 //?}
@@ -62,7 +62,7 @@ public class YarnServerNetworkPlatform implements NetworkPlatform {
   }
 
 //?}
-//? if 1.21.4 {
+//? if 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
   public YarnServerNetworkPlatform() {
     registered =
         ServerPlayNetworking.registerGlobalReceiver(
@@ -314,7 +314,7 @@ public class YarnServerNetworkPlatform implements NetworkPlatform {
     return buf;
   }
 //?}
-//? if 1.21.4 {
+//? if 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 {
   @Override
   public boolean send(String name, List<PacketValue> args) {
     MinecraftServer s = server;
@@ -347,6 +347,80 @@ public class YarnServerNetworkPlatform implements NetworkPlatform {
     MinecheckPayload payload = new MinecheckPayload(new MinecheckPacket(name, args).encode());
     for (ServerPlayerEntity player : s.getPlayerManager().getPlayerList()) {
       if (!player.getGameProfile().getName().equals(playerName)) {
+        continue;
+      }
+      try {
+        ServerPlayNetworking.send(player, payload);
+        return true;
+      } catch (RuntimeException e) {
+        LOG.warning(
+            String.format(
+                "Minecheck: failed to send packet %s to %s: %s",
+                name, playerName, String.valueOf(e)));
+        return false;
+      }
+    }
+    return false;
+  }
+
+  @Override
+  public void setReceiver(Consumer<MinecheckPacket> receiver) {
+    this.receiver = receiver;
+  }
+
+  @Override
+  public boolean observeChannel(String channel, Consumer<byte[]> observer) {
+    LOG.warning(
+        String.format(
+            "Minecheck: cannot watch %s — 1.21 play payloads are typed, so a channel needs a codec"
+                + " registered by the mod that owns it",
+            channel));
+    return false;
+  }
+
+  private void deliver(byte[] payload) {
+    try {
+      receiver.accept(MinecheckPacket.decode(payload));
+    } catch (WireFormatException e) {
+      LOG.warning(
+          String.format(
+              "Minecheck: dropped a malformed packet: %s", String.valueOf(e.getMessage())));
+    }
+  }
+//?}
+//? if 1.21.10 || 1.21.11 {
+  @Override
+  public boolean send(String name, List<PacketValue> args) {
+    MinecraftServer s = server;
+    if (!registered || s == null) {
+      return false;
+    }
+    List<ServerPlayerEntity> players = s.getPlayerManager().getPlayerList();
+    if (players.isEmpty()) {
+      return false;
+    }
+    MinecheckPayload payload = new MinecheckPayload(new MinecheckPacket(name, args).encode());
+    try {
+      for (ServerPlayerEntity player : players) {
+        ServerPlayNetworking.send(player, payload);
+      }
+      return true;
+    } catch (RuntimeException e) {
+      LOG.warning(
+          String.format("Minecheck: failed to send packet %s: %s", name, String.valueOf(e)));
+      return false;
+    }
+  }
+
+  @Override
+  public boolean sendTo(String playerName, String name, List<PacketValue> args) {
+    MinecraftServer s = server;
+    if (!registered || s == null) {
+      return false;
+    }
+    MinecheckPayload payload = new MinecheckPayload(new MinecheckPacket(name, args).encode());
+    for (ServerPlayerEntity player : s.getPlayerManager().getPlayerList()) {
+      if (!player.getGameProfile().name().equals(playerName)) {
         continue;
       }
       try {

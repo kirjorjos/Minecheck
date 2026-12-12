@@ -22,6 +22,13 @@ group = rootProject.group
 version = providers.gradleProperty("minecheck.version").get()
 
 
+// The fabric platform classes this node compiles include REI's viewer, so REI's API and the two
+// libraries it links against have to be on the compile classpath exactly as they are for the fabric
+// node of the same version.
+val reiVersion = "18.0.815+fabric"
+val clothConfigVersion = "17.0.144+fabric"
+val architecturyVersion = "15.0.3+fabric"
+
 unimined.minecraft {
   version(mcVersion)
   mappings { yarn(8) }
@@ -30,21 +37,7 @@ unimined.minecraft {
   defaultRemapJar = false
 }
 
-// The Yarn platform classes the quilt entrypoint builds on come from the fabric module's compiled
-// output. They are addressed by path, not through its source sets: this script is configured while
-// settings are read, before the sibling projects exist.
-//
-// Classes only, never the fabric module's resources: its fabric.mod.json declares the same mod id as
-// this node's quilt.mod.json, and Quilt Loader refuses a development classpath with two mods for one
-// id (Fabric tolerates it, which is why only this loader ever needed the narrower input).
-val fabricClasses =
-  project(":fabric-mod")
-    .files(project(":fabric-mod").layout.buildDirectory.dir("classes/java/main"))
 
-// `fabricClasses` is a path, not a task output, so nothing ordered the module's compilation before
-// this node's. Only `shadowJar` asked for it, which left a clean tree reaching `compileJava` with an
-// empty directory and every `net.minecheck.platform.yarn` import unresolved.
-tasks.named("compileJava") { dependsOn(":fabric-mod:classes") }
 repositories {
   maven("https://api.modrinth.com/maven") { content { includeGroup("maven.modrinth") } }
   maven("https://maven.fabricmc.net/") { content { includeGroup("net.fabricmc.fabric-api") } }
@@ -69,16 +62,21 @@ tasks.processResources {
 dependencies {
   implementation(project(":common"))
   implementation(project(":platform-api"))
-  implementation(fabricClasses)
   // Fabric API, not QFAPI: QFAPI has no release past 1.21.1, so this line could not install what a
   // jar built against it demands. Quilt Loader loads Fabric API as-is.
   add("modImplementation", "net.fabricmc.fabric-api:fabric-api:0.119.4+1.21.4")
+  add("modImplementation", "maven.modrinth:rei:$reiVersion") { isTransitive = false }
+  add("modImplementation", "maven.modrinth:cloth-config:$clothConfigVersion") {
+    isTransitive = false
+  }
+  add("modImplementation", "maven.modrinth:architectury-api:$architecturyVersion") {
+    isTransitive = false
+  }
   // No QSL either: QSL stopped at 1.21.1, so the entrypoint uses Quilt Loader's own `main` phase
   // and nothing is nested in the jar for Quilt Loader to expand.
 }
 
 tasks.shadowJar {
-  dependsOn(":fabric-mod:classes")
   configurations = listOf(project.configurations.runtimeClasspath.get())
   // The deobfuscated view of the shipped jar: attached to the release for reading stack traces
   // and writing mixins, never loaded by a game.
@@ -87,6 +85,19 @@ tasks.shadowJar {
   exclude("com/google/gson/**")
   exclude("com/google/errorprone/**")
   exclude("net/fabricmc/fabric/**")
+  // The viewer and the libraries it links against are compile-time only, like on the fabric node.
+  exclude("me/shedaniel/**")
+  exclude("assets/roughlyenoughitems/**")
+  exclude("assets/cloth-config2/**")
+  exclude("dev/architectury/**")
+  exclude("rei.mixins.json")
+  exclude("RoughlyEnoughItems-fabric-refmap.json")
+  exclude("roughlyenoughitems.accessWidener")
+  exclude("architectury-common-refmap.json")
+  exclude("architectury-common.mixins.json")
+  exclude("architectury-fabric-refmap.json")
+  exclude("architectury.accessWidener")
+  exclude("architectury.mixins.json")
   exclude("META-INF/jars/**")
 }
 
@@ -123,6 +134,9 @@ tasks.withType<JavaCompile>().configureEach {
 
 sourceSets.main.get().resources.srcDir(rootProject.file("src/quilt/mod/resources"))
 sourceSets.main.get().java.srcDir(rootProject.file("src/quilt/mod/src/main/java"))
+// The quilt entrypoint builds on the Yarn platform classes, which are fabric sources in this
+// tree: guarded copies of them compile into this node exactly as the fabric node compiles them.
+sourceSets.main.get().java.srcDir(rootProject.file("src/fabric/mod/src/main/java"))
 
 // The mixin config is declared as `quilt_loader.mixin`, which is the key Quilt Loader reads into a
 // mod's mixin list — a `mixin` *entrypoint* parses fine but registers nothing. Loader 0.20.2's
@@ -255,3 +269,6 @@ tasks.register("devHelperServerLaunch") {
   outputs.file(out)
   doLast { writeDescriptor(tasks.named("runServer").get() as JavaExec, out.get().asFile) }
 }
+
+// The guarded sources live in the root tree; this node reads processed copies of them.
+apply(from = rootProject.file("gradle/stonecutter-sources.gradle.kts"))

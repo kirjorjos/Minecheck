@@ -1,15 +1,18 @@
 package net.minecheck.mixin.mojmap;
-
 import com.mojang.blaze3d.audio.Library;
 import net.minecheck.common.config.AudioPolicy;
-import net.neoforged.fml.loading.FMLPaths;
 import org.lwjgl.openal.ALC10;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
-
+//? if 1.20.1 {
+import net.minecraftforge.fml.loading.FMLPaths;
+//?}
+//? if 1.20.4 || 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 || 26.1.2 || 26.2 || 26.3 {
+import net.neoforged.fml.loading.FMLPaths;
+//?}
 /**
- * The NeoForge/Mojmap twin of {@code net.minecheck.mixin.yarn.SoundEngineMixin}: refuses the audio
+ * The Forge/Mojmap twin of {@code net.minecheck.mixin.yarn.SoundEngineMixin}: refuses the audio
  * device when {@code muteAudio} says so, so that no ALC context, source set or mixer thread is ever
  * created. The reasoning lives in the Yarn mixin's javadoc — in short, a null device handle makes
  * Mojmap's {@code openDeviceOrFallback} throw the "Failed to open OpenAL device" state exception
@@ -22,6 +25,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  *
  * <p>A redirect handler for a static target method must itself be static.
  */
+//? if 1.20.1 || 1.21.11 || 26.1.2 || 26.2 || 26.3 {
 @Mixin(Library.class)
 public class SoundEngineMixin {
 
@@ -38,3 +42,22 @@ public class SoundEngineMixin {
     return ALC10.alcOpenDevice(device);
   }
 }
+//?}
+//? if 1.20.4 || 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 {
+@Mixin(Library.class)
+public class SoundEngineMixin {
+
+  @Redirect(
+      method = "tryOpenDevice",
+      at =
+          @At(
+              value = "INVOKE",
+              target = "Lorg/lwjgl/openal/ALC10;alcOpenDevice(Ljava/lang/CharSequence;)J"))
+  private static long minecheck$neverOpenAudioDevice(CharSequence device) {
+    if (AudioPolicy.muted(FMLPaths.CONFIGDIR.get())) {
+      return 0L;
+    }
+    return ALC10.alcOpenDevice(device);
+  }
+}
+//?}

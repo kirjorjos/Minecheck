@@ -1,4 +1,4 @@
-//? if 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 {
+//? if 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21 || 1.21.1 {
 package net.minecheck.platform.yarn;
 import dev.emi.emi.api.EmiApi;
 import dev.emi.emi.api.recipe.EmiRecipe;
@@ -15,7 +15,7 @@ import net.minecraft.util.Identifier;
 import dev.emi.emi.EmiRecipes;
 import dev.emi.emi.api.EmiFillAction;
 //?}
-//? if 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 {
+//? if 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21 || 1.21.1 {
 import dev.emi.emi.api.recipe.handler.EmiCraftContext;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
 //?}
@@ -171,6 +171,81 @@ public final class EmiRecipeViewer implements RecipeViewer {
   private static EmiRecipe recipe(String recipeId) {
     try {
       return EmiApi.getRecipeManager().getRecipe(new Identifier(recipeId));
+    } catch (Throwable t) {
+      LOG.log(Level.FINE, String.format("EMI recipe lookup failed for %s", recipeId), t);
+      return null;
+    }
+  }
+}
+//?}
+//? if 1.21 || 1.21.1 {
+public final class EmiRecipeViewer implements RecipeViewer {
+
+  private static final Logger LOG = Logger.getLogger("Minecheck");
+
+  @Override
+  public String id() {
+    return "emi";
+  }
+
+  @Override
+  public boolean isAvailable() {
+    try {
+      return EmiApi.getRecipeManager() != null;
+    } catch (Throwable t) {
+      return false;
+    }
+  }
+
+  @Override
+  public List<GhostSlot> recipeSlots(String recipeId) {
+    EmiRecipe recipe = recipe(recipeId);
+    if (recipe == null) {
+      return List.of();
+    }
+    List<EmiIngredient> inputs = recipe.getInputs();
+    List<GhostSlot> slots = new ArrayList<>(inputs.size());
+    for (int i = 0; i < inputs.size(); i++) {
+      List<String> ids = new ArrayList<>();
+      for (EmiStack stack : inputs.get(i).getEmiStacks()) {
+        if (!stack.isEmpty()) {
+          Identifier id = stack.getId();
+          if (id != null && !ids.contains(id.toString())) {
+            ids.add(id.toString());
+          }
+        }
+      }
+      slots.add(new GhostSlot(i, ids));
+    }
+    return slots;
+  }
+
+  @Override
+  public boolean fillFromRecipe(String recipeId, int maxItems) {
+    EmiRecipe recipe = recipe(recipeId);
+    if (recipe == null) {
+      return false;
+    }
+    HandledScreen<?> screen = EmiApi.getHandledScreen();
+    if (screen == null) {
+      return false;
+    }
+    try {
+      return dev.emi.emi.registry.EmiRecipeFiller.performFill(
+          recipe,
+          screen,
+          EmiCraftContext.Type.FILL_BUTTON,
+          EmiCraftContext.Destination.NONE,
+          maxItems);
+    } catch (Throwable t) {
+      LOG.log(Level.WARNING, String.format("EMI could not fill from recipe %s", recipeId), t);
+      return false;
+    }
+  }
+
+  private static EmiRecipe recipe(String recipeId) {
+    try {
+      return EmiApi.getRecipeManager().getRecipe(Identifier.tryParse(recipeId));
     } catch (Throwable t) {
       LOG.log(Level.FINE, String.format("EMI recipe lookup failed for %s", recipeId), t);
       return null;

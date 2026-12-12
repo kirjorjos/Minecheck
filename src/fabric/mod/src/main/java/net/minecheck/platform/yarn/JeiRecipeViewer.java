@@ -1,4 +1,4 @@
-//? if 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 {
+//? if 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21 || 1.21.1 {
 package net.minecheck.platform.yarn;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -40,7 +40,7 @@ import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.recipe.transfer.IRecipeTransferManager;
 import net.minecraft.util.registry.Registry;
 //?}
-//? if 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 {
+//? if 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21 || 1.21.1 {
 import java.util.Optional;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeType;
@@ -820,6 +820,199 @@ public final class JeiRecipeViewer implements RecipeViewer {
     int crafting =
         manager
             .getRecipeType(new Identifier("minecraft", "crafting"))
+            .map(type -> countFor(manager, type))
+            .orElse(-1);
+    LOG.info(
+        String.format(
+            "JEI index: %s categories, %s recipes, sample recipe ids %s | ingredients: %s | crafting recipes: %s",
+            categories,
+            recipes,
+            sample,
+            rt.getIngredientManager().getAllItemStacks().size(),
+            crafting));
+  }
+
+  @SuppressWarnings({"rawtypes", "unchecked"})
+  private static RecipeMatch match(String recipeId) {
+    IJeiRuntime rt = runtime;
+    if (rt == null || recipeId == null) {
+      return null;
+    }
+    IRecipeManager manager = rt.getRecipeManager();
+    if (manager == null) {
+      return null;
+    }
+    int categoryCount = 0;
+    int recipeCount = 0;
+    List<String> sample = new ArrayList<>();
+    Iterator<IRecipeCategory<?>> categories =
+        manager.createRecipeCategoryLookup().includeHidden().get().iterator();
+    while (categories.hasNext()) {
+      IRecipeCategory category = categories.next();
+      categoryCount++;
+      Iterator<?> recipes =
+          manager.createRecipeLookup(category.getRecipeType()).includeHidden().get().iterator();
+      while (recipes.hasNext()) {
+        Object recipe = recipes.next();
+        recipeCount++;
+        Identifier name = (Identifier) category.getRegistryName(recipe);
+        if (name != null && sample.size() < 5) {
+          sample.add(name.toString());
+        }
+        if (name != null && recipeId.equals(name.toString())) {
+          probe(manager, rt, categoryCount, recipeCount, sample);
+          return new RecipeMatch(category, recipe);
+        }
+      }
+    }
+    probe(manager, rt, categoryCount, recipeCount, sample);
+    return null;
+  }
+
+  @SuppressWarnings({"rawtypes", "unchecked"})
+  private static int countFor(IRecipeManager manager, RecipeType<?> type) {
+    int n = 0;
+    Iterator<?> it = manager.createRecipeLookup((RecipeType) type).includeHidden().get().iterator();
+    while (it.hasNext()) {
+      it.next();
+      n++;
+    }
+    return n;
+  }
+
+  private static IRecipeSlotsView slotsView(RecipeMatch match) {
+    IJeiRuntime rt = runtime;
+    if (rt == null) {
+      return null;
+    }
+    IFocusGroup focus = rt.getJeiHelpers().getFocusFactory().getEmptyFocusGroup();
+    return layout(rt.getRecipeManager(), match, focus)
+        .map(IRecipeLayoutDrawable::getRecipeSlotsView)
+        .orElse(null);
+  }
+
+  @SuppressWarnings({"rawtypes", "unchecked"})
+  private static Optional<IRecipeLayoutDrawable<Object>> layout(
+      IRecipeManager manager, RecipeMatch match, IFocusGroup focus) {
+    return (Optional)
+        manager.createRecipeLayoutDrawable(
+            (IRecipeCategory) match.category(), match.recipe(), focus);
+  }
+
+  private static List<String> itemIds(IRecipeSlotView view) {
+    List<String> ids = new ArrayList<>();
+    Iterator<ItemStack> stacks = view.getItemStacks().iterator();
+    while (stacks.hasNext()) {
+      ItemStack stack = stacks.next();
+      if (stack.isEmpty()) {
+        continue;
+      }
+      Identifier id = Registries.ITEM.getId(stack.getItem());
+      if (id != null && !ids.contains(id.toString())) {
+        ids.add(id.toString());
+      }
+    }
+    return ids;
+  }
+}
+//?}
+//? if 1.21 || 1.21.1 {
+public final class JeiRecipeViewer implements RecipeViewer {
+
+  private static final Logger LOG = Logger.getLogger("Minecheck");
+
+  private static volatile IJeiRuntime runtime;
+
+  static void setRuntime(IJeiRuntime value) {
+    runtime = value;
+  }
+
+  @Override
+  public String id() {
+    return "jei";
+  }
+
+  @Override
+  public boolean isAvailable() {
+    return runtime != null;
+  }
+
+  @Override
+  public List<GhostSlot> recipeSlots(String recipeId) {
+    try {
+      RecipeMatch match = match(recipeId);
+      if (match == null) {
+        return List.of();
+      }
+      IRecipeSlotsView slots = slotsView(match);
+      if (slots == null) {
+        return List.of();
+      }
+      List<IRecipeSlotView> views = slots.getSlotViews(RecipeIngredientRole.INPUT);
+      List<GhostSlot> out = new ArrayList<>(views.size());
+      for (int i = 0; i < views.size(); i++) {
+        out.add(new GhostSlot(i, itemIds(views.get(i))));
+      }
+      return out;
+    } catch (Throwable t) {
+      LOG.log(
+          Level.WARNING,
+          String.format("JEI could not read the ghost slots of recipe %s", recipeId),
+          t);
+      return List.of();
+    }
+  }
+
+  @Override
+  public boolean fillFromRecipe(String recipeId, int maxItems) {
+    try {
+      RecipeMatch match = match(recipeId);
+      if (match == null) {
+        return false;
+      }
+      MinecraftClient client = MinecraftClient.getInstance();
+      if (client == null || client.player == null) {
+        return false;
+      }
+      ScreenHandler menu = client.player.currentScreenHandler;
+      if (menu == null) {
+        return false;
+      }
+      IRecipeSlotsView slots = slotsView(match);
+      if (slots == null) {
+        return false;
+      }
+      IRecipeTransferManager transfers = runtime.getRecipeTransferManager();
+      if (transfers == null) {
+        return false;
+      }
+      IRecipeTransferHandler handler =
+          transfers.getRecipeTransferHandler(menu, match.category()).orElse(null);
+      if (handler == null) {
+        return false;
+      }
+      Object error =
+          handler.transferRecipe(menu, match.recipe(), slots, client.player, maxItems <= 0, true);
+      return error == null;
+    } catch (Throwable t) {
+      LOG.log(Level.WARNING, String.format("JEI could not fill from recipe %s", recipeId), t);
+      return false;
+    }
+  }
+
+  private record RecipeMatch(IRecipeCategory<?> category, Object recipe) {}
+
+  private static volatile boolean probed;
+
+  private static void probe(
+      IRecipeManager manager, IJeiRuntime rt, int categories, int recipes, List<String> sample) {
+    if (probed) {
+      return;
+    }
+    probed = true;
+    int crafting =
+        manager
+            .getRecipeType(Identifier.of("minecraft", "crafting"))
             .map(type -> countFor(manager, type))
             .orElse(-1);
     LOG.info(

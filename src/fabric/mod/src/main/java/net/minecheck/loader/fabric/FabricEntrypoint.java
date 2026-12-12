@@ -1,4 +1,3 @@
-//? if 1.14.4 || 1.15.2 || 1.16.4 || 1.16.5 || 1.18.1 || 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21.4 || 26.1 || 26.1.1 || 26.1.2 || 26.2 || 26.3 {
 package net.minecheck.loader.fabric;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -27,7 +26,7 @@ import net.minecheck.platform.yarn.YarnClientPlatform;
 import net.minecheck.platform.yarn.YarnServerNetworkPlatform;
 import net.minecheck.platform.yarn.YarnServerPlatform;
 //?}
-//? if 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 {
+//? if 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21 || 1.21.1 {
 import net.minecheck.platform.yarn.EmiRecipeViewer;
 import net.minecheck.platform.yarn.JeiRecipeViewer;
 import net.minecheck.platform.yarn.ReiRecipeViewer;
@@ -36,7 +35,7 @@ import net.minecheck.platform.yarn.YarnClientPlatform;
 import net.minecheck.platform.yarn.YarnServerNetworkPlatform;
 import net.minecheck.platform.yarn.YarnServerPlatform;
 //?}
-//? if 1.21.4 {
+//? if 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
 import net.minecheck.platform.yarn.ReiRecipeViewer;
 import net.minecheck.platform.yarn.YarnClientNetworkPlatform;
 import net.minecheck.platform.yarn.YarnClientPlatform;
@@ -58,7 +57,7 @@ public class FabricEntrypoint implements ModInitializer {
             .getFriendlyString();
 
     boolean server = loader.getEnvironmentType() == EnvType.SERVER;
-//? if 1.14.4 || 1.15.2 || 1.16.4 || 1.16.5 || 1.18.1 || 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21.4 {
+//? if 1.14.4 || 1.15.2 || 1.16.4 || 1.16.5 || 1.18.1 || 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
     ClientPlatform client = server ? null : new YarnClientPlatform();
     YarnServerPlatform serverPlatform = server ? new YarnServerPlatform() : null;
     final YarnServerNetworkPlatform serverNetwork = server ? new YarnServerNetworkPlatform() : null;
@@ -73,7 +72,7 @@ public class FabricEntrypoint implements ModInitializer {
 
     final List<RecipeViewer> viewers = new ArrayList<>();
     // REI's mod id is `roughlyenoughitems`; the provider reports the short id `rei`.
-//? if 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 {
+//? if 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21 || 1.21.1 {
     if (!server && loader.isModLoaded("emi")) {
       viewers.add(new EmiRecipeViewer());
     }
@@ -84,7 +83,7 @@ public class FabricEntrypoint implements ModInitializer {
       viewers.add(new ReiRecipeViewer());
     }
 //?}
-//? if 1.21.4 {
+//? if 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
     if (!server && loader.isModLoaded("roughlyenoughitems")) {
       viewers.add(new ReiRecipeViewer());
     }
@@ -157,7 +156,7 @@ public class FabricEntrypoint implements ModInitializer {
       net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register(
           tickDelta -> YarnClientPlatform.notifyFrameDrawn());
 //?}
-//? if 1.16.4 || 1.16.5 || 1.18.1 || 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21.4 {
+//? if 1.16.4 || 1.16.5 || 1.18.1 || 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
       net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register(
           (matrices, tickDelta) -> YarnClientPlatform.notifyFrameDrawn());
 //?}
@@ -189,7 +188,7 @@ public class FabricEntrypoint implements ModInitializer {
     // ticks a runner managed to render. Registered before any script exists — the clock belongs to
     // the server, not to a run — and in both environments, so a dedicated server's own scripts can
     // drive it too. The actions stay behind `ownTickClock` in the config.
-//? if 1.14.4 || 1.15.2 || 1.16.4 || 1.16.5 || 1.18.1 || 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21.4 {
+//? if 1.14.4 || 1.15.2 || 1.16.4 || 1.16.5 || 1.18.1 || 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
 
     TickClock.get().bind("fabric");
     ServerTickEvents.START_SERVER_TICK.register(ticking -> TickClock.get().awaitTick());
@@ -228,4 +227,3 @@ public class FabricEntrypoint implements ModInitializer {
 //?}
   }
 }
-//?}

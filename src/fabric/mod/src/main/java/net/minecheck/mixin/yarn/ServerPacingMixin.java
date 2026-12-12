@@ -1,4 +1,4 @@
-//? if 1.14.4 || 1.15.2 || 1.16.4 || 1.16.5 || 1.18.1 || 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21.4 {
+//? if 1.14.4 || 1.15.2 || 1.16.4 || 1.16.5 || 1.18.1 || 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
 package net.minecheck.mixin.yarn;
 import net.minecheck.common.tick.TickClock;
 import org.spongepowered.asm.mixin.Mixin;
@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 //? if 1.14.4 {
 import net.minecraft.server.MinecraftServer;
 //?}
-//? if 1.21.4 {
+//? if 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
 import java.util.function.BooleanSupplier;
 import net.minecraft.server.MinecraftServer;
 //?}
@@ -73,6 +73,29 @@ public class ServerPacingMixin {
     }
     Thread.sleep(millis);
     clock.paceToTarget(() -> true);
+  }
+}
+//?}
+//? if 1.21 || 1.21.1 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
+@Mixin(net.minecraft.server.MinecraftServer.class)
+public class ServerPacingMixin {
+
+  @Redirect(
+      method = "runTasksTillTickEnd",
+      at =
+          @At(
+              value = "INVOKE",
+              target =
+                  "Lnet/minecraft/server/MinecraftServer;runTasks(Ljava/util/function/BooleanSupplier;)V"),
+      require = 0)
+  private void minecheck$pace(MinecraftServer server, BooleanSupplier condition) {
+    TickClock clock = TickClock.get();
+    clock.notePacingHook();
+    if (clock.uncapped()) {
+      return;
+    }
+    server.runTasks(() -> condition.getAsBoolean() || !server.isRunning());
+    clock.paceToTarget(() -> condition.getAsBoolean() || !server.isRunning());
   }
 }
 //?}

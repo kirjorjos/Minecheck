@@ -95,7 +95,7 @@ fun nodesForTask(task: String): List<String>? {
   // of them reads no node at all. Without this, `./gradlew :common:test` named nothing the tree
   // recognises and configured every node's Minecraft just to run the shared unit tests.
   if (task.substringBefore(':') in
-      setOf("common", "platform-api", "fabric-mod", "quilt-mod", "forge-mod", "neoforge-mod"))
+      setOf("common", "platform-api"))
     return emptyList()
 
   val named =
@@ -197,21 +197,9 @@ include(":platform-api")
 
 project(":platform-api").projectDir = file("src/platform-api")
 
-include(":fabric-mod")
 
-project(":fabric-mod").projectDir = file("src/fabric/mod")
 
-include(":quilt-mod")
 
-project(":quilt-mod").projectDir = file("src/quilt/mod")
-
-include(":forge-mod")
-
-project(":forge-mod").projectDir = file("src/forge/mod")
-
-include(":neoforge-mod")
-
-project(":neoforge-mod").projectDir = file("src/neoforge/mod")
 
 includeBuild("src/plugin")
 

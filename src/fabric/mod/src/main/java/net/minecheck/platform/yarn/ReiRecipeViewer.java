@@ -1,4 +1,4 @@
-//? if 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21.4 {
+//? if 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
 package net.minecheck.platform.yarn;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -21,7 +21,7 @@ import net.minecraft.util.Identifier;
 //? if 1.18.2 || 1.19 || 1.19.2 {
 import net.minecraft.util.registry.Registry;
 //?}
-//? if 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21.4 {
+//? if 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
 import net.minecraft.registry.Registries;
 //?}
 /**
@@ -112,7 +112,7 @@ public final class ReiRecipeViewer implements RecipeViewer {
   }
 
 //?}
-//? if 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21.4 {
+//? if 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
   @Override
   public boolean fillFromRecipe(String recipeId, int maxItems) {
     try {
@@ -202,7 +202,7 @@ public final class ReiRecipeViewer implements RecipeViewer {
     return ids;
   }
 //?}
-//? if 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21.4 {
+//? if 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
   private static List<String> itemIds(EntryIngredient ingredient) {
     List<String> ids = new ArrayList<>();
     for (EntryStack<?> stack : ingredient) {

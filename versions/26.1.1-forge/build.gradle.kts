@@ -21,7 +21,8 @@ sourceSets.main.get().java.srcDir(
   rootProject.layout.projectDirectory.dir("src/common/src/main/java"))
 sourceSets.main.get().java.srcDir(
   rootProject.layout.projectDirectory.dir("src/platform-api/src/main/java"))
-sourceSets.main.get().java.srcDir(nodeRoot.dir("forge/src/main/java"))
+sourceSets.main.get().java.srcDir(
+  rootProject.layout.projectDirectory.dir("src/forge/mod/src/main/java"))
 sourceSets.main.get().resources.srcDir(nodeRoot.dir("forge/resources"))
 
 // Release naming: MineCheck-<loader>-<mc>-<version>.jar, the order the 3.x releases used.
@@ -583,3 +584,6 @@ tasks.processResources {
     )
   }
 }
+
+// The guarded sources live in the root tree; this node reads processed copies of them.
+apply(from = rootProject.file("gradle/stonecutter-sources.gradle.kts"))

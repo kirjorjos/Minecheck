@@ -1,4 +1,4 @@
-//? if 1.14.4 || 1.15.2 || 1.16.4 || 1.16.5 || 1.18.1 || 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21.4 {
+//? if 1.14.4 || 1.15.2 || 1.16.4 || 1.16.5 || 1.18.1 || 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
 package net.minecheck.platform.yarn;
 import java.util.List;
 import java.util.function.Consumer;
@@ -30,7 +30,7 @@ public class YarnClientNetworkPlatform implements NetworkPlatform {
   private static final Identifier CHANNEL = new Identifier("minecheck", "main");
 
 //?}
-//? if 1.21.4 {
+//? if 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
 //?}
@@ -159,7 +159,7 @@ public class YarnClientNetworkPlatform implements NetworkPlatform {
     return buf;
   }
 //?}
-//? if 1.21.4 {
+//? if 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
   public YarnClientNetworkPlatform() {
     registered =
         ClientPlayNetworking.registerGlobalReceiver(

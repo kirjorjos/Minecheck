@@ -1,12 +1,19 @@
 package net.minecheck.mixin.mojmap;
-
 import net.minecheck.loader.neoforge.NeoForgeCameraPlatform;
-import net.minecraft.client.player.ClientInput;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-
+//? if 1.20.1 || 1.20.4 || 1.21 || 1.21.1 {
+import net.minecraft.client.player.Input;
+//?}
+//? if 1.21.4 {
+import net.minecraft.client.player.ClientInput;
+//?}
+//? if 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 || 26.1.2 || 26.2 || 26.3 {
+import net.minecraft.client.player.ClientInput;
+import org.spongepowered.asm.mixin.Shadow;
+//?}
 /**
  * The mojmap half of the idle-player rule: while the camera has the human's movement keys, the
  * game's own input object is cleared instead of filled, so the body stands still like an idle
@@ -15,11 +22,34 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * <p>Same {@code require = 0} reasoning as the yarn mixin: a renamed method costs the freeze, not
  * the client.
  */
+  // 1.19.2 added the partial tick to Input#tick, so the handler has to take both parameters;
+  // Mixin matches by descriptor and would otherwise find nothing to inject into.
+//? if 1.20.1 || 1.20.4 || 1.21 || 1.21.1 {
+@Mixin(Input.class)
+public class InputMixin {
+
+  @Inject(method = "tick", at = @At("HEAD"), cancellable = true, require = 0)
+  private void minecheck$idlePlayer(boolean movingSlowly, float partialTick, CallbackInfo ci) {
+    if (!NeoForgeCameraPlatform.steering()) {
+      return;
+    }
+    Input input = (Input) (Object) this;
+    input.up = false;
+    input.down = false;
+    input.left = false;
+    input.right = false;
+    input.jumping = false;
+    input.shiftKeyDown = false;
+    input.forwardImpulse = 0.0f;
+    input.leftImpulse = 0.0f;
+    ci.cancel();
+  }
+}
+//?}
+//? if 1.21.4 {
 @Mixin(ClientInput.class)
 public class InputMixin {
 
-  // 1.21.2 renamed the class to ClientInput, collapsed the key state into one `keyPresses`
-  // record and dropped tick's partial-tick parameter; Mixin matches the descriptor exactly.
   @Inject(method = "tick", at = @At("HEAD"), cancellable = true, require = 0)
   private void minecheck$idlePlayer(CallbackInfo ci) {
     if (!NeoForgeCameraPlatform.steering()) {
@@ -32,3 +62,22 @@ public class InputMixin {
     ci.cancel();
   }
 }
+//?}
+//? if 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 || 26.1.2 || 26.2 || 26.3 {
+@Mixin(ClientInput.class)
+public class InputMixin {
+
+  @Shadow protected net.minecraft.world.phys.Vec2 moveVector;
+
+  @Inject(method = "tick", at = @At("HEAD"), cancellable = true, require = 0)
+  private void minecheck$idlePlayer(CallbackInfo ci) {
+    if (!NeoForgeCameraPlatform.steering()) {
+      return;
+    }
+    ClientInput input = (ClientInput) (Object) this;
+    input.keyPresses = net.minecraft.world.entity.player.Input.EMPTY;
+    moveVector = net.minecraft.world.phys.Vec2.ZERO;
+    ci.cancel();
+  }
+}
+//?}
