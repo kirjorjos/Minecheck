@@ -967,11 +967,16 @@ val checkLwjgl2NativeDeps by
     outputs.upToDateWhen { false }
     doLast {
       if (!org.gradle.internal.os.OperatingSystem.current().isLinux) return@doLast
-      // The JVM resolves its own libraries (libjawt.so) out of the runtime it launches with, which
-      // ldd knows nothing about; without this the check would report the JDK as a missing package.
+      // The JVM resolves its own libraries (libjvm.so, libjawt.so) out of the runtime it launches
+      // with, which ldd knows nothing about: without these directories the check would report the
+      // JDK itself as a missing package. The runtime's own LD_LIBRARY_PATH still applies on top.
+      val jdkLibDirs =
+        fileTree(jdk.get().asFile) { include("**/libjvm.so", "**/libjawt.so") }
+          .files
+          .map { it.parentFile.absolutePath }
       val searchPath =
-        (fileTree(jdk.get().asFile) { include("**/libjawt.so") }.files.map { it.parentFile.absolutePath } +
-            listOfNotNull(System.getenv("LD_LIBRARY_PATH")))
+        (jdkLibDirs + listOfNotNull(System.getenv("LD_LIBRARY_PATH")))
+          .distinct()
           .joinToString(File.pathSeparator)
       val unresolved = linkedMapOf<String, List<String>>()
       val staged = natives.get().asFile.listFiles { file -> file.name.endsWith(".so") }.orEmpty()
@@ -994,6 +999,8 @@ val checkLwjgl2NativeDeps by
             .filter { it.contains("not found") }
             .map { it.trim().substringBefore(' ') }
             .filter { it.isNotEmpty() }
+            // One native can need the same library through several paths.
+            .distinct()
         if (missing.isNotEmpty()) unresolved[native.name] = missing
       }
       // Sound is optional — the suites run muted and the client falls back to No Sound — so a native
