@@ -596,6 +596,8 @@ listOf("fabric", "forge", "neoforge", "quilt").forEach { loader ->
   }
 }
 
-// The node whose state the committed sources are written in. Stonecutter rewrites this line when
-// you switch versions; keep the marker comment so its switch task can find it.
-stonecutter active "1.21.4-fabric" /* [SC] DO NOT EDIT */
+// The node whose state the committed sources are written in. It is the tree's decoy (see
+// `vcsDecoy` in settings.gradle.kts): switching writes the working tree in that version's form,
+// while every project an actual build reaches is a non-active node that compiles a processed copy.
+// Stonecutter rewrites this line when you switch versions; keep the marker so its task can find it.
+stonecutter active "1.21.4-active" /* [SC] DO NOT EDIT */

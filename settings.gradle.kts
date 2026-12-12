@@ -44,6 +44,19 @@ val vcsNode =
   Regex("\"vcs\"\\s*:\\s*\"([^\"]+)\"").find(treeText)?.groupValues?.get(1) ?: allNodes.first().name
 
 /**
+ * The active node when it is not one of the tree's nodes: a decoy that exists only so the working
+ * tree can hold a switched view.
+ *
+ * Stonecutter never preprocesses the active node - it assumes the root `src/` already holds that
+ * version's code - so a committed tree whose `src/` carries `//? if` guards cannot be built for the
+ * active version. Naming a decoy as `vcs` moves that assumption onto a project nothing builds, and
+ * every node that does build becomes an ordinary non-active node that reads processed copies.
+ * It stays out of `allNodes` on purpose: CI, the release set and the alias tree are built from
+ * `versions`, and a decoy there would be a node with no Minecraft to build.
+ */
+val vcsDecoy = vcsNode.takeIf { name -> allNodes.none { it.name == name } }
+
+/**
  * Every name the `test:`/`build:` tree offers, mapped to the nodes it selects: the node itself
  * (`1.4.7-forge`), the same node the other way round (`forge-1.4.7`), one loader and one version.
  * A trailing `-client`/`-server` picks a side of a node and is stripped before this is asked.
@@ -145,9 +158,11 @@ if (requestedTasks.any { it.startsWith("test:") || it.startsWith("build:") }) {
   gradle.startParameter.isContinueOnFailure = true
 }
 
-// The active node is always included: the root script switches Stonecutter to it, and it is the one
-// node whose sources the working tree is edited in.
-val scopedNodes = ((requestedNodes ?: allNodes.map { it.name }) + vcsNode).distinct()
+// A real active node is always included: the root script switches Stonecutter to it, and it is the
+// one node whose sources the working tree is edited in. A decoy is not: there is nothing to build.
+val scopedNodes =
+  ((requestedNodes ?: allNodes.map { it.name }) + listOfNotNull(vcsNode.takeIf { vcsDecoy == null }))
+    .distinct()
 
 gradle.extensions.extraProperties.set("minecheck.nodes", scopedNodes)
 
@@ -163,6 +178,12 @@ stonecutter {
     scopedNodes.forEach { name ->
       val node = allNodes.first { it.name == name }
       version(node.name, node.minecraft).buildscript(node.script)
+    }
+    // The decoy's Minecraft version and loader are read out of its own name, so `1.21.4-active`
+    // switches the tree to 1.21.4's code and nothing else has to be kept in step with `vcs`.
+    vcsDecoy?.let { name ->
+      version(name, name.substringBeforeLast('-'))
+        .buildscript("versions/$name/build.gradle.kts")
     }
     vcsVersion = vcsNode
   }

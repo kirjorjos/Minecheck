@@ -307,3 +307,6 @@ if (dhServerSetupDir != null) {
       }
     }
 }
+
+// The guarded root sources are preprocessed into this node's copies (see the script).
+apply(from = rootProject.file("gradle/stonecutter-sources.gradle.kts"))
