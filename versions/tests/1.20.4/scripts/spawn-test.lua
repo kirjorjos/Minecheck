@@ -53,17 +53,33 @@ check(cowFound, "cow exists on the server")
 local cowNoAi = minecheck.server.runCommand("execute if entity @e[type=minecraft:cow,nbt={NoAI:1b}]")
 check(cowNoAi.result > 0, "cow has NoAI flag applied")
 
--- The fixture owns its volume: clear it once, so "the first placement goes into air" is a
--- property of this script rather than of whatever worldgen or an earlier phase left at these
--- coordinates.
-minecheck.server.runCommand("fill 0 " .. (FIXTURE_Y - 1) .. " 0 12 " .. (FIXTURE_Y + 4) .. " 12 minecraft:air")
--- And wait until that volume answers a block query: on a fast join the server may not have the
--- spawn-region chunks loaded yet, and a placement into an unloaded chunk fails without saying why.
-local volumeReady = minecheck.waitFor(function()
-  return minecheck.server.runCommand("execute if block 5 " .. FIXTURE_Y .. " 5 minecraft:air").result == 1
-end, 120)
-if not volumeReady then
-  minecheck.fail("the spawn volume never became air and loaded")
+-- The fixture owns its volume: clear it, so "the first placement goes into air" is a property of
+-- this script rather than of whatever worldgen or an earlier phase left at these coordinates.
+--
+-- The clear is part of the wait rather than a single step before it: a `fill` is one command, and
+-- one the server refuses (an unloaded chunk is the race the query below was added for) leaves
+-- nothing behind, so polling the state alone spends the whole budget on something nothing will
+-- create — that is the 1.11 run that failed here after 69/69 expects and passed on its rerun.
+-- Re-clearing on every poll makes a clear that raced the chunk load self-heal, and the failure
+-- below names what is actually at the fixture position.
+local function clearsTheVolume()
+  minecheck.server.loadChunk(0, 0)
+  minecheck.server.runCommand(
+    "fill 0 " .. (FIXTURE_Y - 1) .. " 0 12 " .. (FIXTURE_Y + 4) .. " 12 minecraft:air"
+  )
+  local air = minecheck.server.runCommand("execute if block 5 " .. FIXTURE_Y .. " 5 minecraft:air")
+  return air.result == 1
+end
+if not minecheck.waitFor(clearsTheVolume, 120) then
+  local here = minecheck.server.getBlock({ x = 5, y = FIXTURE_Y, z = 5 })
+  minecheck.fail(
+    "the spawn volume never became air and loaded: 5,"
+      .. FIXTURE_Y
+      .. ",5 is "
+      .. (here and here.id or "not loaded")
+      .. " after re-clearing it, chunk (0,0) loaded="
+      .. tostring(minecheck.server.isChunkLoaded(0, 0))
+  )
 end
 
 -- block (first placement into air succeeds; a second without replace must refuse)
