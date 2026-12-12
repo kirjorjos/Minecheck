@@ -54,8 +54,16 @@ val pluginBuild = gradle.includedBuilds.first { it.projectDir.name == "plugin" }
 
 tasks.register("checkModule") {
   group = "minecheck"
-  description = "Runs the formatting gate and the Gradle plugin's own tests"
-  dependsOn("spotlessCheck", pluginBuild.task(":spotlessCheck"), pluginBuild.task(":test"))
+  description =
+    "Runs the formatting gate, the shared modules' tests and the Gradle plugin's own tests"
+  dependsOn(
+    "spotlessCheck",
+    // `:common` holds the suite engine's unit tests; without them this gate is green while they
+    // are red, which is how three stale spawn assertions sat failing in #457.
+    ":common:test",
+    pluginBuild.task(":spotlessCheck"),
+    pluginBuild.task(":test"),
+  )
 }
 
 val loaders = listOf("fabric", "quilt", "forge", "neoforge", "legacyfabric")
