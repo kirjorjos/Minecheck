@@ -1,3 +1,4 @@
+//? if 1.21.4 {
 package net.minecheck.platform.yarn;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.network.RegistryByteBuf;
@@ -37,3 +38,4 @@ public record MinecheckPayload(byte[] data) implements CustomPayload {
     return ID;
   }
 }
+//?}

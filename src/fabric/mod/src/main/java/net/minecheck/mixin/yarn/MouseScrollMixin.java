@@ -1,3 +1,4 @@
+//? if 1.14.4 || 1.15.2 || 1.16.4 || 1.16.5 || 1.18.1 || 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21.4 {
 package net.minecheck.mixin.yarn;
 import net.minecheck.platform.yarn.YarnCameraPlatform;
 import net.minecraft.client.Mouse;
@@ -25,3 +26,4 @@ public class MouseScrollMixin {
     }
   }
 }
+//?}

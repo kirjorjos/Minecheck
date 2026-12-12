@@ -1,3 +1,4 @@
+//? if 1.14.4 || 1.15.2 || 1.16.4 || 1.16.5 || 1.18.1 || 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21.4 || 26.1 || 26.1.1 || 26.1.2 || 26.2 || 26.3 {
 package net.minecheck.loader.fabric;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -20,14 +21,27 @@ import net.minecheck.platform.api.RecipeViewer;
 import net.minecheck.platform.api.RecipeViewers;
 import net.minecheck.platform.api.ServerPlatform;
 import net.minecheck.platform.api.net.NetworkPlatform;
+//? if 1.14.4 || 1.15.2 || 1.16.4 || 1.16.5 || 1.18.1 {
+import net.minecheck.platform.yarn.YarnClientNetworkPlatform;
+import net.minecheck.platform.yarn.YarnClientPlatform;
+import net.minecheck.platform.yarn.YarnServerNetworkPlatform;
+import net.minecheck.platform.yarn.YarnServerPlatform;
+//?}
+//? if 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 {
+import net.minecheck.platform.yarn.EmiRecipeViewer;
+import net.minecheck.platform.yarn.JeiRecipeViewer;
 import net.minecheck.platform.yarn.ReiRecipeViewer;
 import net.minecheck.platform.yarn.YarnClientNetworkPlatform;
 import net.minecheck.platform.yarn.YarnClientPlatform;
 import net.minecheck.platform.yarn.YarnServerNetworkPlatform;
 import net.minecheck.platform.yarn.YarnServerPlatform;
-//? if 1.21 || 1.21.1 {
-import net.minecheck.platform.yarn.EmiRecipeViewer;
-import net.minecheck.platform.yarn.JeiRecipeViewer;
+//?}
+//? if 1.21.4 {
+import net.minecheck.platform.yarn.ReiRecipeViewer;
+import net.minecheck.platform.yarn.YarnClientNetworkPlatform;
+import net.minecheck.platform.yarn.YarnClientPlatform;
+import net.minecheck.platform.yarn.YarnServerNetworkPlatform;
+import net.minecheck.platform.yarn.YarnServerPlatform;
 //?}
 public class FabricEntrypoint implements ModInitializer {
 
@@ -44,25 +58,37 @@ public class FabricEntrypoint implements ModInitializer {
             .getFriendlyString();
 
     boolean server = loader.getEnvironmentType() == EnvType.SERVER;
+//? if 1.14.4 || 1.15.2 || 1.16.4 || 1.16.5 || 1.18.1 || 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21.4 {
     ClientPlatform client = server ? null : new YarnClientPlatform();
     YarnServerPlatform serverPlatform = server ? new YarnServerPlatform() : null;
     final YarnServerNetworkPlatform serverNetwork = server ? new YarnServerNetworkPlatform() : null;
     final NetworkPlatform network = server ? serverNetwork : new YarnClientNetworkPlatform();
+//?}
+//? if 26.1 || 26.1.1 || 26.1.2 || 26.2 || 26.3 {
+    FabricClientPlatform client = server ? null : new FabricClientPlatform();
+    FabricServerPlatform serverPlatform = server ? new FabricServerPlatform() : null;
+    final FabricServerNetworkPlatform serverNetwork = server ? new FabricServerNetworkPlatform() : null;
+    final NetworkPlatform network = server ? serverNetwork : new FabricClientNetworkPlatform();
+//?}
 
     final List<RecipeViewer> viewers = new ArrayList<>();
-    // REI is the one viewer 1.21.4 publishes for Fabric: EMI has no build here and JEI's is
-    // NeoForge-only. REI's mod id is `roughlyenoughitems`; the provider reports the short id `rei`.
-//? if 1.21 || 1.21.1 {
+    // REI's mod id is `roughlyenoughitems`; the provider reports the short id `rei`.
+//? if 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 {
     if (!server && loader.isModLoaded("emi")) {
       viewers.add(new EmiRecipeViewer());
     }
     if (!server && loader.isModLoaded("jei")) {
       viewers.add(new JeiRecipeViewer());
     }
-//?}
     if (!server && loader.isModLoaded("roughlyenoughitems")) {
       viewers.add(new ReiRecipeViewer());
     }
+//?}
+//? if 1.21.4 {
+    if (!server && loader.isModLoaded("roughlyenoughitems")) {
+      viewers.add(new ReiRecipeViewer());
+    }
+//?}
 
     PlatformServices services =
         new PlatformServices() {
@@ -112,6 +138,12 @@ public class FabricEntrypoint implements ModInitializer {
           }
         };
 
+//? if 26.1 || 26.1.1 || 26.1.2 || 26.2 || 26.3 {
+    TickClock.get().bind("fabric");
+    ServerTickEvents.START_SERVER_TICK.register(ticking -> TickClock.get().awaitTick());
+    ServerTickEvents.END_SERVER_TICK.register(ticking -> TickClock.get().countTick());
+
+//?}
     // Client hooks are registered before the engine exists, so they do not depend on a script being
     // configured: a client with none used to have no tick hook at all, which is exactly the state a
     // camera without a script has to work in. The work below stays gated on the engine, so a
@@ -121,8 +153,14 @@ public class FabricEntrypoint implements ModInitializer {
     if (client != null) {
       // Per-frame hook for the screenshot suite: captures need to know that a frame was drawn
       // (see YarnClientPlatform#captureScreenshot).
+//? if 1.15.2 {
+      net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register(
+          tickDelta -> YarnClientPlatform.notifyFrameDrawn());
+//?}
+//? if 1.16.4 || 1.16.5 || 1.18.1 || 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21.4 {
       net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register(
           (matrices, tickDelta) -> YarnClientPlatform.notifyFrameDrawn());
+//?}
       client.camera().registerBindings();
       // The camera ticks at the *start* of the tick, before the player does: it holds the body's
       // rotation at the value the server last saw, and doing that after the player ticked would be
@@ -134,6 +172,9 @@ public class FabricEntrypoint implements ModInitializer {
             if (e == null || e.isFinished()) {
               return;
             }
+//? if 26.1 || 26.1.1 || 26.1.2 || 26.2 || 26.3 {
+            client.applyPendingWorldRules();
+//?}
             client.pinClientClock();
             client.pinRenderTickDelta();
             client.pumpViewWindow();
@@ -142,16 +183,18 @@ public class FabricEntrypoint implements ModInitializer {
             }
           });
     }
-
     // The tick gate: the server's loop is ours to hold (on a client, the integrated one), so a
     // script
     // can stop the world between frames and advance it by a tick count rather than by however many
     // ticks a runner managed to render. Registered before any script exists — the clock belongs to
     // the server, not to a run — and in both environments, so a dedicated server's own scripts can
     // drive it too. The actions stay behind `ownTickClock` in the config.
+//? if 1.14.4 || 1.15.2 || 1.16.4 || 1.16.5 || 1.18.1 || 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21.4 {
+
     TickClock.get().bind("fabric");
     ServerTickEvents.START_SERVER_TICK.register(ticking -> TickClock.get().awaitTick());
     ServerTickEvents.END_SERVER_TICK.register(ticking -> TickClock.get().countTick());
+//?}
 
     MinecheckBootstrap.init(
         services,
@@ -180,5 +223,9 @@ public class FabricEntrypoint implements ModInitializer {
                 });
           }
         });
+//? if 26.1 || 26.1.1 || 26.1.2 || 26.2 || 26.3 {
+
+//?}
   }
 }
+//?}

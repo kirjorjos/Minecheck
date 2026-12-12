@@ -1,3 +1,4 @@
+//? if 1.14.4 || 1.15.2 || 1.16.4 || 1.16.5 || 1.18.1 || 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21.4 {
 package net.minecheck.mixin.yarn;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecheck.common.config.AudioPolicy;
@@ -6,6 +7,9 @@ import org.lwjgl.openal.ALC10;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
+//? if 1.14.4 || 1.15.2 || 1.16.4 || 1.16.5 {
+import java.nio.ByteBuffer;
+//?}
 /**
  * Never opens an audio device, when {@code muteAudio} says so.
  *
@@ -29,6 +33,21 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 @Mixin(SoundEngine.class)
 public class SoundEngineMixin {
 
+//? if 1.14.4 || 1.15.2 || 1.16.4 || 1.16.5 {
+  @Redirect(
+      method = "openDevice",
+      at =
+          @At(
+              value = "INVOKE",
+              target = "Lorg/lwjgl/openal/ALC10;alcOpenDevice(Ljava/nio/ByteBuffer;)J"))
+  private static long minecheck$neverOpenAudioDevice(ByteBuffer device) {
+    if (AudioPolicy.muted(FabricLoader.getInstance().getConfigDir())) {
+      return 0L;
+    }
+    return ALC10.alcOpenDevice(device);
+  }
+//?}
+//? if 1.18.1 || 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21.4 {
   @Redirect(
       method = "openDevice",
       at =
@@ -41,4 +60,6 @@ public class SoundEngineMixin {
     }
     return ALC10.alcOpenDevice(device);
   }
+//?}
 }
+//?}
