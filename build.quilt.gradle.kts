@@ -1,5 +1,6 @@
 import java.io.File
 import java.io.FileInputStream
+import java.util.zip.ZipFile
 import net.minecheck.gradle.LaunchDescriptor
 
 plugins {
@@ -38,6 +39,34 @@ unimined.minecraft {
 }
 
 
+// REI links against Cloth Config's nested `basic-math` library (`me/shedaniel/math/Point` in
+// `ClientInternals`), and a development run does not expand Jar-in-Jar for classpath mods. So the
+// dev launch is handed the library as a mod of its own, exactly as on the fabric node.
+val basicMathVersion = "0.6.1"
+val basicMathJar = layout.buildDirectory.file("minecheck/cloth-basic-math-$basicMathVersion.jar")
+val extractBasicMath =
+  tasks.register("extractBasicMath") {
+    val cloth =
+      configurations.detachedConfiguration(
+        dependencies.create("maven.modrinth:cloth-config:$clothConfigVersion") {
+          isTransitive = false
+        }
+      )
+    inputs.files(cloth)
+    outputs.file(basicMathJar)
+    doLast {
+      val out = basicMathJar.get().asFile
+      out.parentFile.mkdirs()
+      val nested = "META-INF/jars/basic-math-$basicMathVersion.jar"
+      ZipFile(cloth.singleFile).use { zip ->
+        val entry =
+          zip.getEntry(nested)
+            ?: throw GradleException("$nested is not in ${cloth.singleFile.name}")
+        zip.getInputStream(entry).use { input -> out.outputStream().use { input.copyTo(it) } }
+      }
+    }
+  }
+
 repositories {
   maven("https://api.modrinth.com/maven") { content { includeGroup("maven.modrinth") } }
   maven("https://maven.fabricmc.net/") { content { includeGroup("net.fabricmc.fabric-api") } }
@@ -72,6 +101,9 @@ dependencies {
   add("modImplementation", "maven.modrinth:architectury-api:$architecturyVersion") {
     isTransitive = false
   }
+  // A plain library (no Minecraft classes), so it goes on the classpath rather than through
+  // unimined's mod remapping; the development loader still discovers it by its fabric.mod.json.
+  implementation(files(basicMathJar).builtBy(extractBasicMath))
   // No QSL either: QSL stopped at 1.21.1, so the entrypoint uses Quilt Loader's own `main` phase
   // and nothing is nested in the jar for Quilt Loader to expand.
 }
