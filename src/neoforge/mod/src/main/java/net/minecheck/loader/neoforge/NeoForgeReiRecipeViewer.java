@@ -1,5 +1,5 @@
+//? if 1.20.1 || 1.20.4 || 1.21 || 1.21.1 || 1.21.4 {
 package net.minecheck.loader.neoforge;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -19,7 +19,6 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
-
 /**
  * REI-backed {@link RecipeViewer} for the mojmap loader.
  *
@@ -163,3 +162,4 @@ public final class NeoForgeReiRecipeViewer implements RecipeViewer {
     return ids;
   }
 }
+//?}

@@ -580,3 +580,6 @@ tasks.processResources {
     )
   }
 }
+
+// The guarded sources live in the root tree; this node reads processed copies of them.
+apply(from = rootProject.file("gradle/stonecutter-sources.gradle.kts"))

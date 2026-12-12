@@ -1,5 +1,5 @@
+//? if 1.14.4 || 1.15.2 || 1.16.4 || 1.16.5 || 1.18.1 || 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
 package net.minecheck.mixin.yarn;
-
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecheck.common.config.GameWindowPolicy;
 import net.minecraft.client.util.Window;
@@ -9,7 +9,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-
 /**
  * Creates the client's window without ever mapping it on screen, when {@code hideGameWindow} says
  * so.
@@ -71,3 +70,4 @@ public class WindowMixin {
     return handle;
   }
 }
+//?}

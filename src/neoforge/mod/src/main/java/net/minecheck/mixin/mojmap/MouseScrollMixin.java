@@ -1,12 +1,10 @@
 package net.minecheck.mixin.mojmap;
-
 import net.minecheck.loader.neoforge.NeoForgeCameraPlatform;
 import net.minecraft.client.MouseHandler;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-
 /**
  * The mojmap half of the camera's Ctrl+scroll speed shortcut.
  *

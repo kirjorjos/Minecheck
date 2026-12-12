@@ -24,6 +24,13 @@ configure<com.diffplug.gradle.spotless.SpotlessExtension> {
   java {
     target("src/**/*.java")
     targetExclude("src/plugin/**")
+    // The guarded module trees are the one place in this repo where a comment is syntax: `//? if`
+    // is a Stonecutter guard, and the code between two guards is not one program but one branch per
+    // Minecraft version. google-java-format treats it as one program: it rewrites `//?` as `// ?`
+    // and reflows code across the markers, which silently changes what each version compiles. Their
+    // content is merged from copies that were already formatted, so it is formatted once, before
+    // the guards, and left alone here.
+    targetExclude("src/**/mod/src/main/java/**")
     googleJavaFormat("1.28.0")
     removeUnusedImports()
     importOrder()
@@ -51,9 +58,15 @@ tasks.register("checkModule") {
   dependsOn("spotlessCheck", pluginBuild.task(":spotlessCheck"), pluginBuild.task(":test"))
 }
 
-val loaderModules = listOf("fabric-mod", "quilt-mod", "forge-mod", "neoforge-mod")
+val loaders = listOf("fabric", "quilt", "forge", "neoforge", "legacyfabric")
 
-fun loaderJarDir(module: String): File = file("src/${module.removeSuffix("-mod")}/mod/build/libs")
+/** Where one loader's nodes drop their jars: every node of that loader, which all write their own. */
+fun loaderJarDirs(loader: String): List<File> =
+  file("versions")
+    .listFiles()
+    ?.filter { it.isDirectory && it.name.endsWith("-$loader") }
+    ?.map { File(it, "build/libs") }
+    .orEmpty()
 
 /**
  * The `<n>` of a `-dev-<n>` jar name built from [version], or null for anything else.
@@ -78,8 +91,8 @@ fun devTagOf(name: String, version: String): Int? =
 val localDevTag: Int =
   if (providers.environmentVariable("CI").orNull?.isNotBlank() == true) 0
   else
-    (loaderModules
-      .map(::loaderJarDir)
+    (loaders
+      .flatMap(::loaderJarDirs)
       .filter { it.isDirectory }
       .flatMap { dir -> dir.listFiles()?.toList().orEmpty() }
       .mapNotNull { devTagOf(it.name, project.version.toString()) }
@@ -596,6 +609,8 @@ listOf("fabric", "forge", "neoforge", "quilt").forEach { loader ->
   }
 }
 
-// The node whose state the committed sources are written in. Stonecutter rewrites this line when
-// you switch versions; keep the marker comment so its switch task can find it.
-stonecutter active "1.21.4-fabric" /* [SC] DO NOT EDIT */
+// The node whose state the committed sources are written in. It is the tree's decoy (see
+// `vcsDecoy` in settings.gradle.kts): switching writes the working tree in that version's form,
+// while every project an actual build reaches is a non-active node that compiles a processed copy.
+// Stonecutter rewrites this line when you switch versions; keep the marker so its task can find it.
+stonecutter active "1.21.4-active" /* [SC] DO NOT EDIT */
