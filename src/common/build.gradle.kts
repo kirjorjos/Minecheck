@@ -1,5 +1,15 @@
 plugins { java }
 
+// 1.21 ships class files javac 17 cannot read, so the shared modules target 21. The toolchain
+// picks the javac; the compatibility has to be set as well, or it follows the JVM running Gradle,
+// and the published org.gradle.jvm.version with it: a daemon on JDK 25 made this module advertise
+// 25 and no 1.21 node could resolve it.
+java {
+  toolchain { languageVersion.set(JavaLanguageVersion.of(21)) }
+  sourceCompatibility = JavaVersion.VERSION_21
+  targetCompatibility = JavaVersion.VERSION_21
+}
+
 repositories { mavenCentral() }
 
 dependencies {
