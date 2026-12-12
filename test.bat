@@ -93,9 +93,11 @@ for %%t in (%answer%) do (
 set "tasks="
 set "nodes="
 set "missing="
+rem The pattern starts without a quote on purpose: cmd has no `\"` escape, so a search like
+rem /c:"\"<node>:" leaves the redirections below as file names findstr tries to open.
 for %%v in (%versions%) do (
   for %%l in (%loaders%) do (
-    findstr /c:"\"%%v-%%l:" versions.json >nul 2>&1
+    findstr /c:"%%v-%%l:" versions.json >nul 2>&1
     if errorlevel 1 (
       set "missing=!missing! %%v-%%l"
     ) else (
@@ -107,7 +109,7 @@ for %%v in (%versions%) do (
 if defined missing (
   echo No node^(s^):!missing!>&2
   echo Those are the nodes versions.json lists:>&2
-  findstr /r "\"[0-9.]*-[a-z]*:" versions.json >&2
+  findstr /c:"gradle.kts" versions.json >&2
   exit /b 2
 )
 
