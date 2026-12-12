@@ -58,9 +58,15 @@ tasks.register("checkModule") {
   dependsOn("spotlessCheck", pluginBuild.task(":spotlessCheck"), pluginBuild.task(":test"))
 }
 
-val loaderModules = listOf("fabric-mod", "quilt-mod", "forge-mod", "neoforge-mod")
+val loaders = listOf("fabric", "quilt", "forge", "neoforge", "legacyfabric")
 
-fun loaderJarDir(module: String): File = file("src/${module.removeSuffix("-mod")}/mod/build/libs")
+/** Where one loader's nodes drop their jars: every node of that loader, which all write their own. */
+fun loaderJarDirs(loader: String): List<File> =
+  file("versions")
+    .listFiles()
+    ?.filter { it.isDirectory && it.name.endsWith("-$loader") }
+    ?.map { File(it, "build/libs") }
+    .orEmpty()
 
 /**
  * The `<n>` of a `-dev-<n>` jar name built from [version], or null for anything else.
@@ -85,8 +91,8 @@ fun devTagOf(name: String, version: String): Int? =
 val localDevTag: Int =
   if (providers.environmentVariable("CI").orNull?.isNotBlank() == true) 0
   else
-    (loaderModules
-      .map(::loaderJarDir)
+    (loaders
+      .flatMap(::loaderJarDirs)
       .filter { it.isDirectory }
       .flatMap { dir -> dir.listFiles()?.toList().orEmpty() }
       .mapNotNull { devTagOf(it.name, project.version.toString()) }
