@@ -164,7 +164,13 @@ check(still, "findEntities(tag) reports the cow settled and still")
 -- The line's minor version, read once: the target, the command roots and the item names below all
 -- move at different points of it.
 local minor = tonumber((minecheck.minecraftVersion():match("^%d+%.(%d+)")) or "") or 0
+local patch = tonumber((minecheck.minecraftVersion():match("^%d+%.%d+%.(%d+)")) or "") or 0
 local TARGET_TYPE = minor < 11 and "minecraft:snow_golem" or "minecraft:vex"
+-- 1.21.2 dropped the `generic.` prefix from the attribute ids, so the key the immunity is set
+-- under moves there — the old id is "Can't find element" and the command never runs.
+local KNOCKBACK =
+  (minor > 21 or (minor == 21 and patch >= 2)) and "minecraft:knockback_resistance"
+  or "minecraft:generic.knockback_resistance"
 local vx = math.floor(px)
 local vz = math.floor(pz)
 local vy = math.floor(py) + 2 -- Guaranteed air for the spawn (the player's own column above their head; a tree or ceiling there
@@ -230,7 +236,9 @@ else
   knockbackImmune = minecheck.server.runCommand(
     "attribute @e[type="
       .. TARGET_TYPE
-      .. ",tag=punchtarget,limit=1] minecraft:generic.knockback_resistance base set 1.0"
+      .. ",tag=punchtarget,limit=1] "
+      .. KNOCKBACK
+      .. " base set 1.0"
   ).result >= 1
 end
 check(knockbackImmune, "punch target is knockback-immune")
