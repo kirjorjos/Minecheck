@@ -123,8 +123,10 @@ val lwjgl2Arch =
     }
   }
 
-// Staged under the fixed names the JVM loads (`liblwjgl.so`, `libopenal.so`): LWJGL 2 asks for the
-// library by name, not by the platform-suffixed file name the release uses.
+// Staged under the names the JVM loads, not the platform-suffixed file names the release uses. LWJGL
+// 2 appends `64` to that name on a 64-bit JVM (`System.loadLibrary("lwjgl64")`), so a 64-bit host
+// needs `liblwjgl64.so`; staging `liblwjgl.so` there is exactly the "no lwjgl64 in java.library.path"
+// this block was added for.
 val extractLwjgl2Natives by
   tasks.registering {
     val natives = lwjgl2Natives
@@ -137,14 +139,17 @@ val extractLwjgl2Natives by
       val target = output.get().asFile
       target.deleteRecursively()
       target.mkdirs()
+      // The 32-bit architectures the archive carries take the bare name; every other one takes the
+      // `64` suffix LWJGL 2 asks for.
+      val nativeSuffix = if (arch.get() in setOf("i386", "armhf", "armel")) "" else "64"
       project.copy {
         from(zipTree(natives.singleFile)) {
           include("liblwjgl-linux-" + arch.get() + ".so")
-          rename { "liblwjgl.so" }
+          rename { "liblwjgl$nativeSuffix.so" }
         }
         from(zipTree(natives.singleFile)) {
           include("libopenal-" + arch.get() + ".so")
-          rename { "libopenal.so" }
+          rename { "libopenal$nativeSuffix.so" }
         }
         into(target)
       }
@@ -160,9 +165,34 @@ gradle.projectsEvaluated {
     .configureEach {
       if (this is JavaExec) {
         dependsOn(extractLwjgl2Natives)
-        jvmArgs("-Djava.library.path=" + lwjgl2NativeDir.get().asFile.absolutePath)
+        val run = this
+        // At execution, not configuration: unimined fills the run's library path later in the build.
+        doFirst { run.setJvmArgs(mergedLwjgl2JvmArgs(run)) }
       }
     }
+}
+
+/**
+ * The run's JVM arguments with the staged LWJGL 2 natives merged into `java.library.path`.
+ *
+ * <p>A second `-Djava.library.path` does not add a directory: the JVM keeps the last one. Appending
+ * one therefore dropped unimined's own `run/client/natives` instead of joining it, so the game asked
+ * for `lwjgl64` in a path that never held it. The staged natives come first so the 64-bit Legacy
+ * Fabric build wins over the nightly's 32-bit one, and a task unimined gave no library path (the
+ * dedicated server) is left exactly as configured.
+ */
+fun mergedLwjgl2JvmArgs(task: JavaExec): List<String> {
+  val ours = lwjgl2NativeDir.get().asFile.absolutePath
+  val args = task.jvmArgs
+  val existing =
+    args
+      .filter { it.startsWith("-Djava.library.path=") }
+      .flatMap { it.removePrefix("-Djava.library.path=").split(File.pathSeparator) }
+      .filter { it.isNotBlank() }
+  if (existing.isEmpty()) return args
+  val merged = (listOf(ours) + existing).distinct()
+  return args.filterNot { it.startsWith("-Djava.library.path=") } +
+    ("-Djava.library.path=" + merged.joinToString(File.pathSeparator))
 }
 
 repositories {
@@ -559,7 +589,7 @@ private fun javaExecFields(task: JavaExec): Map<String, String> {
         ?: task.javaLauncher.get().executablePath.asFile.absolutePath),
     "mainClass" to task.mainClass.get(),
     "args" to join(task.args.orEmpty()),
-    "jvmArgs" to join(task.jvmArgs.orEmpty()),
+    "jvmArgs" to join(mergedLwjgl2JvmArgs(task)),
     "systemProperties" to
       join(
         task.systemProperties.map { (k, v) ->
