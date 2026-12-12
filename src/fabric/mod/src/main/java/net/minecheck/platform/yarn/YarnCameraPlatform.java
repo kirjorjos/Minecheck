@@ -1,5 +1,4 @@
 package net.minecheck.platform.yarn;
-
 import java.nio.file.Path;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -20,7 +19,6 @@ import net.minecraft.client.util.InputUtil;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.util.math.MathHelper;
 import org.lwjgl.glfw.GLFW;
-
 /**
  * The camera on the yarn side, shared by Fabric and Quilt.
  *
@@ -120,6 +118,11 @@ public final class YarnCameraPlatform implements CameraPlatform {
     return true;
   }
 
+  /**
+   * Whether the human's mouse and keys are the camera's this tick. The movement mixin asks this to
+   * keep the player idle, so it must answer the same way the flight does.
+   */
+//? if 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 {
   @Override
   public void registerBindings() {
     if (!mode.enabled() || toggleKey != null) {
@@ -134,10 +137,24 @@ public final class YarnCameraPlatform implements CameraPlatform {
                 "key.categories.minecheck"));
   }
 
-  /**
-   * Whether the human's mouse and keys are the camera's this tick. The movement mixin asks this to
-   * keep the player idle, so it must answer the same way the flight does.
-   */
+//?}
+//? if 1.21.10 || 1.21.11 {
+  @Override
+  public void registerBindings() {
+    if (!mode.enabled() || toggleKey != null) {
+      return;
+    }
+    toggleKey =
+        KeyBindingHelper.registerKeyBinding(
+            new KeyBinding(
+                "key.minecheck.camera.toggle",
+                InputUtil.Type.KEYSYM,
+                GLFW.GLFW_KEY_F4,
+                KeyBinding.Category.create(
+                    net.minecraft.util.Identifier.of("minecheck", "camera"))));
+  }
+
+//?}
   public static boolean steering() {
     YarnCameraPlatform platform = current;
     return platform != null
@@ -168,13 +185,16 @@ public final class YarnCameraPlatform implements CameraPlatform {
     }
   }
 
+    // Drained even when the human may not toggle, so a press in fullControl cannot sit in the
+    // binding's queue and fire the day the mode changes.
+    // Re-asserted every tick: vanilla computes the render camera from this field, and a spectator
+    // switch or a dimension change may have pointed it somewhere else since the last tick.
+//? if 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 {
   @Override
   public void tick() {
     if (!mode.enabled()) {
       return;
     }
-    // Drained even when the human may not toggle, so a press in fullControl cannot sit in the
-    // binding's queue and fire the day the mode changes.
     boolean allowed = humanInputAllowed();
     if (toggleKey != null) {
       while (toggleKey.wasPressed()) {
@@ -191,8 +211,6 @@ public final class YarnCameraPlatform implements CameraPlatform {
       detach();
       return;
     }
-    // Re-asserted every tick: vanilla computes the render camera from this field, and a spectator
-    // switch or a dimension change may have pointed it somewhere else since the last tick.
     mc.cameraEntity = camera;
     steer(mc.player, allowed);
     CameraPose moved = controller.tick(inputs(), allowed);
@@ -201,6 +219,38 @@ public final class YarnCameraPlatform implements CameraPlatform {
     }
   }
 
+//?}
+//? if 1.21.10 || 1.21.11 {
+  @Override
+  public void tick() {
+    if (!mode.enabled()) {
+      return;
+    }
+    boolean allowed = humanInputAllowed();
+    if (toggleKey != null) {
+      while (toggleKey.wasPressed()) {
+        if (allowed) {
+          toggle();
+        }
+      }
+    }
+    if (camera == null) {
+      return;
+    }
+    MinecraftClient mc = mc();
+    if (mc.player == null || mc.world == null || camera.getEntityWorld() != mc.world) {
+      detach();
+      return;
+    }
+    mc.setCameraEntity(camera);
+    steer(mc.player, allowed);
+    CameraPose moved = controller.tick(inputs(), allowed);
+    if (moved != null) {
+      place(camera, moved);
+    }
+  }
+
+//?}
   @Override
   public void move(double forward, double up, double right) {
     if (camera == null) {
@@ -222,6 +272,21 @@ public final class YarnCameraPlatform implements CameraPlatform {
 
   // ------------------------------------------------------------------ attach / detach
 
+    // Placed before the first publish so the old position is the camera's, not the origin: without
+    // this the first rendered frame would interpolate the camera in from 0,0,0.
+  /**
+   * Publishes a pose to the entity: the old position is snapshotted first, because the renderer
+   * interpolates between it and the new one. Vanilla does that at the start of an entity's tick;
+   * this entity's tick is empty on purpose, so it is done here instead.
+   */
+  // ------------------------------------------------------------------ input
+  /**
+   * Whether the human's keys are the camera's this tick: only in {@code assist}, and only while
+   * there is a window someone can be looking at — the game's own, visible and focused, or the run's
+   * view window, whose keys are the human's by rule. A headless client has neither, so this is
+   * false there by construction.
+   */
+//? if 1.21 || 1.21.1 || 1.21.4 {
   private void attach() {
     MinecraftClient mc = mc();
     ClientPlayerEntity player = mc.player;
@@ -240,8 +305,6 @@ public final class YarnCameraPlatform implements CameraPlatform {
     }
     MinecheckCameraEntity entity = new MinecheckCameraEntity(world);
     entity.setId(CAMERA_ENTITY_ID);
-    // Placed before the first publish so the old position is the camera's, not the origin: without
-    // this the first rendered frame would interpolate the camera in from 0,0,0.
     entity.setPos(start.x(), start.y(), start.z());
     place(entity, start);
     world.addEntity(entity);
@@ -267,11 +330,6 @@ public final class YarnCameraPlatform implements CameraPlatform {
     LOG.info("Minecheck: camera detached");
   }
 
-  /**
-   * Publishes a pose to the entity: the old position is snapshotted first, because the renderer
-   * interpolates between it and the new one. Vanilla does that at the start of an entity's tick;
-   * this entity's tick is empty on purpose, so it is done here instead.
-   */
   private static void place(MinecheckCameraEntity entity, CameraPose pose) {
     entity.prevX = entity.getX();
     entity.prevY = entity.getY();
@@ -281,14 +339,118 @@ public final class YarnCameraPlatform implements CameraPlatform {
     entity.setPitch(pose.pitch());
   }
 
-  // ------------------------------------------------------------------ input
 
-  /**
-   * Whether the human's keys are the camera's this tick: only in {@code assist}, and only while
-   * there is a window someone can be looking at — the game's own, visible and focused, or the run's
-   * view window, whose keys are the human's by rule. A headless client has neither, so this is
-   * false there by construction.
-   */
+//?}
+//? if 1.21.6 || 1.21.7 || 1.21.8 {
+  private void attach() {
+    MinecraftClient mc = mc();
+    ClientPlayerEntity player = mc.player;
+    ClientWorld world = mc.world;
+    if (player == null || world == null) {
+      LOG.info("Minecheck: the camera cannot attach before the client is in a world");
+      return;
+    }
+    CameraPose start =
+        new CameraPose(
+            player.getX(), player.getEyeY(), player.getZ(), player.getYaw(), player.getPitch());
+    baseYaw = player.getYaw();
+    basePitch = player.getPitch();
+    if (!controller.attach(start)) {
+      return;
+    }
+    MinecheckCameraEntity entity = new MinecheckCameraEntity(world);
+    entity.setId(CAMERA_ENTITY_ID);
+    entity.setPos(start.x(), start.y(), start.z());
+    place(entity, start);
+    world.addEntity(entity);
+    mc.cameraEntity = entity;
+    camera = entity;
+    LOG.info(
+        String.format(
+            "Minecheck: camera attached at %.2f %.2f %.2f (%s)",
+            start.x(), start.y(), start.z(), mode.jsonName()));
+  }
+
+  private void detach() {
+    MinecheckCameraEntity entity = camera;
+    camera = null;
+    controller.detach();
+    MinecraftClient mc = mc();
+    if (entity != null) {
+      if (mc.cameraEntity == entity) {
+        mc.cameraEntity = mc.player;
+      }
+      entity.discard();
+    }
+    LOG.info("Minecheck: camera detached");
+  }
+
+  private static void place(MinecheckCameraEntity entity, CameraPose pose) {
+    entity.lastX = entity.getX();
+    entity.lastY = entity.getY();
+    entity.lastZ = entity.getZ();
+    entity.setPos(pose.x(), pose.y(), pose.z());
+    entity.setYaw(pose.yaw());
+    entity.setPitch(pose.pitch());
+  }
+
+
+//?}
+//? if 1.21.10 || 1.21.11 {
+  private void attach() {
+    MinecraftClient mc = mc();
+    ClientPlayerEntity player = mc.player;
+    ClientWorld world = mc.world;
+    if (player == null || world == null) {
+      LOG.info("Minecheck: the camera cannot attach before the client is in a world");
+      return;
+    }
+    CameraPose start =
+        new CameraPose(
+            player.getX(), player.getEyeY(), player.getZ(), player.getYaw(), player.getPitch());
+    baseYaw = player.getYaw();
+    basePitch = player.getPitch();
+    if (!controller.attach(start)) {
+      return;
+    }
+    MinecheckCameraEntity entity = new MinecheckCameraEntity(world);
+    entity.setId(CAMERA_ENTITY_ID);
+    entity.setPos(start.x(), start.y(), start.z());
+    place(entity, start);
+    world.addEntity(entity);
+    mc.setCameraEntity(entity);
+    camera = entity;
+    LOG.info(
+        String.format(
+            "Minecheck: camera attached at %.2f %.2f %.2f (%s)",
+            start.x(), start.y(), start.z(), mode.jsonName()));
+  }
+
+  private void detach() {
+    MinecheckCameraEntity entity = camera;
+    camera = null;
+    controller.detach();
+    MinecraftClient mc = mc();
+    if (entity != null) {
+      if (mc.getCameraEntity() == entity) {
+        mc.setCameraEntity(mc.player);
+      }
+      entity.discard();
+    }
+    LOG.info("Minecheck: camera detached");
+  }
+
+  private static void place(MinecheckCameraEntity entity, CameraPose pose) {
+    entity.lastX = entity.getX();
+    entity.lastY = entity.getY();
+    entity.lastZ = entity.getZ();
+    entity.setPos(pose.x(), pose.y(), pose.z());
+    entity.setYaw(pose.yaw());
+    entity.setPitch(pose.pitch());
+  }
+
+
+//?}
   private boolean humanInputAllowed() {
     if (mode != CameraMode.ASSIST) {
       return false;

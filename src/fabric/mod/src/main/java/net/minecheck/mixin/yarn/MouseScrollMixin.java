@@ -1,12 +1,10 @@
 package net.minecheck.mixin.yarn;
-
 import net.minecheck.platform.yarn.YarnCameraPlatform;
 import net.minecraft.client.Mouse;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-
 /**
  * Gives Ctrl+scroll to the camera while it is the viewpoint: one notch changes the flight speed and
  * the scroll is not also a hotbar slot change.

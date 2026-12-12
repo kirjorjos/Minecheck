@@ -1,5 +1,4 @@
 package net.minecheck.mixin.yarn;
-
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecheck.common.config.GameWindowPolicy;
 import net.minecraft.client.util.Window;
@@ -9,7 +8,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-
 /**
  * Creates the client's window without ever mapping it on screen, when {@code hideGameWindow} says
  * so.

@@ -1,5 +1,5 @@
+//? if 1.21 || 1.21.1 {
 package net.minecheck.platform.yarn;
-
 import dev.emi.emi.api.EmiApi;
 import dev.emi.emi.api.recipe.EmiRecipe;
 import dev.emi.emi.api.recipe.handler.EmiCraftContext;
@@ -13,7 +13,6 @@ import net.minecheck.platform.api.GhostSlot;
 import net.minecheck.platform.api.RecipeViewer;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.util.Identifier;
-
 /**
  * EMI-backed {@link RecipeViewer}.
  *
@@ -93,3 +92,4 @@ public final class EmiRecipeViewer implements RecipeViewer {
     }
   }
 }
+//?}

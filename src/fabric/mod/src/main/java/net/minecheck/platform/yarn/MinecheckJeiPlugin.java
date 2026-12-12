@@ -1,10 +1,9 @@
+//? if 1.21 || 1.21.1 {
 package net.minecheck.platform.yarn;
-
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.runtime.IJeiRuntime;
 import net.minecraft.util.Identifier;
-
 /**
  * Registers Minecheck with JEI and hands JEI's runtime to {@link JeiRecipeViewer}.
  *
@@ -30,3 +29,4 @@ public final class MinecheckJeiPlugin implements IModPlugin {
     JeiRecipeViewer.setRuntime(null);
   }
 }
+//?}

@@ -1,5 +1,4 @@
 package net.minecheck.mixin.yarn;
-
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecheck.common.config.AudioPolicy;
 import net.minecraft.client.sound.SoundEngine;
@@ -7,7 +6,6 @@ import org.lwjgl.openal.ALC10;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
-
 /**
  * Never opens an audio device, when {@code muteAudio} says so.
  *

@@ -1,5 +1,4 @@
 package net.minecheck.platform.yarn;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -19,7 +18,6 @@ import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.item.ItemStack;
 import net.minecraft.registry.Registries;
 import net.minecraft.util.Identifier;
-
 /**
  * REI-backed {@link RecipeViewer}.
  *

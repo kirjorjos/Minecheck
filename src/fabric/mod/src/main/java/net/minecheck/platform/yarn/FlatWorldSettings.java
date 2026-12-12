@@ -1,5 +1,4 @@
 package net.minecheck.platform.yarn;
-
 import com.google.gson.Gson;
 import java.io.IOException;
 import java.io.InputStream;
@@ -21,7 +20,6 @@ import net.minecraft.world.biome.Biome;
 import net.minecraft.world.gen.chunk.FlatChunkGeneratorConfig;
 import net.minecraft.world.gen.chunk.FlatChunkGeneratorLayer;
 import net.minecraft.world.gen.feature.PlacedFeature;
-
 /**
  * The flat world every Minecheck suite runs in, built from the declaration the harness also hands
  * the dedicated server.

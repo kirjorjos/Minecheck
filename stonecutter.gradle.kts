@@ -24,6 +24,13 @@ configure<com.diffplug.gradle.spotless.SpotlessExtension> {
   java {
     target("src/**/*.java")
     targetExclude("src/plugin/**")
+    // The guarded module trees are the one place in this repo where a comment is syntax: `//? if`
+    // is a Stonecutter guard, and the code between two guards is not one program but one branch per
+    // Minecraft version. google-java-format treats it as one program: it rewrites `//?` as `// ?`
+    // and reflows code across the markers, which silently changes what each version compiles. Their
+    // content is merged from copies that were already formatted, so it is formatted once, before
+    // the guards, and left alone here.
+    targetExclude("src/**/mod/src/main/java/**")
     googleJavaFormat("1.28.0")
     removeUnusedImports()
     importOrder()

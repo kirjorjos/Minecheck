@@ -1,5 +1,4 @@
 package net.minecheck.platform.yarn;
-
 import java.lang.reflect.Method;
 import java.util.Locale;
 import java.util.logging.Level;
@@ -18,14 +17,12 @@ import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.RegistryKeys;
-import net.minecraft.registry.RegistryWrapper;
 import net.minecraft.resource.DataConfiguration;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.integrated.IntegratedServerLoader;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.GameMode;
-import net.minecraft.world.GameRules;
 import net.minecraft.world.World;
 import net.minecraft.world.dimension.DimensionOptionsRegistryHolder;
 import net.minecraft.world.dimension.DimensionType;
@@ -35,7 +32,18 @@ import net.minecraft.world.gen.WorldPresets;
 import net.minecraft.world.gen.chunk.FlatChunkGenerator;
 import net.minecraft.world.level.LevelInfo;
 import net.minecraft.world.level.storage.LevelStorage;
-
+//? if 1.21 || 1.21.1 {
+import net.minecraft.registry.Registry;
+import net.minecraft.world.GameRules;
+//?}
+//? if 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 {
+import net.minecraft.registry.RegistryWrapper;
+import net.minecraft.world.GameRules;
+//?}
+//? if 1.21.11 {
+import net.minecraft.registry.RegistryWrapper;
+import net.minecraft.world.rule.GameRules;
+//?}
 public class YarnClientPlatform implements ClientPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
@@ -71,11 +79,37 @@ public class YarnClientPlatform implements ClientPlatform {
   }
 
   /** Runs {@code action} on the client thread — inline when already on it, else on a later tick. */
+  /**
+   * Runs {@code action} on the integrated server's thread — inline when already on it.
+   *
+   * <p>The world a client hosts is server state: its chunks, its block-change broadcasts, the
+   * entities the server ticks and the player it moves. A checkpoint capture or restore touches all
+   * of them, and that bookkeeping is plain maps the server thread updates as it ticks, so doing the
+   * same work from the client thread races that tick: a restore lands in the world yet its block
+   * updates are dropped, and the distance manager can see a chunk mid-update.
+   */
+//? if 1.21 || 1.21.1 || 1.21.4 {
   @Override
   public void runOnClientThread(Runnable action) {
     onClientThread(action);
   }
 
+//?}
+//? if 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
+  @Override
+  public void runOnClientThread(Runnable action) {
+    onClientThread(action);
+  }
+
+  private <T> T onServerThread(java.util.function.Supplier<T> action) {
+    MinecraftServer server = mc().getServer();
+    if (server == null || server.isOnThread()) {
+      return action.get();
+    }
+    return server.submit(action).join();
+  }
+
+//?}
   private volatile java.util.concurrent.CompletableFuture<Void> resourceReload;
   private volatile boolean reloadRequested;
 
@@ -145,6 +179,15 @@ public class YarnClientPlatform implements ClientPlatform {
    * stall, and a feed a human is watching does not need twenty frames a second. A run without a
    * window never gets past the null check, so the option costs nothing when it is off.
    */
+  /**
+   * Reads {@code fbo} into ARGB pixels, top row first.
+   *
+   * <p>Its own readback rather than {@code ScreenshotRecorder}: a capture has to be byte-exact and
+   * goes through the profile's own path, while a live frame only has to look right — and reading
+   * {@code GL_RGBA} here leaves no question about the channel order a {@code NativeImage} uses
+   * internally.
+   */
+//? if 1.21 || 1.21.1 || 1.21.4 {
   @Override
   public void pumpViewWindow() {
     net.minecheck.platform.api.ViewWindow window = viewWindow;
@@ -170,14 +213,43 @@ public class YarnClientPlatform implements ClientPlatform {
     }
   }
 
-  /**
-   * Reads {@code fbo} into ARGB pixels, top row first.
-   *
-   * <p>Its own readback rather than {@code ScreenshotRecorder}: a capture has to be byte-exact and
-   * goes through the profile's own path, while a live frame only has to look right — and reading
-   * {@code GL_RGBA} here leaves no question about the channel order a {@code NativeImage} uses
-   * internally.
-   */
+//?}
+//? if 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
+  @Override
+  public void pumpViewWindow() {
+    net.minecheck.platform.api.ViewWindow window = viewWindow;
+    if (window == null || !window.visible()) {
+      return;
+    }
+    if (viewWindowTicks++ % VIEW_WINDOW_TICK_INTERVAL != 0) {
+      return;
+    }
+    net.minecraft.client.gl.Framebuffer framebuffer = mc().getFramebuffer();
+    if (framebuffer == null || framebuffer.textureWidth <= 0 || framebuffer.textureHeight <= 0) {
+      return;
+    }
+    try {
+      net.minecraft.client.util.ScreenshotRecorder.takeScreenshot(
+          framebuffer,
+          image -> {
+            if (image == null) {
+              return;
+            }
+            try {
+              window.offerFrame(
+                  image.makePixelArray(), framebuffer.textureWidth, framebuffer.textureHeight);
+            } finally {
+              image.close();
+            }
+          });
+    } catch (RuntimeException e) {
+      LOG.log(Level.WARNING, "Minecheck: could not read a frame for the view window", e);
+      window.close();
+      viewWindow = null;
+    }
+  }
+
+//?}
   private static int[] readViewFrame(int fbo, int width, int height) {
     java.nio.ByteBuffer buffer = org.lwjgl.BufferUtils.createByteBuffer(width * height * 4);
     int previous = org.lwjgl.opengl.GL30.glGetInteger(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER_BINDING);
@@ -221,15 +293,6 @@ public class YarnClientPlatform implements ClientPlatform {
    * marker is for Minecheck's own synthetic input, and a camera that ignores it must still obey the
    * human typing at this window.
    */
-  @Override
-  public void virtualKey(int glfwKey, boolean down) {
-    onClientThread(
-        () ->
-            mc().keyboard
-                .onKey(
-                    mc().getWindow().getHandle(), glfwKey, 0, down ? GLFW_PRESS : GLFW_RELEASE, 0));
-  }
-
   /**
    * Points the client's clock back at the integrated server's. See {@link
    * ClientPlatform#pinClientClock()} for why the drift is invisible live but not in a capture.
@@ -239,6 +302,19 @@ public class YarnClientPlatform implements ClientPlatform {
    * frame uses the server's time, not the drifted one. A mismatch is corrected in place; when they
    * already agree nothing is written, so a world the script froze is not touched.
    */
+      // Remote server: no authoritative value in this process (see pinClientClock's contract).
+      // 1.21.2 replaced setTimeOfDay with one call that also carries the game time.
+  /** Set once the pinned counter is installed, or once installation has been given up on. */
+//? if 1.21 || 1.21.1 {
+  @Override
+  public void virtualKey(int glfwKey, boolean down) {
+    onClientThread(
+        () ->
+            mc().keyboard
+                .onKey(
+                    mc().getWindow().getHandle(), glfwKey, 0, down ? GLFW_PRESS : GLFW_RELEASE, 0));
+  }
+
   @Override
   public void pinClientClock() {
     MinecraftClient mc = mc();
@@ -248,7 +324,6 @@ public class YarnClientPlatform implements ClientPlatform {
     }
     MinecraftServer server = mc.getServer();
     if (server == null) {
-      // Remote server: no authoritative value in this process (see pinClientClock's contract).
       return;
     }
     ServerWorld overworld = server.getWorld(World.OVERWORLD);
@@ -257,12 +332,74 @@ public class YarnClientPlatform implements ClientPlatform {
     }
     long serverTime = overworld.getTimeOfDay();
     if (world.getTimeOfDay() != serverTime) {
-      // 1.21.2 replaced setTimeOfDay with one call that also carries the game time.
+      world.setTimeOfDay(serverTime);
+    }
+  }
+
+//?}
+//? if 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 {
+  @Override
+  public void virtualKey(int glfwKey, boolean down) {
+    onClientThread(
+        () ->
+            mc().keyboard
+                .onKey(
+                    mc().getWindow().getHandle(), glfwKey, 0, down ? GLFW_PRESS : GLFW_RELEASE, 0));
+  }
+
+  @Override
+  public void pinClientClock() {
+    MinecraftClient mc = mc();
+    net.minecraft.client.world.ClientWorld world = mc.world;
+    if (world == null) {
+      return;
+    }
+    MinecraftServer server = mc.getServer();
+    if (server == null) {
+      return;
+    }
+    ServerWorld overworld = server.getWorld(World.OVERWORLD);
+    if (overworld == null) {
+      return;
+    }
+    long serverTime = overworld.getTimeOfDay();
+    if (world.getTimeOfDay() != serverTime) {
       world.setTime(world.getTime(), serverTime, false);
     }
   }
 
-  /** Set once the pinned counter is installed, or once installation has been given up on. */
+//?}
+//? if 1.21.10 || 1.21.11 {
+  @Override
+  public void virtualKey(int glfwKey, boolean down) {
+    onClientThread(
+        () ->
+            dispatchKeyboard(
+                mc().getWindow().getHandle(), down ? GLFW_PRESS : GLFW_RELEASE, glfwKey, 0));
+  }
+
+  @Override
+  public void pinClientClock() {
+    MinecraftClient mc = mc();
+    net.minecraft.client.world.ClientWorld world = mc.world;
+    if (world == null) {
+      return;
+    }
+    MinecraftServer server = mc.getServer();
+    if (server == null) {
+      return;
+    }
+    ServerWorld overworld = server.getWorld(World.OVERWORLD);
+    if (overworld == null) {
+      return;
+    }
+    long serverTime = overworld.getTimeOfDay();
+    if (world.getTimeOfDay() != serverTime) {
+      world.setTime(world.getTime(), serverTime, false);
+    }
+  }
+
+//?}
   private static volatile boolean renderTickDeltaPinned;
 
   private static volatile boolean renderTickDeltaUnavailable;
@@ -276,6 +413,19 @@ public class YarnClientPlatform implements ClientPlatform {
    * render. The subclass still returns vanilla's tick count, so ticks are scheduled exactly as
    * before — only the interpolation fraction changes.
    */
+      // 1.21 stores the concrete `RenderTickCounter.Dynamic`, so match by assignability rather
+      // than by the interface's simple name.
+  /**
+   * A render tick counter that hands the renderer a delta of 1 without touching the tick count.
+   *
+   * <p>1.21's counter is a {@code Dynamic} whose accumulator is private, and its {@code
+   * beginRenderTick} already returns the whole ticks and keeps the fraction for the next frame. So
+   * the pinned counter leaves that method alone and overrides only the accessors the renderer reads
+   * — {@code getTickDelta} and the frame duration the lighting transition eases by — which keeps
+   * the accumulator vanilla's own and stops the client from running one tick per rendered frame on
+   * a slow software renderer.
+   */
+//? if 1.21 || 1.21.1 {
   @Override
   public void pinRenderTickDelta() {
     if (vanillaCameraRestored) {
@@ -287,8 +437,6 @@ public class YarnClientPlatform implements ClientPlatform {
     MinecraftClient mc = mc();
     java.lang.reflect.Field counterField = null;
     for (java.lang.reflect.Field field : MinecraftClient.class.getDeclaredFields()) {
-      // 1.21 stores the concrete `RenderTickCounter.Dynamic`, so match by assignability rather
-      // than by the interface's simple name.
       if (net.minecraft.client.render.RenderTickCounter.class.isAssignableFrom(field.getType())) {
         counterField = field;
         break;
@@ -327,16 +475,70 @@ public class YarnClientPlatform implements ClientPlatform {
     }
   }
 
-  /**
-   * A render tick counter that hands the renderer a delta of 1 without touching the tick count.
-   *
-   * <p>1.21's counter is a {@code Dynamic} whose accumulator is private, and its {@code
-   * beginRenderTick} already returns the whole ticks and keeps the fraction for the next frame. So
-   * the pinned counter leaves that method alone and overrides only the accessors the renderer reads
-   * — {@code getTickDelta} and the frame duration the lighting transition eases by — which keeps
-   * the accumulator vanilla's own and stops the client from running one tick per rendered frame on
-   * a slow software renderer.
-   */
+  private static final class PinnedRenderTickCounter
+      extends net.minecraft.client.render.RenderTickCounter.Dynamic {
+
+    PinnedRenderTickCounter(float fixedTimeStep, long lastTimeMillis) {
+      super(fixedTimeStep, lastTimeMillis, delta -> delta);
+    }
+
+    @Override
+    public float getTickDelta(boolean ignoreFreeze) {
+      return 1.0f;
+    }
+  }
+
+//?}
+//? if 1.21.4 {
+  @Override
+  public void pinRenderTickDelta() {
+    if (vanillaCameraRestored) {
+      return;
+    }
+    if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
+      return;
+    }
+    MinecraftClient mc = mc();
+    java.lang.reflect.Field counterField = null;
+    for (java.lang.reflect.Field field : MinecraftClient.class.getDeclaredFields()) {
+      if (net.minecraft.client.render.RenderTickCounter.class.isAssignableFrom(field.getType())) {
+        counterField = field;
+        break;
+      }
+    }
+    if (counterField == null) {
+      renderTickDeltaUnavailable = true;
+      LOG.warning(
+          "Minecheck: no render tick counter on this client — captures keep the vanilla partial"
+              + " tick and may differ by a level between runs");
+      return;
+    }
+    try {
+      counterField.setAccessible(true);
+      Object current = counterField.get(mc);
+      if (current instanceof PinnedRenderTickCounter) {
+        renderTickDeltaPinned = true;
+        return;
+      }
+      float fixedTimeStep = 0.0f;
+      long lastTimeMillis = 0L;
+      for (java.lang.reflect.Field field : current.getClass().getDeclaredFields()) {
+        field.setAccessible(true);
+        if (field.getType() == float.class && !field.getName().equals("tickDelta")) {
+          fixedTimeStep = field.getFloat(current);
+        } else if (field.getType() == long.class) {
+          lastTimeMillis = field.getLong(current);
+        }
+      }
+      counterField.set(mc, new PinnedRenderTickCounter(fixedTimeStep, lastTimeMillis));
+      renderTickDeltaPinned = true;
+      LOG.info("Minecheck: pinned the render tick delta to 1");
+    } catch (ReflectiveOperationException | RuntimeException e) {
+      renderTickDeltaUnavailable = true;
+      LOG.log(java.util.logging.Level.WARNING, "Minecheck: could not pin the render tick delta", e);
+    }
+  }
+
   private static final class PinnedRenderTickCounter
       extends net.minecraft.client.render.RenderTickCounter.Dynamic {
 
@@ -349,24 +551,92 @@ public class YarnClientPlatform implements ClientPlatform {
       return 1.0f;
     }
 
-    /**
-     * The fraction of a tick this frame took, which the lighting transition reads to ease the
-     * lightmap toward its target. Left at vanilla's value it eases by a different amount on every
-     * frame, and two runs of the same held scene landed on slightly different lightmap colours: a
-     * level of red and green across every lit pixel, which no baseline update can settle.
-     */
     @Override
     public float getLastFrameDuration() {
       return 1.0f;
     }
 
-    /** The same frame duration on the real-time clock, which the renderer also reads. */
     @Override
     public float getLastDuration() {
       return 1.0f;
     }
   }
 
+//?}
+//? if 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
+  @Override
+  public void pinRenderTickDelta() {
+    if (vanillaCameraRestored) {
+      return;
+    }
+    if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
+      return;
+    }
+    MinecraftClient mc = mc();
+    java.lang.reflect.Field counterField = null;
+    for (java.lang.reflect.Field field : MinecraftClient.class.getDeclaredFields()) {
+      if (net.minecraft.client.render.RenderTickCounter.class.isAssignableFrom(field.getType())) {
+        counterField = field;
+        break;
+      }
+    }
+    if (counterField == null) {
+      renderTickDeltaUnavailable = true;
+      LOG.warning(
+          "Minecheck: no render tick counter on this client — captures keep the vanilla partial"
+              + " tick and may differ by a level between runs");
+      return;
+    }
+    try {
+      counterField.setAccessible(true);
+      Object current = counterField.get(mc);
+      if (current instanceof PinnedRenderTickCounter) {
+        renderTickDeltaPinned = true;
+        return;
+      }
+      float fixedTimeStep = 0.0f;
+      long lastTimeMillis = 0L;
+      for (java.lang.reflect.Field field : current.getClass().getDeclaredFields()) {
+        field.setAccessible(true);
+        if (field.getType() == float.class && !field.getName().equals("tickDelta")) {
+          fixedTimeStep = field.getFloat(current);
+        } else if (field.getType() == long.class) {
+          lastTimeMillis = field.getLong(current);
+        }
+      }
+      counterField.set(mc, new PinnedRenderTickCounter(fixedTimeStep, lastTimeMillis));
+      renderTickDeltaPinned = true;
+      LOG.info("Minecheck: pinned the render tick delta to 1");
+    } catch (ReflectiveOperationException | RuntimeException e) {
+      renderTickDeltaUnavailable = true;
+      LOG.log(java.util.logging.Level.WARNING, "Minecheck: could not pin the render tick delta", e);
+    }
+  }
+
+  private static final class PinnedRenderTickCounter
+      extends net.minecraft.client.render.RenderTickCounter.Dynamic {
+
+    PinnedRenderTickCounter(float fixedTimeStep, long lastTimeMillis) {
+      super(fixedTimeStep, lastTimeMillis, delta -> delta);
+    }
+
+    @Override
+    public float getTickProgress(boolean ignoreFreeze) {
+      return 1.0f;
+    }
+
+    @Override
+    public float getDynamicDeltaTicks() {
+      return 1.0f;
+    }
+
+    @Override
+    public float getFixedDeltaTicks() {
+      return 1.0f;
+    }
+  }
+
+//?}
   @Override
   public void requestScreenshot(net.minecheck.platform.api.ScreenshotRequest request) {
     if (vanillaCameraRestored) {
@@ -449,10 +719,20 @@ public class YarnClientPlatform implements ClientPlatform {
    * frame drawn <em>before</em> it, chat included. So the clear is followed by a wait for the frame
    * counter to move, not by a read on the next tick.
    */
+    // Outside a world the HUD is not drawn, so there is no chat to take out of the picture.
+      // The profile pins the window size; re-assert it when something changed it. The resize is
+      // reported back by GLFW over the next frames, so ask again on the next tick.
+  /** Records the capture's verdict once its pixels are in hand. */
+  /** Crops, downscales and digests the capture in memory — off the render thread. */
+  /** Encodes a frame captured in memory and writes it — off the render thread. */
+  /**
+   * The effective GUI scale: framebuffer pixels per GUI pixel, taken from the window the client
+   * laid its HUD out with (so {@code unit = "gui"} regions line up with what a script sees).
+   */
+//? if 1.21 || 1.21.1 {
   private void captureScreenshot(
       net.minecheck.platform.api.ScreenshotRequest request, boolean write) {
     MinecraftClient mc = mc();
-    // Outside a world the HUD is not drawn, so there is no chat to take out of the picture.
     boolean clearChat = !request.chatVisible() && mc.world != null;
     if (clearChat && !request.prepared()) {
       mc.inGameHud.getChatHud().clear(true);
@@ -473,8 +753,6 @@ public class YarnClientPlatform implements ClientPlatform {
     net.minecraft.client.util.Window window = mc.getWindow();
     if (window.getFramebufferWidth() != request.frameWidth()
         || window.getFramebufferHeight() != request.frameHeight()) {
-      // The profile pins the window size; re-assert it when something changed it. The resize is
-      // reported back by GLFW over the next frames, so ask again on the next tick.
       window.setWindowedSize(request.frameWidth(), request.frameHeight());
       request.retry(
           "the client window is "
@@ -558,7 +836,200 @@ public class YarnClientPlatform implements ClientPlatform {
         request, image, x, y, cropWidth, cropHeight, frameWidth, frameHeight, guiScale, target);
   }
 
-  /** Crops, downscales and digests the capture in memory — off the render thread. */
+  private static void readFrame(
+      net.minecheck.platform.api.ScreenshotRequest request,
+      net.minecraft.client.texture.NativeImage source,
+      int x,
+      int y,
+      int cropWidth,
+      int cropHeight,
+      int guiScale) {
+    SCREENSHOT_WRITER.execute(
+        () -> {
+          try {
+            int outWidth = Math.max(1, (int) Math.round(cropWidth * request.scale()));
+            int outHeight = Math.max(1, (int) Math.round(cropHeight * request.scale()));
+            int[] pixels = new int[outWidth * outHeight];
+            int at = 0;
+            for (int dy = 0; dy < outHeight; dy++) {
+              int sy = y + (int) ((long) dy * cropHeight / outHeight);
+              for (int dx = 0; dx < outWidth; dx++) {
+                int sx = x + (int) ((long) dx * cropWidth / outWidth);
+                pixels[at++] = source.getColor(sx, sy);
+              }
+            }
+            request.succeedFrame(
+                outWidth,
+                outHeight,
+                pixels,
+                net.minecheck.common.screenshot.Digests.sha256(pixels),
+                guiScale);
+          } catch (RuntimeException e) {
+            request.fail(
+                "framebuffer read failed: "
+                    + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+          } finally {
+            source.close();
+          }
+        });
+  }
+
+  private static void encodeFrame(
+      net.minecheck.platform.api.ScreenshotRequest request, java.nio.file.Path target) {
+    SCREENSHOT_WRITER.execute(
+        () -> {
+          net.minecraft.client.texture.NativeImage out = null;
+          try {
+            int outWidth = request.outWidth();
+            int outHeight = request.outHeight();
+            int[] pixels = request.pixels();
+            out = new net.minecraft.client.texture.NativeImage(outWidth, outHeight, false);
+            for (int dy = 0; dy < outHeight; dy++) {
+              for (int dx = 0; dx < outWidth; dx++) {
+                out.setColor(dx, dy, pixels[dy * outWidth + dx]);
+              }
+            }
+            java.nio.file.Path directory = target.getParent();
+            java.nio.file.Files.createDirectories(directory);
+            java.nio.file.Path tmp = directory.resolve(target.getFileName() + ".part");
+            out.writeTo(tmp);
+            java.nio.file.Files.move(
+                tmp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            byte[] bytes = java.nio.file.Files.readAllBytes(target);
+            net.minecheck.common.screenshot.ScreenshotProfile.write(
+                directory,
+                request.frameWidth(),
+                request.frameHeight(),
+                request.guiScale(),
+                request.scale(),
+                request.chatVisible(),
+                screenshotRenderer);
+            request.succeed(
+                target,
+                outWidth,
+                outHeight,
+                bytes.length,
+                net.minecheck.common.screenshot.Digests.sha256(bytes));
+          } catch (Exception e) {
+            request.fail(
+                "framebuffer read failed: "
+                    + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+          } finally {
+            if (out != null) {
+              out.close();
+            }
+          }
+        });
+  }
+
+//?}
+//? if 1.21.4 {
+  private void captureScreenshot(
+      net.minecheck.platform.api.ScreenshotRequest request, boolean write) {
+    MinecraftClient mc = mc();
+    boolean clearChat = !request.chatVisible() && mc.world != null;
+    if (clearChat && !request.prepared()) {
+      mc.inGameHud.getChatHud().clear(true);
+      chatClearedAtFrame = DRAWN_FRAMES.get();
+      request.markPrepared();
+      request.retry("clearing chat before the capture");
+      return;
+    }
+    if (clearChat && DRAWN_FRAMES.get() == chatClearedAtFrame) {
+      request.retry("waiting for the first frame drawn after the chat was cleared");
+      return;
+    }
+    net.minecraft.client.gl.Framebuffer framebuffer = mc.getFramebuffer();
+    if (framebuffer == null) {
+      request.fail("no client framebuffer — is the client in a world?");
+      return;
+    }
+    net.minecraft.client.util.Window window = mc.getWindow();
+    if (window.getFramebufferWidth() != request.frameWidth()
+        || window.getFramebufferHeight() != request.frameHeight()) {
+      window.setWindowedSize(request.frameWidth(), request.frameHeight());
+      request.retry(
+          "the client window is "
+              + window.getFramebufferWidth()
+              + "x"
+              + window.getFramebufferHeight()
+              + ", not the "
+              + request.frameWidth()
+              + "x"
+              + request.frameHeight()
+              + " the screenshot profile pins it to");
+      return;
+    }
+
+    int frameWidth = window.getFramebufferWidth();
+    int frameHeight = window.getFramebufferHeight();
+    int guiScale = guiScale(window);
+    int x = 0;
+    int y = 0;
+    int cropWidth = frameWidth;
+    int cropHeight = frameHeight;
+    if (request.hasRegion()) {
+      long unit =
+          request.unit().equals(net.minecheck.platform.api.ScreenshotRequest.UNIT_GUI)
+              ? guiScale
+              : 1;
+      long left = (long) request.x() * unit;
+      long top = (long) request.y() * unit;
+      long right = left + (long) request.width() * unit;
+      long bottom = top + (long) request.height() * unit;
+      long fromX = Math.max(0, left);
+      long fromY = Math.max(0, top);
+      long toX = Math.min(frameWidth, right);
+      long toY = Math.min(frameHeight, bottom);
+      if (toX <= fromX || toY <= fromY) {
+        request.fail(
+            "region "
+                + request.width()
+                + "x"
+                + request.height()
+                + " at ("
+                + request.x()
+                + ", "
+                + request.y()
+                + ") "
+                + request.unit()
+                + " has no overlap with the "
+                + frameWidth
+                + "x"
+                + frameHeight
+                + " frame");
+        return;
+      }
+      x = (int) fromX;
+      y = (int) fromY;
+      cropWidth = (int) (toX - fromX);
+      cropHeight = (int) (toY - fromY);
+    }
+
+    net.minecraft.client.texture.NativeImage image;
+    try {
+      image = net.minecraft.client.util.ScreenshotRecorder.takeScreenshot(framebuffer);
+    } catch (RuntimeException e) {
+      request.fail("framebuffer read failed: " + e.getMessage());
+      return;
+    }
+    if (screenshotRenderer == null) {
+      screenshotRenderer = org.lwjgl.opengl.GL11.glGetString(org.lwjgl.opengl.GL11.GL_RENDERER);
+    }
+    request.running();
+    if (!write) {
+      readFrame(request, image, x, y, cropWidth, cropHeight, guiScale);
+      return;
+    }
+    java.nio.file.Path target =
+        new java.io.File(mc.runDirectory, "screenshots")
+            .toPath()
+            .resolve(request.name() + ".png")
+            .toAbsolutePath();
+    writeScreenshot(
+        request, image, x, y, cropWidth, cropHeight, frameWidth, frameHeight, guiScale, target);
+  }
+
   private static void readFrame(
       net.minecheck.platform.api.ScreenshotRequest request,
       net.minecraft.client.texture.NativeImage source,
@@ -597,7 +1068,6 @@ public class YarnClientPlatform implements ClientPlatform {
         });
   }
 
-  /** Encodes a frame captured in memory and writes it — off the render thread. */
   private static void encodeFrame(
       net.minecheck.platform.api.ScreenshotRequest request, java.nio.file.Path target) {
     SCREENSHOT_WRITER.execute(
@@ -646,10 +1116,234 @@ public class YarnClientPlatform implements ClientPlatform {
         });
   }
 
-  /**
-   * The effective GUI scale: framebuffer pixels per GUI pixel, taken from the window the client
-   * laid its HUD out with (so {@code unit = "gui"} regions line up with what a script sees).
-   */
+//?}
+//? if 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
+  private void captureScreenshot(
+      net.minecheck.platform.api.ScreenshotRequest request, boolean write) {
+    MinecraftClient mc = mc();
+    boolean clearChat = !request.chatVisible() && mc.world != null;
+    if (clearChat && !request.prepared()) {
+      mc.inGameHud.getChatHud().clear(true);
+      chatClearedAtFrame = DRAWN_FRAMES.get();
+      request.markPrepared();
+      request.retry("clearing chat before the capture");
+      return;
+    }
+    if (clearChat && DRAWN_FRAMES.get() == chatClearedAtFrame) {
+      request.retry("waiting for the first frame drawn after the chat was cleared");
+      return;
+    }
+    net.minecraft.client.gl.Framebuffer framebuffer = mc.getFramebuffer();
+    if (framebuffer == null) {
+      request.fail("no client framebuffer — is the client in a world?");
+      return;
+    }
+    net.minecraft.client.util.Window window = mc.getWindow();
+    if (window.getFramebufferWidth() != request.frameWidth()
+        || window.getFramebufferHeight() != request.frameHeight()) {
+      window.setWindowedSize(request.frameWidth(), request.frameHeight());
+      request.retry(
+          "the client window is "
+              + window.getFramebufferWidth()
+              + "x"
+              + window.getFramebufferHeight()
+              + ", not the "
+              + request.frameWidth()
+              + "x"
+              + request.frameHeight()
+              + " the screenshot profile pins it to");
+      return;
+    }
+
+    int frameWidth = window.getFramebufferWidth();
+    int frameHeight = window.getFramebufferHeight();
+    int guiScale = guiScale(window);
+    int x = 0;
+    int y = 0;
+    int cropWidth = frameWidth;
+    int cropHeight = frameHeight;
+    if (request.hasRegion()) {
+      long unit =
+          request.unit().equals(net.minecheck.platform.api.ScreenshotRequest.UNIT_GUI)
+              ? guiScale
+              : 1;
+      long left = (long) request.x() * unit;
+      long top = (long) request.y() * unit;
+      long right = left + (long) request.width() * unit;
+      long bottom = top + (long) request.height() * unit;
+      long fromX = Math.max(0, left);
+      long fromY = Math.max(0, top);
+      long toX = Math.min(frameWidth, right);
+      long toY = Math.min(frameHeight, bottom);
+      if (toX <= fromX || toY <= fromY) {
+        request.fail(
+            "region "
+                + request.width()
+                + "x"
+                + request.height()
+                + " at ("
+                + request.x()
+                + ", "
+                + request.y()
+                + ") "
+                + request.unit()
+                + " has no overlap with the "
+                + frameWidth
+                + "x"
+                + frameHeight
+                + " frame");
+        return;
+      }
+      x = (int) fromX;
+      y = (int) fromY;
+      cropWidth = (int) (toX - fromX);
+      cropHeight = (int) (toY - fromY);
+    }
+
+    final int cropX = x;
+    final int cropY = y;
+    final int cropW = cropWidth;
+    final int cropH = cropHeight;
+    try {
+      net.minecraft.client.util.ScreenshotRecorder.takeScreenshot(
+          framebuffer,
+          image -> {
+            if (image == null) {
+              request.fail("framebuffer read failed: no image");
+              return;
+            }
+            finishCapture(
+                request,
+                write,
+                image,
+                frameWidth,
+                frameHeight,
+                cropX,
+                cropY,
+                cropW,
+                cropH,
+                guiScale);
+          });
+    } catch (RuntimeException e) {
+      request.fail("framebuffer read failed: " + e.getMessage());
+    }
+  }
+
+  private void finishCapture(
+      net.minecheck.platform.api.ScreenshotRequest request,
+      boolean write,
+      net.minecraft.client.texture.NativeImage image,
+      int frameWidth,
+      int frameHeight,
+      int x,
+      int y,
+      int cropWidth,
+      int cropHeight,
+      int guiScale) {
+    if (screenshotRenderer == null) {
+      screenshotRenderer = org.lwjgl.opengl.GL11.glGetString(org.lwjgl.opengl.GL11.GL_RENDERER);
+    }
+    request.running();
+    if (!write) {
+      readFrame(request, image, x, y, cropWidth, cropHeight, guiScale);
+      return;
+    }
+    java.nio.file.Path target =
+        new java.io.File(mc().runDirectory, "screenshots")
+            .toPath()
+            .resolve(request.name() + ".png")
+            .toAbsolutePath();
+    writeScreenshot(
+        request, image, x, y, cropWidth, cropHeight, frameWidth, frameHeight, guiScale, target);
+  }
+
+  private static void readFrame(
+      net.minecheck.platform.api.ScreenshotRequest request,
+      net.minecraft.client.texture.NativeImage source,
+      int x,
+      int y,
+      int cropWidth,
+      int cropHeight,
+      int guiScale) {
+    SCREENSHOT_WRITER.execute(
+        () -> {
+          try {
+            int outWidth = Math.max(1, (int) Math.round(cropWidth * request.scale()));
+            int outHeight = Math.max(1, (int) Math.round(cropHeight * request.scale()));
+            int[] pixels = new int[outWidth * outHeight];
+            int at = 0;
+            for (int dy = 0; dy < outHeight; dy++) {
+              int sy = y + (int) ((long) dy * cropHeight / outHeight);
+              for (int dx = 0; dx < outWidth; dx++) {
+                int sx = x + (int) ((long) dx * cropWidth / outWidth);
+                pixels[at++] = source.getColorArgb(sx, sy);
+              }
+            }
+            request.succeedFrame(
+                outWidth,
+                outHeight,
+                pixels,
+                net.minecheck.common.screenshot.Digests.sha256(pixels),
+                guiScale);
+          } catch (RuntimeException e) {
+            request.fail(
+                "framebuffer read failed: "
+                    + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+          } finally {
+            source.close();
+          }
+        });
+  }
+
+  private static void encodeFrame(
+      net.minecheck.platform.api.ScreenshotRequest request, java.nio.file.Path target) {
+    SCREENSHOT_WRITER.execute(
+        () -> {
+          net.minecraft.client.texture.NativeImage out = null;
+          try {
+            int outWidth = request.outWidth();
+            int outHeight = request.outHeight();
+            int[] pixels = request.pixels();
+            out = new net.minecraft.client.texture.NativeImage(outWidth, outHeight, false);
+            for (int dy = 0; dy < outHeight; dy++) {
+              for (int dx = 0; dx < outWidth; dx++) {
+                out.setColorArgb(dx, dy, pixels[dy * outWidth + dx]);
+              }
+            }
+            java.nio.file.Path directory = target.getParent();
+            java.nio.file.Files.createDirectories(directory);
+            java.nio.file.Path tmp = directory.resolve(target.getFileName() + ".part");
+            out.writeTo(tmp);
+            java.nio.file.Files.move(
+                tmp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            byte[] bytes = java.nio.file.Files.readAllBytes(target);
+            net.minecheck.common.screenshot.ScreenshotProfile.write(
+                directory,
+                request.frameWidth(),
+                request.frameHeight(),
+                request.guiScale(),
+                request.scale(),
+                request.chatVisible(),
+                screenshotRenderer);
+            request.succeed(
+                target,
+                outWidth,
+                outHeight,
+                bytes.length,
+                net.minecheck.common.screenshot.Digests.sha256(bytes));
+          } catch (Exception e) {
+            request.fail(
+                "framebuffer read failed: "
+                    + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+          } finally {
+            if (out != null) {
+              out.close();
+            }
+          }
+        });
+  }
+
+//?}
   private static int guiScale(net.minecraft.client.util.Window window) {
     int scaledWidth = window.getScaledWidth();
     if (scaledWidth <= 0) {
@@ -660,6 +1354,64 @@ public class YarnClientPlatform implements ClientPlatform {
   }
 
   /** Crops, downscales, PNG-encodes and writes the capture — all off the render thread. */
+  /** Lower-case hex SHA-256, the digest a baseline comparison reports. */
+//? if 1.21 || 1.21.1 {
+  private static void writeScreenshot(
+      net.minecheck.platform.api.ScreenshotRequest request,
+      net.minecraft.client.texture.NativeImage source,
+      int x,
+      int y,
+      int cropWidth,
+      int cropHeight,
+      int frameWidth,
+      int frameHeight,
+      int guiScale,
+      java.nio.file.Path target) {
+    SCREENSHOT_WRITER.execute(
+        () -> {
+          net.minecraft.client.texture.NativeImage out = null;
+          try {
+            int outWidth = Math.max(1, (int) Math.round(cropWidth * request.scale()));
+            int outHeight = Math.max(1, (int) Math.round(cropHeight * request.scale()));
+            out = new net.minecraft.client.texture.NativeImage(outWidth, outHeight, false);
+            for (int dy = 0; dy < outHeight; dy++) {
+              int sy = y + (int) ((long) dy * cropHeight / outHeight);
+              for (int dx = 0; dx < outWidth; dx++) {
+                int sx = x + (int) ((long) dx * cropWidth / outWidth);
+                out.setColor(dx, dy, source.getColor(sx, sy));
+              }
+            }
+            java.nio.file.Path directory = target.getParent();
+            java.nio.file.Files.createDirectories(directory);
+            java.nio.file.Path tmp = directory.resolve(target.getFileName() + ".part");
+            out.writeTo(tmp);
+            java.nio.file.Files.move(
+                tmp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            byte[] bytes = java.nio.file.Files.readAllBytes(target);
+            net.minecheck.common.screenshot.ScreenshotProfile.write(
+                directory,
+                frameWidth,
+                frameHeight,
+                guiScale,
+                request.scale(),
+                request.chatVisible(),
+                screenshotRenderer);
+            request.succeed(target, outWidth, outHeight, bytes.length, sha256(bytes));
+          } catch (Exception e) {
+            request.fail(
+                "framebuffer read failed: "
+                    + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+          } finally {
+            if (out != null) {
+              out.close();
+            }
+            source.close();
+          }
+        });
+  }
+
+//?}
+//? if 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
   private static void writeScreenshot(
       net.minecheck.platform.api.ScreenshotRequest request,
       net.minecraft.client.texture.NativeImage source,
@@ -714,11 +1466,16 @@ public class YarnClientPlatform implements ClientPlatform {
         });
   }
 
-  /** Lower-case hex SHA-256, the digest a baseline comparison reports. */
+//?}
   private static String sha256(byte[] bytes) {
     return net.minecheck.common.screenshot.Digests.sha256(bytes);
   }
 
+  /**
+   * The worlds under the game's own {@code saves/}, which is where {@code joinLocalWorld} looks for
+   * a world and where a script creates them.
+   */
+//? if 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 {
   @Override
   public void openChat(String mode) {
     boolean command = mode != null && mode.equalsIgnoreCase("command");
@@ -726,10 +1483,18 @@ public class YarnClientPlatform implements ClientPlatform {
         () -> mc().setScreen(new net.minecraft.client.gui.screen.ChatScreen(command ? "/" : "")));
   }
 
-  /**
-   * The worlds under the game's own {@code saves/}, which is where {@code joinLocalWorld} looks for
-   * a world and where a script creates them.
-   */
+//?}
+//? if 1.21.10 || 1.21.11 {
+  @Override
+  public void openChat(String mode) {
+    boolean command = mode != null && mode.equalsIgnoreCase("command");
+    onClientThread(
+        () ->
+            mc().setScreen(
+                    new net.minecraft.client.gui.screen.ChatScreen(command ? "/" : "", false)));
+  }
+
+//?}
   @Override
   public net.minecheck.platform.api.WorldStorage worlds() {
     return new net.minecheck.common.world.SavesWorldStorage(
@@ -758,6 +1523,67 @@ public class YarnClientPlatform implements ClientPlatform {
     onClientThread(() -> loader.start(worldName, () -> {}));
   }
 
+            // The flat preset supplies the dimension set; its overworld generator is replaced with
+            // one built from the shared declaration in tests/flat-world.json, which the harness
+            // also
+            // gives the dedicated server as `generator-settings`, so both sides build the same
+            // surface. The registries arrive already loaded by the server loader, which is why the
+            // dimensions are supplied as a function rather than built up front.
+//? if 1.21 || 1.21.1 {
+  @Override
+  public void createWorld(CreateWorldOptions options) {
+    GameRules rules = new GameRules();
+    if (!options.mobSpawning()) {
+      rules.get(GameRules.DO_MOB_SPAWNING).set(false, null);
+    }
+    if (!options.daylightCycle()) {
+      rules.get(GameRules.DO_DAYLIGHT_CYCLE).set(false, null);
+    }
+    if (!options.weatherCycle()) {
+      rules.get(GameRules.DO_WEATHER_CYCLE).set(false, null);
+    }
+    if (!options.insomnia()) {
+      rules.get(GameRules.DO_INSOMNIA).set(false, null);
+    }
+    LevelInfo levelInfo =
+        new LevelInfo(
+            options.name(),
+            gameMode(options.gamemode()),
+            false, // hardcore
+            difficulty(options.difficulty()),
+            options.allowCheats(),
+            rules,
+            DataConfiguration.SAFE_MODE);
+    MinecraftClient mc = mc();
+    onClientThread(
+        () ->
+            mc.createIntegratedServerLoader()
+                .createAndStart(
+                    options.name(),
+                    levelInfo,
+                    new GeneratorOptions(options.seed(), options.structures(), false),
+                    registries -> {
+                      Registry<DimensionType> dimensionTypes =
+                          registries.get(RegistryKeys.DIMENSION_TYPE);
+                      WorldPreset preset =
+                          registries.get(RegistryKeys.WORLD_PRESET).getOrThrow(WorldPresets.FLAT);
+                      FlatChunkGenerator flat =
+                          new FlatChunkGenerator(
+                              FlatWorldSettings.config(
+                                  registries.getWrapperOrThrow(RegistryKeys.BIOME),
+                                  registries.getWrapperOrThrow(RegistryKeys.STRUCTURE_SET),
+                                  registries.getWrapperOrThrow(RegistryKeys.PLACED_FEATURE)));
+                      return new DimensionOptionsRegistryHolder(
+                          DimensionOptionsRegistryHolder.createRegistry(
+                              dimensionTypes,
+                              preset.createDimensionsRegistryHolder().dimensions(),
+                              flat));
+                    },
+                    mc.currentScreen));
+  }
+
+//?}
+//? if 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 {
   @Override
   public void createWorld(CreateWorldOptions options) {
     GameRules rules =
@@ -786,12 +1612,6 @@ public class YarnClientPlatform implements ClientPlatform {
     MinecraftClient mc = mc();
     onClientThread(
         () ->
-            // The flat preset supplies the dimension set; its overworld generator is replaced with
-            // one built from the shared declaration in tests/flat-world.json, which the harness
-            // also
-            // gives the dedicated server as `generator-settings`, so both sides build the same
-            // surface. The registries arrive already loaded by the server loader, which is why the
-            // dimensions are supplied as a function rather than built up front.
             mc.createIntegratedServerLoader()
                 .createAndStart(
                     options.name(),
@@ -820,6 +1640,65 @@ public class YarnClientPlatform implements ClientPlatform {
                     mc.currentScreen));
   }
 
+//?}
+//? if 1.21.11 {
+  @Override
+  public void createWorld(CreateWorldOptions options) {
+    GameRules rules =
+        new GameRules(net.minecraft.resource.featuretoggle.FeatureFlags.VANILLA_FEATURES);
+    if (!options.mobSpawning()) {
+      rules.setValue(GameRules.DO_MOB_SPAWNING, false, null);
+    }
+    if (!options.daylightCycle()) {
+      rules.setValue(GameRules.ADVANCE_TIME, false, null);
+    }
+    if (!options.weatherCycle()) {
+      rules.setValue(GameRules.ADVANCE_WEATHER, false, null);
+    }
+    if (!options.insomnia()) {
+      rules.setValue(GameRules.SPAWN_PHANTOMS, false, null);
+    }
+    LevelInfo levelInfo =
+        new LevelInfo(
+            options.name(),
+            gameMode(options.gamemode()),
+            false, // hardcore
+            difficulty(options.difficulty()),
+            options.allowCheats(),
+            rules,
+            DataConfiguration.SAFE_MODE);
+    MinecraftClient mc = mc();
+    onClientThread(
+        () ->
+            mc.createIntegratedServerLoader()
+                .createAndStart(
+                    options.name(),
+                    levelInfo,
+                    new GeneratorOptions(options.seed(), options.structures(), false),
+                    registries -> {
+                      RegistryWrapper<DimensionType> dimensionTypes =
+                          registries.getOrThrow(RegistryKeys.DIMENSION_TYPE);
+                      WorldPreset preset =
+                          registries
+                              .getOrThrow(RegistryKeys.WORLD_PRESET)
+                              .getOrThrow(WorldPresets.FLAT)
+                              .value();
+                      FlatChunkGenerator flat =
+                          new FlatChunkGenerator(
+                              FlatWorldSettings.config(
+                                  registries.getOrThrow(RegistryKeys.BIOME),
+                                  registries.getOrThrow(RegistryKeys.STRUCTURE_SET),
+                                  registries.getOrThrow(RegistryKeys.PLACED_FEATURE)));
+                      return new DimensionOptionsRegistryHolder(
+                          DimensionOptionsRegistryHolder.createRegistry(
+                              dimensionTypes,
+                              preset.createDimensionsRegistryHolder().dimensions(),
+                              flat));
+                    },
+                    mc.currentScreen));
+  }
+
+//?}
   @Override
   public void joinServer(String address) {
     ServerAddress serverAddress = ServerAddress.parse(address);
@@ -838,6 +1717,19 @@ public class YarnClientPlatform implements ClientPlatform {
         });
   }
 
+          // The no-arg disconnect() lands on a ProgressScreen ("Saving world"), which is not a
+          // title screen, so isOnTitleScreen() would never be true after leaving a world. Use the
+          // screen-taking overload so the documented phase terminator (back to the title screen)
+          // actually happens.
+          // Hand the clock back first: a held clock parks the server inside its own tick, and the
+          // shutdown below waits for that server thread to finish.
+          // `stop()` only ends the client's loop. The integrated server has its own thread, and the
+          // client's shutdown ticks until that thread is dead, so it has to be told to stop too --
+          // otherwise the JVM stays up after the client has finished saving.
+            // A halted server can still be parked in the loop's tick wait, whose condition only
+            // looks at the tick schedule. Wake it so it sees the stop, saves, and lets its thread
+            // die.
+//? if 1.21 || 1.21.1 {
   @Override
   public void leaveWorld() {
     MinecraftClient mc = mc();
@@ -846,10 +1738,35 @@ public class YarnClientPlatform implements ClientPlatform {
           if (mc.world != null) {
             mc.world.disconnect();
           }
-          // The no-arg disconnect() lands on a ProgressScreen ("Saving world"), which is not a
-          // title screen, so isOnTitleScreen() would never be true after leaving a world. Use the
-          // screen-taking overload so the documented phase terminator (back to the title screen)
-          // actually happens.
+          mc.disconnect(new TitleScreen());
+        });
+  }
+
+  @Override
+  public void quit() {
+    onClientThread(
+        () -> {
+          net.minecraft.client.MinecraftClient mc = mc();
+          net.minecheck.common.tick.TickClock.get().resume();
+          net.minecraft.server.MinecraftServer server = mc.getServer();
+          if (server != null) {
+            server.stop(false);
+            java.util.concurrent.locks.LockSupport.unpark(server.getThread());
+          }
+          mc.stop();
+        });
+  }
+
+//?}
+//? if 1.21.4 {
+  @Override
+  public void leaveWorld() {
+    MinecraftClient mc = mc();
+    onClientThread(
+        () -> {
+          if (mc.world != null) {
+            mc.world.disconnect();
+          }
           mc.disconnect(new TitleScreen());
         });
   }
@@ -859,24 +1776,75 @@ public class YarnClientPlatform implements ClientPlatform {
     onClientThread(
         () -> {
           MinecraftClient mc = mc();
-          // Hand the clock back first: a held clock parks the server inside its own tick, and the
-          // shutdown below waits for that server thread to finish.
           net.minecheck.common.tick.TickClock.get().resume();
-          // `stop()` only ends the client's loop. The integrated server has its own thread, and the
-          // client's shutdown ticks until that thread is dead, so it has to be told to stop too --
-          // otherwise the JVM stays up after the client has finished saving.
           MinecraftServer server = mc.getServer();
           if (server != null) {
             server.stop(false);
-            // A halted server can still be parked in the loop's tick wait, whose condition only
-            // looks at the tick schedule. Wake it so it sees the stop, saves, and lets its thread
-            // die.
             java.util.concurrent.locks.LockSupport.unpark(server.getThread());
           }
           mc.stop();
         });
   }
 
+//?}
+//? if 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 {
+  @Override
+  public void leaveWorld() {
+    MinecraftClient mc = mc();
+    onClientThread(
+        () -> {
+          if (mc.world != null) {
+            mc.world.disconnect(net.minecraft.text.Text.translatable("disconnect.quitting"));
+          }
+          mc.disconnect(new TitleScreen(), false);
+        });
+  }
+
+  @Override
+  public void quit() {
+    onClientThread(
+        () -> {
+          MinecraftClient mc = mc();
+          net.minecheck.common.tick.TickClock.get().resume();
+          MinecraftServer server = mc.getServer();
+          if (server != null) {
+            server.stop(false);
+            java.util.concurrent.locks.LockSupport.unpark(server.getThread());
+          }
+          mc.stop();
+        });
+  }
+
+//?}
+//? if 1.21.11 {
+  @Override
+  public void leaveWorld() {
+    MinecraftClient mc = mc();
+    onClientThread(
+        () -> {
+          if (mc.world != null) {
+            mc.world.disconnect(net.minecraft.text.Text.translatable("disconnect.quitting"));
+          }
+          mc.disconnect(new TitleScreen(), false, false);
+        });
+  }
+
+  @Override
+  public void quit() {
+    onClientThread(
+        () -> {
+          MinecraftClient mc = mc();
+          net.minecheck.common.tick.TickClock.get().resume();
+          MinecraftServer server = mc.getServer();
+          if (server != null) {
+            server.stop(false);
+            java.util.concurrent.locks.LockSupport.unpark(server.getThread());
+          }
+          mc.stop();
+        });
+  }
+
+//?}
   @Override
   public boolean isInWorld() {
     return mc().player != null;
@@ -956,6 +1924,16 @@ public class YarnClientPlatform implements ClientPlatform {
    * ("key.jump") or a GLFW-style key name ("F3"), lower-cased to the "key.keyboard.*" namespace.
    * Returns {@code null} when unresolvable.
    */
+  /**
+   * Dispatches a synthetic key event through the vanilla handler that owns the resolved key type.
+   *
+   * <p>A binding can be bound to a mouse button — {@code key.attack} and {@code key.use} are, by
+   * default — and {@link Keyboard#onKey} only ever resolves keyboard codes. Dispatching a
+   * mouse-bound binding there indexes an unrelated key, so the binding never toggles and the press
+   * is silently lost; route it through the mouse handler instead. (Scan codes go through the
+   * keyboard handler as a scan code rather than a key symbol.)
+   */
+//? if 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 {
   private InputUtil.Key resolveKey(String key) {
     if (key.startsWith("key.")) {
       for (KeyBinding binding : mc().options.allKeys) {
@@ -982,15 +1960,6 @@ public class YarnClientPlatform implements ClientPlatform {
     }
   }
 
-  /**
-   * Dispatches a synthetic key event through the vanilla handler that owns the resolved key type.
-   *
-   * <p>A binding can be bound to a mouse button — {@code key.attack} and {@code key.use} are, by
-   * default — and {@link Keyboard#onKey} only ever resolves keyboard codes. Dispatching a
-   * mouse-bound binding there indexes an unrelated key, so the binding never toggles and the press
-   * is silently lost; route it through the mouse handler instead. (Scan codes go through the
-   * keyboard handler as a scan code rather than a key symbol.)
-   */
   private void dispatchKey(InputUtil.Key key, int action) {
     if (key.getCategory() == InputUtil.Type.MOUSE) {
       dispatchMouse(key.getCode(), action);
@@ -1007,6 +1976,64 @@ public class YarnClientPlatform implements ClientPlatform {
                 () -> keyboard.onKey(handle, code, scan, action, 0)));
   }
 
+//?}
+//? if 1.21.10 || 1.21.11 {
+  private InputUtil.Key resolveKey(String key) {
+    if (key.startsWith("key.")) {
+      for (KeyBinding binding : mc().options.allKeys) {
+        if (binding.getId().equals(key)) {
+          try {
+            String bound = binding.getBoundKeyTranslationKey();
+            if (bound == null || binding.isUnbound()) {
+              return null;
+            }
+            return InputUtil.fromTranslationKey(bound);
+          } catch (RuntimeException e) {
+            LOG.log(Level.WARNING, String.format("keyDown: unresolvable binding '%s'", key), e);
+            return null;
+          }
+        }
+      }
+      return null;
+    }
+    try {
+      return InputUtil.fromTranslationKey("key.keyboard." + key.toLowerCase(Locale.ROOT));
+    } catch (RuntimeException e) {
+      LOG.log(Level.WARNING, String.format("keyDown: unresolvable key name '%s'", key), e);
+      return null;
+    }
+  }
+
+  private void dispatchKey(InputUtil.Key key, int action) {
+    if (key.getCategory() == InputUtil.Type.MOUSE) {
+      dispatchMouse(key.getCode(), action);
+      return;
+    }
+    Keyboard keyboard = mc().keyboard;
+    long handle = mc().getWindow().getHandle();
+    boolean scancode = key.getCategory() == InputUtil.Type.SCANCODE;
+    int code = scancode ? -1 : key.getCode();
+    int scan = scancode ? key.getCode() : 0;
+    onClientThread(
+        () ->
+            net.minecheck.platform.api.InjectedInput.run(
+                () -> dispatchKeyboard(handle, action, code, scan)));
+  }
+
+  private void dispatchKeyboard(long handle, int action, int code, int scan) {
+    Keyboard keyboard = mc().keyboard;
+    try {
+      Method m =
+          Keyboard.class.getDeclaredMethod(
+              "onKey", long.class, int.class, net.minecraft.client.input.KeyInput.class);
+      m.setAccessible(true);
+      m.invoke(keyboard, handle, action, new net.minecraft.client.input.KeyInput(code, scan, 0));
+    } catch (ReflectiveOperationException e) {
+      LOG.log(Level.SEVERE, "keyboard: failed to dispatch a key", e);
+    }
+  }
+
+//?}
   @Override
   public boolean keyDown(String key) {
     InputUtil.Key resolved = resolveKey(key);
@@ -1029,6 +2056,7 @@ public class YarnClientPlatform implements ClientPlatform {
    * Reflects into the private {@link Mouse#onMouseButton} callback (the GLFW mouse-button handler),
    * so synthetic clicks flow through the same screen/binding dispatch as real input.
    */
+//? if 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 {
   private void dispatchMouse(int button, int action) {
     Mouse mouse = mc().mouse;
     long handle = mc().getWindow().getHandle();
@@ -1051,6 +2079,34 @@ public class YarnClientPlatform implements ClientPlatform {
         });
   }
 
+//?}
+//? if 1.21.10 || 1.21.11 {
+  private void dispatchMouse(int button, int action) {
+    Mouse mouse = mc().mouse;
+    long handle = mc().getWindow().getHandle();
+    onClientThread(
+        () -> {
+          try {
+            Method m =
+                Mouse.class.getDeclaredMethod(
+                    "onMouseButton",
+                    long.class,
+                    net.minecraft.client.input.MouseInput.class,
+                    int.class);
+            m.setAccessible(true);
+            net.minecheck.platform.api.InjectedInput.begin();
+            try {
+              m.invoke(mouse, handle, new net.minecraft.client.input.MouseInput(button, 0), action);
+            } finally {
+              net.minecheck.platform.api.InjectedInput.end();
+            }
+          } catch (ReflectiveOperationException e) {
+            LOG.log(Level.SEVERE, String.format("mouse: failed to dispatch button %s", button), e);
+          }
+        });
+  }
+
+//?}
   @Override
   public boolean mouseDown(int button) {
     dispatchMouse(button, GLFW_PRESS);
@@ -1062,6 +2118,7 @@ public class YarnClientPlatform implements ClientPlatform {
     dispatchMouse(button, GLFW_RELEASE);
   }
 
+//? if 1.21 || 1.21.1 || 1.21.4 {
   @Override
   public net.minecheck.platform.api.PlayerInfo getPlayer() {
     MinecraftClient mc = mc();
@@ -1082,15 +2139,6 @@ public class YarnClientPlatform implements ClientPlatform {
     return server == null ? null : server.getSavePath(net.minecraft.util.WorldSavePath.ROOT);
   }
 
-  /**
-   * Runs {@code action} on the integrated server's thread — inline when already on it.
-   *
-   * <p>The world a client hosts is server state: its chunks, its block-change broadcasts, the
-   * entities the server ticks and the player it moves. A checkpoint capture or restore touches all
-   * of them, and that bookkeeping is plain maps the server thread updates as it ticks, so doing the
-   * same work from the client thread races that tick: a restore lands in the world yet its block
-   * updates are dropped, and the distance manager can see a chunk mid-update.
-   */
   private <T> T onServerThread(java.util.function.Supplier<T> action) {
     MinecraftServer server = mc().getServer();
     if (server == null || server.isOnThread()) {
@@ -1099,11 +2147,57 @@ public class YarnClientPlatform implements ClientPlatform {
     return server.submit(action).join();
   }
 
+//?}
+//? if 1.21.6 || 1.21.7 || 1.21.8 {
+  @Override
+  public net.minecheck.platform.api.PlayerInfo getPlayer() {
+    MinecraftClient mc = mc();
+    if (mc.player == null) {
+      return null;
+    }
+    return new net.minecheck.platform.api.PlayerInfo(
+        mc.player.getGameProfile().getName(),
+        mc.player.getX(),
+        mc.player.getY(),
+        mc.player.getZ(),
+        mc.player.getWorld().getRegistryKey().getValue().toString());
+  }
+
+  @Override
+  public java.nio.file.Path worldDirectory() {
+    MinecraftServer server = mc().getServer();
+    return server == null ? null : server.getSavePath(net.minecraft.util.WorldSavePath.ROOT);
+  }
+
+//?}
+//? if 1.21.10 || 1.21.11 {
+  @Override
+  public net.minecheck.platform.api.PlayerInfo getPlayer() {
+    MinecraftClient mc = mc();
+    if (mc.player == null) {
+      return null;
+    }
+    return new net.minecheck.platform.api.PlayerInfo(
+        mc.player.getGameProfile().name(),
+        mc.player.getX(),
+        mc.player.getY(),
+        mc.player.getZ(),
+        mc.player.getEntityWorld().getRegistryKey().getValue().toString());
+  }
+
+  @Override
+  public java.nio.file.Path worldDirectory() {
+    MinecraftServer server = mc().getServer();
+    return server == null ? null : server.getSavePath(net.minecraft.util.WorldSavePath.ROOT);
+  }
+
+//?}
   @Override
   public String playerNbt() {
     return onServerThread(this::playerNbtNow);
   }
 
+//? if 1.21 || 1.21.1 || 1.21.4 {
   private String playerNbtNow() {
     MinecraftClient mc = mc();
     MinecraftServer server = mc.getServer();
@@ -1121,11 +2215,37 @@ public class YarnClientPlatform implements ClientPlatform {
     return nbt.toString();
   }
 
+//?}
+//? if 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
+  private String playerNbtNow() {
+    MinecraftClient mc = mc();
+    MinecraftServer server = mc.getServer();
+    if (server == null || mc.player == null) {
+      return null;
+    }
+    net.minecraft.server.network.ServerPlayerEntity player =
+        server.getPlayerManager().getPlayer(mc.player.getUuid());
+    if (player == null) {
+      return null;
+    }
+    net.minecraft.storage.NbtWriteView view =
+        net.minecraft.storage.NbtWriteView.create(
+            net.minecraft.util.ErrorReporter.EMPTY, server.getRegistryManager());
+    player.writeData(view);
+    net.minecraft.nbt.NbtCompound nbt = view.getNbt();
+    stripVolatile(nbt);
+    return nbt.toString();
+  }
+
+//?}
   @Override
   public boolean restorePlayerNbt(String snbt) {
     return onServerThread(() -> restorePlayerNbtNow(snbt));
   }
 
+      // readData restores the saved fields but does not move the server player; teleport explicitly
+      // so position and rotation are part of the restored state instead of merely stored on it.
+//? if 1.21 || 1.21.1 || 1.21.4 {
   private boolean restorePlayerNbtNow(String snbt) {
     MinecraftClient mc = mc();
     MinecraftServer server = mc.getServer();
@@ -1140,8 +2260,6 @@ public class YarnClientPlatform implements ClientPlatform {
     try {
       net.minecraft.nbt.NbtCompound nbt = net.minecraft.nbt.StringNbtReader.parse(snbt);
       player.readNbt(nbt);
-      // readNbt restores the saved fields but does not move the server player; teleport explicitly
-      // so position and rotation are part of the restored state instead of merely stored on it.
       net.minecraft.nbt.NbtList pos = nbt.getList("Pos", net.minecraft.nbt.NbtElement.DOUBLE_TYPE);
       if (pos.size() == 3) {
         player.requestTeleport(pos.getDouble(0), pos.getDouble(1), pos.getDouble(2));
@@ -1167,6 +2285,98 @@ public class YarnClientPlatform implements ClientPlatform {
     return out;
   }
 
+//?}
+//? if 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 {
+  private boolean restorePlayerNbtNow(String snbt) {
+    MinecraftClient mc = mc();
+    MinecraftServer server = mc.getServer();
+    if (server == null || mc.player == null || snbt == null) {
+      return false;
+    }
+    net.minecraft.server.network.ServerPlayerEntity player =
+        server.getPlayerManager().getPlayer(mc.player.getUuid());
+    if (player == null) {
+      return false;
+    }
+    try {
+      net.minecraft.nbt.NbtCompound nbt = net.minecraft.nbt.StringNbtReader.readCompound(snbt);
+      player.readData(
+          net.minecraft.storage.NbtReadView.create(
+              net.minecraft.util.ErrorReporter.EMPTY, server.getRegistryManager(), nbt));
+      net.minecraft.nbt.NbtList pos = nbt.getListOrEmpty("Pos");
+      if (pos.size() == 3) {
+        player.requestTeleport(pos.getDouble(0, 0.0), pos.getDouble(1, 0.0), pos.getDouble(2, 0.0));
+      }
+      return true;
+    } catch (Exception e) {
+      LOG.log(java.util.logging.Level.WARNING, "Minecheck: could not restore player NBT", e);
+      return false;
+    }
+  }
+
+  @Override
+  public java.util.Map<String, String> gameRules() {
+    MinecraftServer server = mc().getServer();
+    if (server == null || server.getOverworld() == null) {
+      return java.util.Map.of();
+    }
+    java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
+    net.minecraft.nbt.NbtCompound rules = server.getOverworld().getGameRules().toNbt();
+    for (String key : rules.getKeys()) {
+      out.put(key, rules.getString(key, ""));
+    }
+    return out;
+  }
+
+//?}
+//? if 1.21.11 {
+  private boolean restorePlayerNbtNow(String snbt) {
+    MinecraftClient mc = mc();
+    MinecraftServer server = mc.getServer();
+    if (server == null || mc.player == null || snbt == null) {
+      return false;
+    }
+    net.minecraft.server.network.ServerPlayerEntity player =
+        server.getPlayerManager().getPlayer(mc.player.getUuid());
+    if (player == null) {
+      return false;
+    }
+    try {
+      net.minecraft.nbt.NbtCompound nbt = net.minecraft.nbt.StringNbtReader.readCompound(snbt);
+      player.readData(
+          net.minecraft.storage.NbtReadView.create(
+              net.minecraft.util.ErrorReporter.EMPTY, server.getRegistryManager(), nbt));
+      net.minecraft.nbt.NbtList pos = nbt.getListOrEmpty("Pos");
+      if (pos.size() == 3) {
+        player.requestTeleport(pos.getDouble(0, 0.0), pos.getDouble(1, 0.0), pos.getDouble(2, 0.0));
+      }
+      return true;
+    } catch (Exception e) {
+      LOG.log(java.util.logging.Level.WARNING, "Minecheck: could not restore player NBT", e);
+      return false;
+    }
+  }
+
+  @Override
+  public java.util.Map<String, String> gameRules() {
+    MinecraftServer server = mc().getServer();
+    if (server == null || server.getOverworld() == null) {
+      return java.util.Map.of();
+    }
+    java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
+    GameRules rules = server.getOverworld().getGameRules();
+    rules.streamRules().forEach(rule -> putRule(out, rules, rule));
+    return out;
+  }
+
+  private static <T> void putRule(
+      java.util.Map<String, String> out,
+      GameRules rules,
+      net.minecraft.world.rule.GameRule<T> rule) {
+    out.put(rule.getId().getPath(), rule.getValueName(rules.getValue(rule)));
+  }
+
+//?}
   @Override
   public boolean setGameRule(String name, String value) {
     return integratedCommand("gamerule " + name + " " + value);
@@ -1178,6 +2388,7 @@ public class YarnClientPlatform implements ClientPlatform {
     return onServerThread(() -> captureStructureNow(x, y, z, sizeX, sizeY, sizeZ, ignoreEntities));
   }
 
+//? if 1.21 || 1.21.1 || 1.21.4 {
   private byte[] captureStructureNow(
       int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
     MinecraftServer server = mc().getServer();
@@ -1205,11 +2416,81 @@ public class YarnClientPlatform implements ClientPlatform {
     }
   }
 
+//?}
+//? if 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
+  private byte[] captureStructureNow(
+      int x, int y, int z, int sizeX, int sizeY, int sizeZ, boolean ignoreEntities) {
+    MinecraftServer server = mc().getServer();
+    if (server == null) {
+      return null;
+    }
+    net.minecraft.server.world.ServerWorld world = server.getOverworld();
+    net.minecraft.structure.StructureTemplate template =
+        new net.minecraft.structure.StructureTemplate();
+    template.setAuthor("Minecheck");
+    template.saveFromWorld(
+        world,
+        new net.minecraft.util.math.BlockPos(x, y, z),
+        new net.minecraft.util.math.Vec3i(sizeX, sizeY, sizeZ),
+        !ignoreEntities,
+        java.util.List.of(net.minecraft.block.Blocks.AIR));
+    net.minecraft.nbt.NbtCompound tag = template.writeNbt(new net.minecraft.nbt.NbtCompound());
+    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+    try {
+      net.minecraft.nbt.NbtIo.writeCompressed(tag, out);
+      return out.toByteArray();
+    } catch (java.io.IOException e) {
+      LOG.log(java.util.logging.Level.WARNING, "Minecheck: could not write structure NBT", e);
+      return null;
+    }
+  }
+
+//?}
   @Override
   public boolean placeStructure(int x, int y, int z, byte[] structure) {
     return onServerThread(() -> placeStructureNow(x, y, z, structure));
   }
 
+  /**
+   * Per-tick counters are not part of the ideal state; they would stop an untouched player matching
+   * between two reads.
+   */
+//? if 1.21 || 1.21.1 {
+  private boolean placeStructureNow(int x, int y, int z, byte[] structure) {
+    MinecraftServer server = mc().getServer();
+    if (server == null || structure == null) {
+      return false;
+    }
+    net.minecraft.server.world.ServerWorld world = server.getOverworld();
+    try {
+      net.minecraft.nbt.NbtCompound tag =
+          net.minecraft.nbt.NbtIo.readCompressed(
+              new java.io.ByteArrayInputStream(structure),
+              net.minecraft.nbt.NbtSizeTracker.ofUnlimitedBytes());
+      net.minecraft.structure.StructureTemplate template =
+          new net.minecraft.structure.StructureTemplate();
+      template.readNbt(
+          world
+              .getRegistryManager()
+              .get(net.minecraft.registry.RegistryKeys.BLOCK)
+              .getReadOnlyWrapper(),
+          tag);
+      net.minecraft.util.math.BlockPos pos = new net.minecraft.util.math.BlockPos(x, y, z);
+      return template.place(
+          world,
+          pos,
+          pos,
+          new net.minecraft.structure.StructurePlacementData(),
+          world.getRandom(),
+          2);
+    } catch (java.io.IOException e) {
+      LOG.log(java.util.logging.Level.WARNING, "Minecheck: could not read structure NBT", e);
+      return false;
+    }
+  }
+
+//?}
+//? if 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
   private boolean placeStructureNow(int x, int y, int z, byte[] structure) {
     MinecraftServer server = mc().getServer();
     if (server == null || structure == null) {
@@ -1239,10 +2520,7 @@ public class YarnClientPlatform implements ClientPlatform {
     }
   }
 
-  /**
-   * Per-tick counters are not part of the ideal state; they would stop an untouched player matching
-   * between two reads.
-   */
+//?}
   private static final java.util.Set<String> VOLATILE_PLAYER_TAGS =
       java.util.Set.of(
           "Air",
@@ -1395,6 +2673,7 @@ public class YarnClientPlatform implements ClientPlatform {
         });
   }
 
+//? if 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 {
   @Override
   public net.minecheck.platform.api.BlockPosition getTargetBlock(String entityName) {
     MinecraftClient mc = mc();
@@ -1412,6 +2691,26 @@ public class YarnClientPlatform implements ClientPlatform {
     return new net.minecheck.platform.api.BlockPosition(pos.getX(), pos.getY(), pos.getZ());
   }
 
+//?}
+//? if 1.21.10 || 1.21.11 {
+  @Override
+  public net.minecheck.platform.api.BlockPosition getTargetBlock(String entityName) {
+    MinecraftClient mc = mc();
+    if (mc.player == null
+        || !mc.player.getGameProfile().name().equals(entityName)
+        || mc.world == null) {
+      return null;
+    }
+    net.minecraft.util.hit.HitResult hit = mc.player.raycast(5.0, 1.0F, false);
+    if (hit.getType() != net.minecraft.util.hit.HitResult.Type.BLOCK) {
+      return null;
+    }
+    net.minecraft.util.math.BlockPos pos =
+        ((net.minecraft.util.hit.BlockHitResult) hit).getBlockPos();
+    return new net.minecheck.platform.api.BlockPosition(pos.getX(), pos.getY(), pos.getZ());
+  }
+
+//?}
   @Override
   public net.minecheck.platform.api.BlockPosition getCrosshairBlock() {
     MinecraftClient mc = mc();
@@ -1458,6 +2757,51 @@ public class YarnClientPlatform implements ClientPlatform {
     return java.util.List.copyOf(out);
   }
 
+  /**
+   * The hosted world's own view of the block, read on the server thread — see {@link
+   * net.minecheck.platform.api.ClientPlatform#getServerBlock}.
+   */
+  /**
+   * The hosted world's view of the block in {@code dimension}, or in the overworld when it is
+   * {@code null} - see {@link
+   * net.minecheck.platform.api.ClientPlatform#getServerBlock(BlockPosition, String)}. The client's
+   * own copy only holds the dimension the player is in, so a read of any other one has an answer
+   * only through the server this client hosts.
+   */
+//? if 1.21 || 1.21.1 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
+  @Override
+  public net.minecheck.platform.api.BlockInfo getBlock(
+      net.minecheck.platform.api.BlockPosition pos) {
+    MinecraftClient mc = mc();
+    if (mc.world == null) {
+      throw new IllegalStateException("not in a world");
+    }
+    net.minecraft.util.math.BlockPos blockPos =
+        new net.minecraft.util.math.BlockPos(pos.x(), pos.y(), pos.z());
+    if (!mc.world.getChunkManager().isChunkLoaded(blockPos.getX() >> 4, blockPos.getZ() >> 4)) {
+      return null;
+    }
+    net.minecraft.block.BlockState state = mc.world.getBlockState(blockPos);
+    net.minecraft.block.entity.BlockEntity blockEntity = mc.world.getBlockEntity(blockPos);
+    java.util.Map<String, Object> nbt =
+        blockEntity == null ? null : nbtToMap(blockEntity.createNbt(mc.world.getRegistryManager()));
+    return new net.minecheck.platform.api.BlockInfo(
+        net.minecraft.registry.Registries.BLOCK.getId(state.getBlock()).toString(), nbt);
+  }
+  @Override
+  public net.minecheck.platform.api.BlockInfo getServerBlock(
+      net.minecheck.platform.api.BlockPosition pos) {
+    MinecraftServer server = mc().getServer();
+    if (server == null) {
+      return null;
+    }
+    YarnServerPlatform view = new YarnServerPlatform();
+    view.setServer(server);
+    return view.getBlock(pos);
+  }
+
+//?}
+//? if 1.21.4 {
   @Override
   public net.minecheck.platform.api.BlockInfo getBlock(
       net.minecheck.platform.api.BlockPosition pos) {
@@ -1478,23 +2822,13 @@ public class YarnClientPlatform implements ClientPlatform {
         net.minecraft.registry.Registries.BLOCK.getId(state.getBlock()).toString(), nbt);
   }
 
-  /**
-   * The hosted world's own view of the block, read on the server thread — see {@link
-   * net.minecheck.platform.api.ClientPlatform#getServerBlock}.
-   */
   @Override
   public net.minecheck.platform.api.BlockInfo getServerBlock(
       net.minecheck.platform.api.BlockPosition pos) {
     return getServerBlock(pos, null);
   }
 
-  /**
-   * The hosted world's view of the block in {@code dimension}, or in the overworld when it is
-   * {@code null} - see {@link
-   * net.minecheck.platform.api.ClientPlatform#getServerBlock(BlockPosition, String)}. The client's
-   * own copy only holds the dimension the player is in, so a read of any other one has an answer
-   * only through the server this client hosts.
-   */
+//?}
   @Override
   public net.minecheck.platform.api.BlockInfo getServerBlock(
       net.minecheck.platform.api.BlockPosition pos, String dimension) {
@@ -1511,6 +2845,15 @@ public class YarnClientPlatform implements ClientPlatform {
    * The daylight time the client sees. Vanilla keeps a client's world time in step with the
    * server's, so this is the same clock a dedicated-server phase reads.
    */
+//? if 1.21 || 1.21.1 {
+  @Override
+  public Long worldTime() {
+    MinecraftClient mc = mc();
+    return mc.world == null ? null : mc.world.getTimeOfDay();
+  }
+
+//?}
+//? if 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
   @Override
   public Long worldTime() {
     MinecraftClient mc = mc();
@@ -1521,11 +2864,27 @@ public class YarnClientPlatform implements ClientPlatform {
     return mc.world == null ? null : mc.world.getTimeOfDay();
   }
 
+//?}
   @Override
   public boolean setWorldTime(long ticks) {
     return integratedCommand("time set " + ticks);
   }
 
+//? if 1.21 || 1.21.1 {
+  @Override
+  public String weather() {
+    MinecraftClient mc = mc();
+    if (mc.world == null) {
+      return null;
+    }
+    if (mc.world.isThundering()) {
+      return "thunder";
+    }
+    return mc.world.isRaining() ? "rain" : "clear";
+  }
+
+//?}
+//? if 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
   @Override
   public String weather() {
     MinecraftClient mc = mc();
@@ -1541,6 +2900,7 @@ public class YarnClientPlatform implements ClientPlatform {
     return world.isRaining() ? "rain" : "clear";
   }
 
+//?}
   @Override
   public boolean setWeather(String weather) {
     return integratedCommand("weather " + weather);
@@ -1551,6 +2911,7 @@ public class YarnClientPlatform implements ClientPlatform {
    * to queue it on. A client playing on somebody else's server owns neither the time nor the
    * weather, so it answers false rather than pretending the change happened.
    */
+//? if 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 {
   private boolean integratedCommand(String command) {
     MinecraftServer server = mc().getServer();
     if (server == null) {
@@ -1561,6 +2922,19 @@ public class YarnClientPlatform implements ClientPlatform {
     return true;
   }
 
+//?}
+//? if 1.21.11 {
+  private boolean integratedCommand(String command) {
+    MinecraftServer server = mc().getServer();
+    if (server == null) {
+      return false;
+    }
+    server.execute(
+        () -> server.getCommandManager().parseAndExecute(server.getCommandSource(), command));
+    return true;
+  }
+
+//?}
   @Override
   public Integer groundHeight(int x, int z) {
     MinecraftClient mc = mc();
@@ -1621,6 +2995,11 @@ public class YarnClientPlatform implements ClientPlatform {
     };
   }
 
+    // Label matches beat class-name matches: the label is the same string on every loader, the
+    // class
+    // name is not (`ButtonWidget` here, `Button` on mojmap).
+    // The centre is inside the widget, so its own isMouseOver/clicked check passes.
+//? if 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 {
   @Override
   public boolean clickGui(int button, double x, double y) {
     MinecraftClient mc = mc();
@@ -1643,9 +3022,6 @@ public class YarnClientPlatform implements ClientPlatform {
     if (wanted.isEmpty()) {
       return false;
     }
-    // Label matches beat class-name matches: the label is the same string on every loader, the
-    // class
-    // name is not (`ButtonWidget` here, `Button` on mojmap).
     java.util.List<net.minecraft.client.gui.widget.ClickableWidget> byLabel =
         new java.util.ArrayList<>();
     java.util.List<net.minecraft.client.gui.widget.ClickableWidget> byClass =
@@ -1668,12 +3044,70 @@ public class YarnClientPlatform implements ClientPlatform {
       return false;
     }
     net.minecraft.client.gui.widget.ClickableWidget target = matches.get(at);
-    // The centre is inside the widget, so its own isMouseOver/clicked check passes.
     target.mouseClicked(
         target.getX() + target.getWidth() / 2.0, target.getY() + target.getHeight() / 2.0, button);
     return true;
   }
 
+//?}
+//? if 1.21.10 || 1.21.11 {
+  @Override
+  public boolean clickGui(int button, double x, double y) {
+    MinecraftClient mc = mc();
+    net.minecraft.client.gui.screen.Screen screen = mc.currentScreen;
+    if (screen == null) {
+      return false;
+    }
+    screen.mouseClicked(
+        new net.minecraft.client.gui.Click(
+            x, y, new net.minecraft.client.input.MouseInput(button, 0)),
+        false);
+    return true;
+  }
+
+  @Override
+  public boolean clickGuiElement(String elementId, int button, int index) {
+    MinecraftClient mc = mc();
+    net.minecraft.client.gui.screen.Screen screen = mc.currentScreen;
+    if (screen == null) {
+      return false;
+    }
+    String wanted = elementId.trim().toLowerCase(Locale.ROOT);
+    if (wanted.isEmpty()) {
+      return false;
+    }
+    java.util.List<net.minecraft.client.gui.widget.ClickableWidget> byLabel =
+        new java.util.ArrayList<>();
+    java.util.List<net.minecraft.client.gui.widget.ClickableWidget> byClass =
+        new java.util.ArrayList<>();
+    for (net.minecraft.client.gui.Element element : screen.children()) {
+      if (!(element instanceof net.minecraft.client.gui.widget.ClickableWidget widget)) {
+        continue;
+      }
+      String label = widget.getMessage().getString().trim().toLowerCase(Locale.ROOT);
+      if (label.equals(wanted)) {
+        byLabel.add(widget);
+      } else if (widget.getClass().getSimpleName().toLowerCase(Locale.ROOT).equals(wanted)) {
+        byClass.add(widget);
+      }
+    }
+    java.util.List<net.minecraft.client.gui.widget.ClickableWidget> matches =
+        byLabel.isEmpty() ? byClass : byLabel;
+    int at = index <= 1 ? 0 : index - 1;
+    if (at >= matches.size()) {
+      return false;
+    }
+    net.minecraft.client.gui.widget.ClickableWidget target = matches.get(at);
+    target.mouseClicked(
+        new net.minecraft.client.gui.Click(
+            target.getX() + target.getWidth() / 2.0,
+            target.getY() + target.getHeight() / 2.0,
+            new net.minecraft.client.input.MouseInput(button, 0)),
+        false);
+    return true;
+  }
+
+//?}
   @Override
   public void runCommand(String command) {
     MinecraftClient mc = mc();
@@ -1685,24 +3119,21 @@ public class YarnClientPlatform implements ClientPlatform {
     mc.getNetworkHandler().sendChatCommand(command);
   }
 
-  @Override
-  public boolean isIntegratedServer() {
-    return mc().getServer() != null;
-  }
-
+    // The chat screen must already be open (openChat) — this only types into it.
+      // Screens that own their text editing have no field child — the sign editor is one, so
+      // dispatch the characters at the screen instead.
+  /** The screen's focused text field, or its first text field when none is focused. */
+//? if 1.21 || 1.21.1 || 1.21.6 || 1.21.7 || 1.21.8 {
   @Override
   public boolean typeText(String text, String target) {
     MinecraftClient mc = mc();
     String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
-    // The chat screen must already be open (openChat) — this only types into it.
     net.minecraft.client.gui.screen.Screen screen = mc.currentScreen;
     if (screen == null) {
       return false;
     }
     net.minecraft.client.gui.widget.TextFieldWidget field = findTextField(screen);
     if (field == null) {
-      // Screens that own their text editing have no field child — the sign editor is one, so
-      // dispatch the characters at the screen instead.
       boolean typed = false;
       for (int i = 0; i < text.length(); i++) {
         if (screen.charTyped(text.charAt(i), 0)) {
@@ -1726,7 +3157,82 @@ public class YarnClientPlatform implements ClientPlatform {
     return dispatched;
   }
 
-  /** The screen's focused text field, or its first text field when none is focused. */
+//?}
+//? if 1.21.4 {
+  @Override
+  public boolean isIntegratedServer() {
+    return mc().getServer() != null;
+  }
+
+  @Override
+  public boolean typeText(String text, String target) {
+    MinecraftClient mc = mc();
+    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
+    net.minecraft.client.gui.screen.Screen screen = mc.currentScreen;
+    if (screen == null) {
+      return false;
+    }
+    net.minecraft.client.gui.widget.TextFieldWidget field = findTextField(screen);
+    if (field == null) {
+      boolean typed = false;
+      for (int i = 0; i < text.length(); i++) {
+        if (screen.charTyped(text.charAt(i), 0)) {
+          typed = true;
+        }
+      }
+      return typed;
+    }
+    if (screen.getFocused() != field) {
+      screen.setFocused(field);
+    }
+    if (kind.equals("command") && !field.getText().startsWith("/")) {
+      field.setText("/" + field.getText());
+    }
+    boolean dispatched = false;
+    for (int i = 0; i < text.length(); i++) {
+      if (screen.charTyped(text.charAt(i), 0)) {
+        dispatched = true;
+      }
+    }
+    return dispatched;
+  }
+
+//?}
+//? if 1.21.10 || 1.21.11 {
+  @Override
+  public boolean typeText(String text, String target) {
+    MinecraftClient mc = mc();
+    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
+    net.minecraft.client.gui.screen.Screen screen = mc.currentScreen;
+    if (screen == null) {
+      return false;
+    }
+    net.minecraft.client.gui.widget.TextFieldWidget field = findTextField(screen);
+    if (field == null) {
+      boolean typed = false;
+      for (int i = 0; i < text.length(); i++) {
+        if (screen.charTyped(new net.minecraft.client.input.CharInput(text.charAt(i), 0))) {
+          typed = true;
+        }
+      }
+      return typed;
+    }
+    if (screen.getFocused() != field) {
+      screen.setFocused(field);
+    }
+    if (kind.equals("command") && !field.getText().startsWith("/")) {
+      field.setText("/" + field.getText());
+    }
+    boolean dispatched = false;
+    for (int i = 0; i < text.length(); i++) {
+      if (screen.charTyped(new net.minecraft.client.input.CharInput(text.charAt(i), 0))) {
+        dispatched = true;
+      }
+    }
+    return dispatched;
+  }
+
+//?}
   private static net.minecraft.client.gui.widget.TextFieldWidget findTextField(
       net.minecraft.client.gui.screen.Screen screen) {
     if (screen.getFocused() instanceof net.minecraft.client.gui.widget.TextFieldWidget focused) {
@@ -1901,6 +3407,7 @@ public class YarnClientPlatform implements ClientPlatform {
     };
   }
 
+//? if 1.21 || 1.21.1 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
   private static Difficulty difficulty(String name) {
     return switch (name.toLowerCase()) {
       case "peaceful" -> Difficulty.PEACEFUL;
@@ -1909,4 +3416,21 @@ public class YarnClientPlatform implements ClientPlatform {
       default -> Difficulty.NORMAL;
     };
   }
+
+  @Override
+  public boolean isIntegratedServer() {
+    return mc().getServer() != null;
+  }
+
+//?}
+//? if 1.21.4 {
+  private static Difficulty difficulty(String name) {
+    return switch (name.toLowerCase()) {
+      case "peaceful" -> Difficulty.PEACEFUL;
+      case "easy" -> Difficulty.EASY;
+      case "hard" -> Difficulty.HARD;
+      default -> Difficulty.NORMAL;
+    };
+  }
+//?}
 }

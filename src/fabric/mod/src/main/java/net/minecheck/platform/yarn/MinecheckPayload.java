@@ -1,10 +1,8 @@
 package net.minecheck.platform.yarn;
-
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.network.codec.PacketCodec;
 import net.minecraft.network.packet.CustomPayload;
-
 /**
  * The single {@code minecheck:main} payload.
  *

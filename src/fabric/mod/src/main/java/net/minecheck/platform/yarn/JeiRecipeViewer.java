@@ -1,5 +1,5 @@
+//? if 1.21 || 1.21.1 {
 package net.minecheck.platform.yarn;
-
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -24,7 +24,6 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.registry.Registries;
 import net.minecraft.screen.ScreenHandler;
 import net.minecraft.util.Identifier;
-
 /**
  * JEI-backed {@link RecipeViewer}.
  *
@@ -238,3 +237,4 @@ public final class JeiRecipeViewer implements RecipeViewer {
     return ids;
   }
 }
+//?}

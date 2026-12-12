@@ -1,5 +1,4 @@
 package net.minecheck.loader.fabric;
-
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,7 +25,10 @@ import net.minecheck.platform.yarn.YarnClientNetworkPlatform;
 import net.minecheck.platform.yarn.YarnClientPlatform;
 import net.minecheck.platform.yarn.YarnServerNetworkPlatform;
 import net.minecheck.platform.yarn.YarnServerPlatform;
-
+//? if 1.21 || 1.21.1 {
+import net.minecheck.platform.yarn.EmiRecipeViewer;
+import net.minecheck.platform.yarn.JeiRecipeViewer;
+//?}
 public class FabricEntrypoint implements ModInitializer {
 
   @Override
@@ -50,6 +52,14 @@ public class FabricEntrypoint implements ModInitializer {
     final List<RecipeViewer> viewers = new ArrayList<>();
     // REI is the one viewer 1.21.4 publishes for Fabric: EMI has no build here and JEI's is
     // NeoForge-only. REI's mod id is `roughlyenoughitems`; the provider reports the short id `rei`.
+//? if 1.21 || 1.21.1 {
+    if (!server && loader.isModLoaded("emi")) {
+      viewers.add(new EmiRecipeViewer());
+    }
+    if (!server && loader.isModLoaded("jei")) {
+      viewers.add(new JeiRecipeViewer());
+    }
+//?}
     if (!server && loader.isModLoaded("roughlyenoughitems")) {
       viewers.add(new ReiRecipeViewer());
     }

@@ -1,5 +1,4 @@
 package net.minecheck.platform.yarn;
-
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.logging.Logger;
@@ -10,7 +9,6 @@ import net.minecheck.platform.api.net.PacketValue;
 import net.minecheck.platform.api.net.WireFormatException;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
-
 /**
  * Dedicated-server transport over {@code fabric-networking-api-v1}: receives client → server
  * packets and sends server → client ones.
@@ -74,6 +72,7 @@ public class YarnServerNetworkPlatform implements NetworkPlatform {
     }
   }
 
+//? if 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 {
   @Override
   public boolean sendTo(String playerName, String name, List<PacketValue> args) {
     MinecraftServer s = server;
@@ -99,6 +98,34 @@ public class YarnServerNetworkPlatform implements NetworkPlatform {
     return false;
   }
 
+//?}
+//? if 1.21.10 || 1.21.11 {
+  @Override
+  public boolean sendTo(String playerName, String name, List<PacketValue> args) {
+    MinecraftServer s = server;
+    if (!registered || s == null) {
+      return false;
+    }
+    MinecheckPayload payload = new MinecheckPayload(new MinecheckPacket(name, args).encode());
+    for (ServerPlayerEntity player : s.getPlayerManager().getPlayerList()) {
+      if (!player.getGameProfile().name().equals(playerName)) {
+        continue;
+      }
+      try {
+        ServerPlayNetworking.send(player, payload);
+        return true;
+      } catch (RuntimeException e) {
+        LOG.warning(
+            String.format(
+                "Minecheck: failed to send packet %s to %s: %s",
+                name, playerName, String.valueOf(e)));
+        return false;
+      }
+    }
+    return false;
+  }
+
+//?}
   @Override
   public void setReceiver(Consumer<MinecheckPacket> receiver) {
     this.receiver = receiver;

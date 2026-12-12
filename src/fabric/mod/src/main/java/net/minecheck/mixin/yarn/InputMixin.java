@@ -1,12 +1,10 @@
 package net.minecheck.mixin.yarn;
-
 import net.minecheck.platform.yarn.YarnCameraPlatform;
 import net.minecraft.client.input.Input;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-
 /**
  * Keeps the player standing still while the camera has the human's movement keys.
  *
@@ -23,9 +21,28 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(Input.class)
 public class InputMixin {
 
-  @Inject(method = "tick", at = @At("HEAD"), cancellable = true, require = 0)
   // 1.21.2 collapsed the key state into one `playerInput` record and dropped tick's partial-tick
   // parameter; Mixin matches the descriptor exactly, so the handler takes no arguments now.
+//? if 1.21 || 1.21.1 {
+  @Inject(method = "tick", at = @At("HEAD"), cancellable = true, require = 0)
+  private void minecheck$idlePlayer(boolean slowDown, float tickDelta, CallbackInfo ci) {
+    if (!YarnCameraPlatform.steering()) {
+      return;
+    }
+    Input input = (Input) (Object) this;
+    input.pressingForward = false;
+    input.pressingBack = false;
+    input.pressingLeft = false;
+    input.pressingRight = false;
+    input.jumping = false;
+    input.sneaking = false;
+    input.movementForward = 0.0f;
+    input.movementSideways = 0.0f;
+    ci.cancel();
+  }
+//?}
+//? if 1.21.4 {
+  @Inject(method = "tick", at = @At("HEAD"), cancellable = true, require = 0)
   private void minecheck$idlePlayer(CallbackInfo ci) {
     if (!YarnCameraPlatform.steering()) {
       return;
@@ -36,4 +53,19 @@ public class InputMixin {
     input.movementSideways = 0.0f;
     ci.cancel();
   }
+//?}
+//? if 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
+  @org.spongepowered.asm.mixin.Shadow protected net.minecraft.util.math.Vec2f movementVector;
+
+  @Inject(method = "tick", at = @At("HEAD"), cancellable = true, require = 0)
+  private void minecheck$idlePlayer(CallbackInfo ci) {
+    if (!YarnCameraPlatform.steering()) {
+      return;
+    }
+    Input input = (Input) (Object) this;
+    input.playerInput = net.minecraft.util.PlayerInput.DEFAULT;
+    movementVector = net.minecraft.util.math.Vec2f.ZERO;
+    ci.cancel();
+  }
+//?}
 }

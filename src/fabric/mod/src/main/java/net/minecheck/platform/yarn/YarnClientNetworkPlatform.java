@@ -1,5 +1,4 @@
 package net.minecheck.platform.yarn;
-
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.logging.Logger;
@@ -9,7 +8,6 @@ import net.minecheck.platform.api.net.NetworkPlatform;
 import net.minecheck.platform.api.net.PacketValue;
 import net.minecheck.platform.api.net.WireFormatException;
 import net.minecraft.client.MinecraftClient;
-
 /**
  * Client-side transport over {@code fabric-networking-api-v1}: sends to the connected server
  * (including the integrated server of a singleplayer world) and receives server → client packets.
