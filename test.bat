@@ -1,8 +1,11 @@
 @echo off
 rem Runs one node's suites locally - the client's own integrated server, a dedicated server, or both -
 rem after asking which nodes and how they should run. The single-node counterpart of
-rem scripts\test_all_nodes.sh: same suite set, same shape checks, and as many nodes as you name, in one
-rem Gradle invocation so the tree is only configured once.
+rem scripts\test_all_nodes.sh: same suite set, same shape checks, and as many nodes as you name.
+rem
+rem A node's screenshots take the two passes CI takes: the suite reports what differs from this
+rem machine's own baseline tree, and only a second capture that reproduces the first writes it. A
+rem node whose pictures already match takes one pass and one invocation.
 rem
 rem Every question has a default; Enter accepts it, and a list question takes commas (1.21.4,1.21.1)
 rem or spaces (fabric forge) to run every version/loader combination in series. The answers become
@@ -127,13 +130,69 @@ echo.
 
 set "MINECHECK_VISIBLE=%visible%"
 set "MINECHECK_TARGET_TPS=%tps%"
+set "testsArg="
 if defined tests (
   set "MINECHECK_TESTS=%tests%"
-  call gradlew.bat %tasks% "-Pminecheck.visible=%visible%" "-Pminecheck.tests=%tests%"
-) else (
-  call gradlew.bat %tasks% "-Pminecheck.visible=%visible%"
+  set "testsArg=-Pminecheck.tests=%tests%"
 )
-exit /b %errorlevel%
+
+rem The screenshot flow, one node at a time. Pass 1 reports: it compares the captures against the
+rem local tree (scratch, not the committed pictures), writes nothing, and leaves the divergent
+rem captures in build\minecheck\shots-report\<node>.jsonl. The common answer is that list being
+rem empty - one run, nothing to sync. A filled one is a claim the pictures moved, so the claim is
+rem checked before the tree is touched: the capture is taken again and compared against the first
+rem run's pictures, and only when the two agree does a third invocation write them locally.
+set "work=%TEMP%\minecheck-baselines-%RANDOM%%RANDOM%"
+mkdir "%work%" >nul 2>&1
+set "status=0"
+
+echo.
+echo baselines report, a second capture confirms, then the confirmed pictures are written
+
+for %%n in (%nodes%) do call :baselines %%n
+rmdir /s /q "%work%" >nul 2>&1
+exit /b %status%
+
+:baselines
+rem :baselines <node>
+set "node=%~1"
+set "loader="
+for %%p in (%node:-= %) do set "loader=%%p"
+set "shots=test-%node%-shots"
+set "manifest=build\minecheck\shots-report\%node%.jsonl"
+set "captures=versions\%node%\run\client\screenshots"
+if exist "%manifest%" del /q "%manifest%"
+
+echo.
+echo == %node%: pass 1, comparing the captures against the local tree ==
+call gradlew.bat :test:%node%%suffix% "-Pminecheck.visible=%visible%" %testsArg% "-Pminecheck.screenshots.report=true"
+if errorlevel 1 (
+  echo == %node%: the suites did not pass, so no baselines were touched ==
+  set "status=1"
+  goto :eof
+)
+
+set "count=0"
+if exist "%manifest%" for %%f in ("%manifest%") do set "count=%%~zf"
+if "%count%"=="0" (
+  echo == %node%: every capture matches the local tree - one run, nothing to sync ==
+  goto :eof
+)
+
+echo == %node%: the report is not empty - taking a second capture to confirm it ==
+mkdir "%work%\%node%\%loader%" >nul 2>&1
+xcopy "%captures%\*" "%work%\%node%\%loader%\" /e /i /q /y >nul
+call gradlew.bat %shots% "-Pminecheck.visible=%visible%" %testsArg% "-Pminecheck.screenshots.compareDir=%work%\%node%" "-Pminecheck.screenshots.manifest=%manifest%"
+if errorlevel 1 (
+  echo == %node%: the second capture did not reproduce the first, so the pictures are not
+  echo    deterministic on this machine and nothing was written to the local tree
+  set "status=1"
+  goto :eof
+)
+echo == %node%: both captures are identical - writing the confirmed pictures locally ==
+call gradlew.bat %shots% -x run-%node%-shots "-Pminecheck.visible=%visible%" %testsArg% "-Pminecheck.screenshots.update=true"
+if errorlevel 1 set "status=1"
+goto :eof
 
 :ask
 rem :ask <prompt> <default> <variable>

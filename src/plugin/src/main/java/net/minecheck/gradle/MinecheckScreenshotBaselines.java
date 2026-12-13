@@ -121,7 +121,8 @@ public abstract class MinecheckScreenshotBaselines extends DefaultTask {
    * <loader>/<file>} per line. Anything else the run captured is counted but ignored.
    *
    * <p>Used by the determinism pass, which reruns a suite and compares only the captures the first
-   * pass found divergent: those are the pictures whose reproducibility decides the check.
+   * pass found divergent: those are the pictures whose reproducibility decides the check. Absent,
+   * but with a comparison tree and a manifest, the manifest's captures are the list.
    */
   @Internal
   public abstract RegularFileProperty getOnly();
@@ -195,10 +196,14 @@ public abstract class MinecheckScreenshotBaselines extends DefaultTask {
                     : " (only the " + only.size() + " capture(s) the first pass named)");
 
     java.util.Map<String, String> classes = readManifest();
+    boolean report = getReport().getOrElse(false);
 
     ScreenshotBaselines.Result result;
     try {
-      result = ScreenshotBaselines.compare(loader, captures, active, update, only, classes);
+      // A report pass names what differs; it never leaves a baseline it has not confirmed in the
+      // tree it compared against, because the write would outlive the verdict either way.
+      result =
+          ScreenshotBaselines.compare(loader, captures, active, update, only, classes, !report);
     } catch (IOException e) {
       throw new GradleException("Minecheck: could not compare the " + loader + " screenshots", e);
     }
@@ -231,7 +236,6 @@ public abstract class MinecheckScreenshotBaselines extends DefaultTask {
               + captures
               + " — the script did not call captureScreenshot");
     }
-    boolean report = getReport().getOrElse(false);
     if (result.failed()) {
       String message =
           "Minecheck screenshot baselines FAILED ("
@@ -278,6 +282,16 @@ public abstract class MinecheckScreenshotBaselines extends DefaultTask {
    */
   private Set<String> readOnlyList() {
     if (!getOnly().isPresent()) {
+      // A comparison tree and a manifest are the second pass of a two-pass run: the manifest
+      // already names the captures the first pass found divergent, and comparing exactly those is
+      // what makes the rerun a verdict. Deriving the list here is what keeps the caller from
+      // re-deriving renderer paths by hand - in bash, and in a second place that can drift.
+      if (getCompareDir().isPresent() && getManifestFile().isPresent()) {
+        Set<String> labels = new TreeSet<>(readManifest().keySet());
+        getLogger()
+            .lifecycle("Minecheck: comparing the {} capture(s) the manifest names", labels.size());
+        return labels;
+      }
       return Set.of();
     }
     Path file = getOnly().get().getAsFile().toPath();
