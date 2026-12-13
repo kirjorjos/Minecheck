@@ -4809,6 +4809,7 @@ public class NeoForgeClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",

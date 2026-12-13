@@ -1827,6 +1827,7 @@ public class FabricClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
