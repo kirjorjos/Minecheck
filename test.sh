@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # Runs one node's suites locally - the client's own integrated server, a dedicated server, or both -
 # after asking which nodes and how they should run. The single-node counterpart of
-# scripts/test_all_nodes.sh: same suite set, same shape checks, and as many nodes as you name, in one
-# Gradle invocation so the tree is only configured once.
+# scripts/test_all_nodes.sh: same suite set, same shape checks, and as many nodes as you name.
+#
+# A node's screenshots take the two passes CI takes: the suite reports what differs from this
+# machine's own baseline tree, and only a second capture that reproduces the first writes it. A
+# node whose pictures already match takes one pass and one invocation.
 #
 # Every question has a default; Enter accepts it, and a list question takes commas (`1.21.4,
 # 1.21.1`) or spaces (`fabric forge`) to run every version/loader combination in series. The answers
@@ -151,9 +154,67 @@ say ""
 
 export MINECHECK_VISIBLE="$visible"
 export MINECHECK_TARGET_TPS="$tps"
-args=("${tasks[@]}" "-Pminecheck.visible=$visible")
+args=("-Pminecheck.visible=$visible")
 if [ -n "$tests" ]; then
   export MINECHECK_TESTS="$tests"
   args+=("-Pminecheck.tests=$tests")
 fi
-exec ./gradlew "${args[@]}"
+
+# The screenshot flow, one node at a time. Pass 1 reports: it compares the captures against the
+# local tree (`<data root>/local-baselines`, which is scratch, not the committed pictures), writes
+# nothing, and leaves the divergent captures in `build/minecheck/shots-report/<node>.jsonl`.
+# The common answer is that list being empty - the pictures did not move, and one run is the whole
+# story. A filled one is a claim that they did, so the claim is checked before the tree is touched:
+# the capture is taken a second time and compared against the first run's pictures, and only when
+# the two agree does a third invocation write them into the local tree. Disagreeing runs mean the
+# renderer is not reproducible here, and nothing is written.
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+status=0
+
+say ""
+say "baselines report, a second capture confirms, then the confirmed pictures are written"
+
+for node in "${nodes[@]}"; do
+  loader="${node##*-}"
+  shots="test-$node-shots"
+  manifest="build/minecheck/shots-report/$node.jsonl"
+  captures="versions/$node/run/client/screenshots"
+  rm -f "$manifest"
+
+  say ""
+  say "== $node: pass 1, comparing the captures against the local tree =="
+  if ! ./gradlew ":test:$node$suffix" "${args[@]}" -Pminecheck.screenshots.report=true; then
+    say "== $node: the suites did not pass, so no baselines were touched =="
+    status=1
+    continue
+  fi
+
+  count=0
+  if [ -s "$manifest" ]; then
+    count=$(grep -c . "$manifest")
+  fi
+  if [ "$count" -eq 0 ]; then
+    say "== $node: every capture matches the local tree - one run, nothing to sync =="
+    continue
+  fi
+
+  say "== $node: $count capture(s) differ - taking a second capture to confirm them =="
+  mkdir -p "$work/$node/$loader"
+  cp -a "$captures/." "$work/$node/$loader/"
+  if ! ./gradlew "$shots" "${args[@]}" \
+    -Pminecheck.screenshots.compareDir="$work/$node" \
+    -Pminecheck.screenshots.manifest="$manifest"; then
+    say "== $node: the second capture did not reproduce the first, so the pictures are not"
+    say "   deterministic on this machine and nothing was written to the local tree =="
+    status=1
+    continue
+  fi
+  say "== $node: both captures are identical - writing the confirmed pictures locally =="
+  if ! ./gradlew "$shots" -x "run-$node-shots" "${args[@]}" \
+    -Pminecheck.screenshots.update=true; then
+    status=1
+  fi
+done
+
+exit "$status"

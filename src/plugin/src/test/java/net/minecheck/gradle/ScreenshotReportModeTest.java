@@ -1,5 +1,6 @@
 package net.minecheck.gradle;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -153,6 +154,49 @@ class ScreenshotReportModeTest {
     assertFalse(
         Files.exists(manifest()),
         "every baseline looks stale without captures, so an empty run must not write deletions");
+  }
+
+  /**
+   * A report pass says what differs; it leaves nothing in the tree it compared against. The chores
+   * that write are the confirmed ones - the applying task after a merge, and the second pass of a
+   * local run that reproduced the pictures - so a baseline invented here would be one the run never
+   * confirmed, left behind even when the report is read and dismissed.
+   */
+  @Test
+  void aReportPassDoesNotWriteTheBaselineItIsMissing() throws Exception {
+    capture("world-settled", png(60));
+
+    task(true).compareScreenshots();
+
+    assertFalse(
+        Files.exists(baselines().resolve("world-settled.png")),
+        "report mode reports the addition; it does not commit a picture nobody confirmed");
+    assertEquals(
+        List.of("{\"path\":\"tests/baselines/fabric/world-settled.png\",\"class\":\"addition\"}"),
+        Files.readAllLines(manifest(), StandardCharsets.UTF_8));
+  }
+
+  /**
+   * The second pass of a two-pass run gets its list from the manifest: with a comparison tree and a
+   * manifest the manifest's captures are what decides the verdict, so a capture the first pass did
+   * not report cannot make the rerun red.
+   */
+  @Test
+  void aComparisonTreeAndAManifestAreTheRerunList() throws Exception {
+    Path previous = tempDir.resolve("first-pass/fabric");
+    Files.createDirectories(previous);
+    Files.write(previous.resolve("world-settled.png"), png(60));
+    capture("world-settled", png(60));
+    capture("unexpected", png(30));
+    Files.createDirectories(manifest().getParent());
+    Files.write(
+        manifest(),
+        List.of("{\"path\":\"tests/baselines/fabric/world-settled.png\",\"class\":\"change\"}"));
+
+    MinecheckScreenshotBaselines task = task(false);
+    task.getCompareDir().set(tempDir.resolve("first-pass").toFile());
+
+    assertDoesNotThrow(task::compareScreenshots);
   }
 
   private static byte[] png(int shade) throws IOException {

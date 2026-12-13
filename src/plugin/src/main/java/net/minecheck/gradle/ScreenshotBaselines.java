@@ -96,7 +96,7 @@ public final class ScreenshotBaselines {
    */
   public static Result compare(String loader, Path capturesDir, Path activeDir, boolean update)
       throws IOException {
-    return compare(loader, capturesDir, activeDir, update, Set.of());
+    return compare(loader, capturesDir, activeDir, update, Set.of(), java.util.Map.of(), true);
   }
 
   /**
@@ -111,7 +111,7 @@ public final class ScreenshotBaselines {
   public static Result compare(
       String loader, Path capturesDir, Path activeDir, boolean update, Set<String> only)
       throws IOException {
-    return compare(loader, capturesDir, activeDir, update, only, java.util.Map.of());
+    return compare(loader, capturesDir, activeDir, update, only, java.util.Map.of(), true);
   }
 
   /**
@@ -129,6 +129,26 @@ public final class ScreenshotBaselines {
       boolean update,
       Set<String> only,
       java.util.Map<String, String> classes)
+      throws IOException {
+    return compare(loader, capturesDir, activeDir, update, only, classes, true);
+  }
+
+  /**
+   * As above, with {@code writeMissing} deciding whether a capture that has no baseline is written
+   * into the tree before it is reported.
+   *
+   * <p>A report pass sets it false: it says what differs and never invents a baseline. The caller
+   * that has confirmed the pictures - a re-baseline, the applying task, or the second pass of a
+   * local two-pass run - is the one that writes them.
+   */
+  public static Result compare(
+      String loader,
+      Path capturesDir,
+      Path activeDir,
+      boolean update,
+      Set<String> only,
+      java.util.Map<String, String> classes,
+      boolean writeMissing)
       throws IOException {
     List<String> failures = new ArrayList<>();
     List<String> written = new ArrayList<>();
@@ -180,15 +200,18 @@ public final class ScreenshotBaselines {
         continue;
       }
       if (!Files.exists(baseline)) {
-        copy(capture, baseline);
+        if (writeMissing) {
+          copy(capture, baseline);
+        }
         failures.add(
             "no baseline for "
                 + loader
                 + "/"
                 + fileName
-                + " — wrote "
-                + baseline
-                + ", review it and commit it (or re-run with -Pminecheck.screenshots.update=true)");
+                + (writeMissing
+                    ? " — wrote " + baseline + ", review it and commit it"
+                    : " — not written, a report pass never invents a baseline")
+                + " (or re-run with -Pminecheck.screenshots.update=true)");
         continue;
       }
       byte[] actual = Files.readAllBytes(capture);

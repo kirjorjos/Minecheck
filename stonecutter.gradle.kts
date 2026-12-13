@@ -5,6 +5,7 @@
 import net.minecheck.gradle.MinecheckLifecycleTest
 import net.minecheck.gradle.MinecheckPathCheck
 import net.minecheck.gradle.MinecheckScreenshotBaselines
+import net.minecheck.gradle.MinecheckScreenshotSync
 
 plugins {
   id("dev.kikugie.stonecutter")
@@ -150,6 +151,7 @@ val nodeReportBaselines =
 
 val nodeCompareDir = providers.gradleProperty("minecheck.screenshots.compareDir")
 val nodeManifest = providers.gradleProperty("minecheck.screenshots.manifest")
+val nodeCapturesRoot = providers.gradleProperty("minecheck.screenshots.captures")
 val nodeOnly = providers.gradleProperty("minecheck.screenshots.only")
 
 val nodeProfileWidth =
@@ -320,11 +322,36 @@ fun nodeShots(node: String, loader: String): String {
     reportFile.set(layout.buildDirectory.file("minecheck/shots-report/$node.txt"))
     nodeCompareDir.orNull?.let { path -> compareDir.set(layout.dir(providers.provider { file(path) })) }
     nodeOnly.orNull?.let { path -> only.set(layout.file(providers.provider { file(path) })) }
+    // One manifest per node by default: the local two-pass run reads it after its report pass, and
+    // two nodes in one invocation would otherwise overwrite each other's list.
+    manifestFile.set(layout.buildDirectory.file("minecheck/shots-report/$node.jsonl"))
     nodeManifest.orNull?.let { path ->
       manifestFile.set(layout.file(providers.provider { file(path) }))
     }
   }
   return taskName
+}
+
+/**
+ * Apply a run's mismatch manifest to the committed trees - the step the post-merge chore performs,
+ * as a task this repository owns.
+ *
+ * The chore spelled the same layout as bash in a generated workflow, beside
+ * [MinecheckScreenshotBaselines.baselinePrefix], which already builds it from the loader and the
+ * Minecraft version; a version root that listed itself produced
+ * `versions/tests/versions/tests/baselines` and the sync of #470 pushed nothing. Owning it here also
+ * lets a pull request apply the manifest before it merges, so the branch it merges into is never
+ * left with the pictures the merge replaced.
+ */
+tasks.register<MinecheckScreenshotSync>("syncScreenshotBaselines") {
+  group = "minecheck"
+  description = "Writes a run's mismatch manifest into the committed baseline trees"
+  nodeManifest.orNull?.let { path ->
+    manifestFile.set(layout.file(providers.provider { file(path) }))
+  }
+  nodeCapturesRoot.orNull?.let { path ->
+    capturesRoot.set(layout.dir(providers.provider { file(path) }))
+  }
 }
 
 val nodeAggregates = mutableListOf<String>()
