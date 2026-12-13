@@ -50,6 +50,7 @@ class ScreenshotReportModeTest {
     MinecheckScreenshotBaselines task =
         project.getTasks().create("testFabricShots", MinecheckScreenshotBaselines.class);
     task.getLoader().set("fabric");
+    task.getMinecraftVersion().set("1.21.4");
     task.getCapturesDir().set(captures().toFile());
     task.getBaselinesDir().set(tempDir.resolve("tests/baselines").toFile());
     task.getLocalBaselinesDir().set(tempDir.resolve("tests/local-baselines").toFile());
@@ -114,6 +115,7 @@ class ScreenshotReportModeTest {
     MinecheckScreenshotBaselines task =
         project.getTasks().create("testNodeShots", MinecheckScreenshotBaselines.class);
     task.getLoader().set("neoforge");
+    task.getMinecraftVersion().set("1.20.1");
     task.getCapturesDir().set(captures().toFile());
     task.getBaselinesDir().set(tempDir.resolve("versions/tests/1.20.1/baselines").toFile());
     task.getLocalBaselinesDir()
