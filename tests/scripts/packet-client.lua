@@ -66,7 +66,8 @@ minecheck.expect(handlerRan, "onPacket saw the server push")
 -- for a channel whose owning mod registered no codec, not even for a free one; Forge and NeoForge
 -- install a frame tap below the channel, which sees any of them.
 local taps = minecheck.isModLoaded("forge") or minecheck.isModLoaded("neoforge")
-local typedPayloads = (tonumber((minecheck.minecraftVersion():match("^%d+%.(%d+)")) or "") or 0) >= 21
+local major = tonumber((minecheck.minecraftVersion():match("^(%d+)")) or "") or 0
+local typedPayloads = major > 1 or (tonumber((minecheck.minecraftVersion():match("^%d+%.(%d+)")) or "") or 0) >= 21
 local observed = minecheck.watchPacketChannel("other-mod:test")
 if typedPayloads then
   minecheck.expect(observed == taps, "a free foreign channel is observable only through the frame tap")

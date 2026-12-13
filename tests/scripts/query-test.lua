@@ -163,7 +163,8 @@ check(still, "findEntities(tag) reports the cow settled and still")
 -- builds one.
 -- The line's minor version, read once: the target, the command roots and the item names below all
 -- move at different points of it.
-local minor = tonumber((minecheck.minecraftVersion():match("^%d+%.(%d+)")) or "") or 0
+local major = tonumber((minecheck.minecraftVersion():match("^(%d+)")) or "") or 0
+local minor = major == 1 and (tonumber((minecheck.minecraftVersion():match("^%d+%.(%d+)")) or "") or 0) or 999
 local patch = tonumber((minecheck.minecraftVersion():match("^%d+%.%d+%.(%d+)")) or "") or 0
 local TARGET_TYPE = minor < 11 and "minecraft:snow_golem" or "minecraft:vex"
 -- 1.21.2 dropped the `generic.` prefix from the attribute ids, so the key the immunity is set

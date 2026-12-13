@@ -1553,11 +1553,18 @@ public class FabricClientPlatform implements ClientPlatform {
           try {
             Method m =
                 MouseHandler.class.getDeclaredMethod(
-                    "onPress", long.class, int.class, int.class, int.class);
+                    "onButton",
+                    long.class,
+                    net.minecraft.client.input.MouseButtonInfo.class,
+                    int.class);
             m.setAccessible(true);
             net.minecheck.platform.api.InjectedInput.begin();
             try {
-              m.invoke(mouse, handle, button, action, 0);
+              m.invoke(
+                  mouse,
+                  handle,
+                  new net.minecraft.client.input.MouseButtonInfo(button, 0),
+                  action);
             } finally {
               net.minecheck.platform.api.InjectedInput.end();
             }

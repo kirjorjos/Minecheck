@@ -260,7 +260,25 @@ check(beside, "client stepped off the beacon beside the sign")
 -- The editor is opened through the harness: `openScreen("sign", pos)` asks the client for vanilla's
 -- own sign editor instead of synthesizing a right-click, which is what keeps this block running on
 -- every line — 1.16.5's block-use path never reaches the editor, so a click there opens nothing.
-local opened = minecheck.client.openScreen("sign", { x = bx, y = sy, z = bz }, 10)
+-- 1.21.11 only accepts a save from the player the *server* let edit the sign, and that grant is
+-- what a real right-click sets (the client-side editor never tells the server). Click first, then
+-- let the server's own editor arrive; on a line whose block-use path does not reach the editor the
+-- click is a no-op and the harness opens it below.
+minecheck.client.lookAt(bx + 0.5, sy + 0.5, bz + 0.5)
+minecheck.expect(
+  minecheck.waitFor(function()
+    local hit = minecheck.client.getTargetBlock(minecheck.client.getPlayer())
+    return hit ~= nil and hit.x == bx and hit.y == sy and hit.z == bz
+  end, 10),
+  "the crosshair is on the sign"
+)
+minecheck.client.mouse(1, 0.25)
+local opened = minecheck.waitFor(function()
+  return minecheck.client.isScreenOpen("sign")
+end, 3)
+if not opened then
+  opened = minecheck.client.openScreen("sign", { x = bx, y = sy, z = bz }, 10)
+end
 check(opened, "sign editor opened")
 check(minecheck.client.isScreenOpen("sign") == true, "isScreenOpen(sign) is true")
 check(minecheck.client.clickGui("NoSuchButton") == false, "an unknown element id is not found")

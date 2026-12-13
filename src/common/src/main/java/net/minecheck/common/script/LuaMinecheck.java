@@ -4944,7 +4944,7 @@ public final class LuaMinecheck {
     if (!tickClock.bound()) {
       throw new LuaError(action + ": this loader has no tick gate, so the clock cannot be owned");
     }
-    if (requireLive && !tickClock.running()) {
+    if (requireLive && !tickClock.running() && !tickClock.paused()) {
       throw new LuaError(
           action
               + ": no server tick has run in this process — the tick clock belongs to the server,"

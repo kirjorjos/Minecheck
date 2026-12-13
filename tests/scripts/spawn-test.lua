@@ -112,7 +112,8 @@ check(itemFound, "diamond item drop exists on the server")
 
 -- structure: 1.7.10 ships no structure templates at all (its villages are generated in code), so
 -- the only honest expectation there is that the call reports why instead of placing something else.
-local minor = tonumber((minecheck.minecraftVersion():match("^%d+%.(%d+)")) or "") or 0
+local major = tonumber((minecheck.minecraftVersion():match("^(%d+)")) or "") or 0
+local minor = major == 1 and (tonumber((minecheck.minecraftVersion():match("^%d+%.(%d+)")) or "") or 0) or 999
 local igloo = minecheck.server.spawnStructure("minecraft:igloo/top", { x = 10, y = FIXTURE_Y, z = 10 })
 if minor >= 9 then
   check(igloo.success, "spawnStructure igloo/top succeeded")

@@ -191,7 +191,8 @@ end
 -- twenty-a-second floor. The captures themselves are still taken on a held clock.
 minecheck.uncappedTicks()
 
-local MINOR = tonumber((minecheck.minecraftVersion():match("^%d+%.(%d+)")) or "") or 0
+local major = tonumber((minecheck.minecraftVersion():match("^(%d+)")) or "") or 0
+local MINOR = major == 1 and (tonumber((minecheck.minecraftVersion():match("^%d+%.(%d+)")) or "") or 0) or 999
 
 -- 1.4.7 opens on its tutorial card ("Press 'E' to open your inventory.") and queues it again on
 -- every tick until the step is done, so it sits over every frame a scene captures. It is not an
