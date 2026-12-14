@@ -2739,11 +2739,12 @@ public final class LuaMinecheck {
               signY = (int) Math.floor(p[1]);
               signZ = (int) Math.floor(p[2]);
               // Click the sign first: the server only accepts a save from the player it let edit
-              // the
-              // sign, and that grant is what the block-use path sets. The client-side screen never
-              // tells the server. A line whose use path does not reach the editor gets the screen
-              // opened below instead.
-              client.lookAt(p[0], p[1], p[2]);
+              // the sign, and that grant is what the block-use path sets. The client-side screen
+              // never tells the server. A line whose use path does not reach the editor gets the
+              // screen opened below instead. Aim at the block's centre, not its corner: a sign's
+              // thin shape sits in the middle of the block, and a corner ray slips past it onto
+              // whatever stands behind.
+              client.lookAt(p[0] + 0.5, p[1] + 0.5, p[2] + 0.5);
               onClientThread(() -> client.useItemOnTarget());
               clicked = true;
               signFallbackAt = clock.getAsLong() + SIGN_FALLBACK_MILLIS;
