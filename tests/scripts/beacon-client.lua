@@ -256,6 +256,11 @@ local beside = minecheck.waitFor(function()
   return pl ~= nil and math.floor(pl.pos.y) == by
 end, 10)
 check(beside, "client stepped off the beacon beside the sign")
+-- The server drops block interactions while it is still waiting for the client to confirm the
+-- teleport, and the confirm is a packet behind the client's position update. Give it a moment
+-- before clicking the sign; otherwise the click is silently ignored and only the client-side
+-- editor opens, which has no permission to save.
+minecheck.sleep(1)
 
 -- The editor is opened through the harness: `openScreen("sign", pos)` clicks the sign so the
 -- server opens it (and sets the edit grant 1.21.11 requires before it takes a save), then falls
