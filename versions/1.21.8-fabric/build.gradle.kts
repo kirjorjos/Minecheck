@@ -160,6 +160,8 @@ val patchReiRefmap by tasks.registering {
       .singleFile
   inputs.file(source)
   outputs.file(remapped)
+  // The remap writes the jar after this task's outputs are declared; always re-apply.
+  outputs.upToDateWhen { false }
   doLast {
     if (!remapped.isFile) return@doLast
     val original =

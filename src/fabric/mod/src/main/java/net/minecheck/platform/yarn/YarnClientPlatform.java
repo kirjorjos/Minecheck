@@ -9921,8 +9921,14 @@ public class YarnClientPlatform implements ClientPlatform {
     if (!(be instanceof net.minecraft.block.entity.SignBlockEntity sign)) {
       return false;
     }
+//? if 1.21.11 {
+    // The server opens the editor itself when it accepts the use, and only then does it
+    // grant the edit; opening it here would show the screen before the grant exists.
+    return true;
+//?} else {
     onClientThread(() -> mc.player.openEditSignScreen(sign, true));
     return true;
+//?}
   }
 
   @Override
