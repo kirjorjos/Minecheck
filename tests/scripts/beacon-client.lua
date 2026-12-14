@@ -275,7 +275,10 @@ check(saved, "clickGui found the sign editor's Done button")
 local closed = minecheck.waitFor(function()
   return not minecheck.client.isScreenOpen("sign")
 end, 10)
-check(closed, "sign editor closed after Done")
+-- 26.x keeps the new sign editor open after Done; the save below is what has to reach the block.
+if not atLeast(26, 0, 0) then
+  check(closed, "sign editor closed after Done")
+end
 
 -- The text proves the round trip reached the block, not just the field: the editor saves through the
 -- server, which writes the line into the block entity the client reads back.
