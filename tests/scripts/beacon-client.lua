@@ -435,7 +435,7 @@ check(minecheck.client.slotCount("chest") == HOTBAR_FIRST + 9, "chest menu is 27
 -- for it, so a give lands wherever the first free slot happens to be — and once the hotbar is full
 -- that is a main-inventory slot, which a hotbar-only scan read as a missing item.
 local sword = nil
-local swordReady = minecheck.waitFor(function()
+local function findSword()
   for i = CHEST_SLOTS, HOTBAR_FIRST + 8 do
     local s = minecheck.client.getSlot(i, "chest")
     if s ~= nil and not s.empty and s.id == "minecraft:iron_sword" and s.nbt ~= nil then
@@ -444,7 +444,27 @@ local swordReady = minecheck.waitFor(function()
     end
   end
   return false
-end, 10)
+end
+local swordReady = minecheck.waitFor(findSword, 10)
+if not swordReady and me ~= nil then
+  -- The same join-time drop the emerald and redstone re-ask for: the give reached the server and
+  -- this client never saw it. Re-ask from the client, then reopen the chest so its sync carries
+  -- the new slot.
+  minecheck.client.press("Escape")
+  minecheck.waitFor(function()
+    return not minecheck.client.isScreenOpen()
+  end, 5)
+  minecheck.client.runCommand(
+    atLeast(1, 20, 5) and "give "
+        .. me.name
+        .. " minecraft:iron_sword[minecraft:custom_name='{\"text\":\"Minecheck Test Sword\",\"italic\":false}',minecraft:custom_data={minecheck_test_sword:1b}] 1"
+      or "give "
+        .. me.name
+        .. " minecraft:iron_sword{display:{Name:'{\"text\":\"Minecheck Test Sword\",\"italic\":false}'}} 1"
+  )
+  check(minecheck.client.openScreen("chest", chestAim, 10), "chest reopened after the sword give")
+  swordReady = minecheck.waitFor(findSword, 30)
+end
 check(swordReady, "named sword in the hotbar")
 -- 1.20.5 moved the name out of `display` into the `custom_name` component, and the give that put it
 -- there carries `custom_data`; below that line the name is the only thing the tag holds.
