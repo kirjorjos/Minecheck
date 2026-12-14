@@ -35,8 +35,10 @@ import net.minecheck.platform.yarn.YarnClientPlatform;
 import net.minecheck.platform.yarn.YarnServerNetworkPlatform;
 import net.minecheck.platform.yarn.YarnServerPlatform;
 //?}
-//? if 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
+//? if 1.21.4 || 1.21.11 {
 import net.minecheck.platform.yarn.ReiRecipeViewer;
+//?}
+//? if 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
 import net.minecheck.platform.yarn.YarnClientNetworkPlatform;
 import net.minecheck.platform.yarn.YarnClientPlatform;
 import net.minecheck.platform.yarn.YarnServerNetworkPlatform;
@@ -83,7 +85,7 @@ public class FabricEntrypoint implements ModInitializer {
       viewers.add(new ReiRecipeViewer());
     }
 //?}
-//? if 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
+//? if 1.21.4 || 1.21.11 {
     if (!server && loader.isModLoaded("roughlyenoughitems")) {
       viewers.add(new ReiRecipeViewer());
     }

@@ -50,12 +50,10 @@ val mcNext =
   }
 
 // 1.21.10 publishes no Fabric build of EMI or JEI, so REI is the one viewer this node installs.
-val reiVersion = "21.9.813+fabric"
 
 // REI does not declare these in its fabric.mod.json, but its own bytecode references them
 // (`dev/architectury/**`, `me/shedaniel/clothconfig2/**`), so they must be loaded at runtime.
 val clothConfigVersion = "20.0.149+fabric"
-val architecturyVersion = "18.0.8+fabric"
 
 unimined.minecraft {
   version(mcVersion)
@@ -135,63 +133,11 @@ dependencies {
 
   testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
   add("modImplementation", "net.fabricmc.fabric-api:fabric-api:0.138.4+1.21.10")
-  // REI's 21.9.813 mixin names an unqualified `encode` that tiny-remapper's extension resolves to
-  // the synthetic bridge; the patchReiRefmap task puts REI's own refmap back after the remap.
-  add("modImplementation", "maven.modrinth:rei:$reiVersion") { isTransitive = false }
-  add("modImplementation", "maven.modrinth:cloth-config:$clothConfigVersion") {
-    isTransitive = false
-  }
-  add("modImplementation", "maven.modrinth:architectury-api:$architecturyVersion") {
-    isTransitive = false
-  }
   // A plain library (no Minecraft classes), so it goes on the classpath rather than through
   // unimined's mod remapping; the development loader still discovers it by its fabric.mod.json.
   implementation(files(basicMathJar).builtBy(extractBasicMath))
 }
 
-// tiny-remapper's mixin extension is required for Fabric API's unqualified selectors, but it
-// resolves REI's unqualified `encode` to the synthetic bridge. Put REI's own refmap back after
-// the remap so the mixin targets the real method.
-val patchReiRefmap by tasks.registering {
-  val refmap = "RoughlyEnoughItems-fabric-refmap.json"
-  val remapped =
-    layout.projectDirectory
-      .file(".gradle/unimined/local/modTransform/rei-$reiVersion-mapped-yarn.jar")
-      .asFile
-  // The remap writes the jar after this task's outputs are declared; always re-apply.
-  outputs.upToDateWhen { false }
-  doLast {
-    if (!remapped.isFile) return@doLast
-    val entries = linkedMapOf<String, ByteArray>()
-    ZipFile(remapped).use { zip ->
-      for (entry in zip.entries()) {
-        entries[entry.name] = zip.getInputStream(entry).readBytes()
-      }
-    }
-    val text = entries[refmap]?.toString(Charsets.UTF_8) ?: return@doLast
-    // REI names the packet callback `encode` unqualified; the extension resolves it to the
-    // synthetic encode(Object) bridge, which no target has, so the injection scans 0 methods.
-    // Dropping the entry leaves Mixin to find `encode` by name, which the handler has.
-    val cleaned =
-      text
-        .replace(Regex("\"encode\"\\s*:\\s*\"[^\"]*\"\\s*,?"), "")
-        .replace(Regex(",\\s*}"), "}")
-    if (cleaned == text) return@doLast
-    entries[refmap] = cleaned.toByteArray(Charsets.UTF_8)
-    val tmp = File(remapped.parentFile, remapped.name + ".tmp")
-    ZipOutputStream(tmp.outputStream()).use { out ->
-      for ((name, bytes) in entries) {
-        out.putNextEntry(ZipEntry(name))
-        out.write(bytes)
-        out.closeEntry()
-      }
-    }
-    tmp.renameTo(remapped)
-  }
-}
-tasks.matching { it.name.contains("test") || it.name.startsWith("run") }.configureEach {
-  dependsOn(patchReiRefmap)
-}
 
 tasks.shadowJar {
   configurations = listOf(project.configurations.runtimeClasspath.get())
