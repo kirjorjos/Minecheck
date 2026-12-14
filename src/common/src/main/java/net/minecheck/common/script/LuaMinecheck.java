@@ -2705,6 +2705,13 @@ public final class LuaMinecheck {
      */
     private static final long SIGN_FALLBACK_MILLIS = 2_000;
 
+    /**
+     * How long the sign click waits for the crosshair to land on the sign. Its thin shape sits in
+     * the middle of the block, so a click made in the same breath as the rotation can miss it and
+     * land on whatever stands behind; the wait is the same one the container screens use.
+     */
+    private static final long SIGN_AIM_GRACE_MILLIS = 2_000;
+
     @Override
     public Varargs invoke(Varargs args) {
       requireClient();
@@ -2741,13 +2748,15 @@ public final class LuaMinecheck {
               // Click the sign first: the server only accepts a save from the player it let edit
               // the sign, and that grant is what the block-use path sets. The client-side screen
               // never tells the server. A line whose use path does not reach the editor gets the
-              // screen opened below instead. Aim at the block's centre, not its corner: a sign's
-              // thin shape sits in the middle of the block, and a corner ray slips past it onto
-              // whatever stands behind.
+              // screen opened by the fallback below. Aim at the block's centre, not its corner: a
+              // sign's thin shape sits in the middle of the block, and a corner ray slips past it
+              // onto whatever stands behind. The click is left to the loop below, so it waits for
+              // the crosshair to land on the sign like the container clicks do.
+              aimX = signX;
+              aimY = signY;
+              aimZ = signZ;
+              aimDeadline = Math.min(deadline, clock.getAsLong() + SIGN_AIM_GRACE_MILLIS);
               client.lookAt(p[0] + 0.5, p[1] + 0.5, p[2] + 0.5);
-              onClientThread(() -> client.useItemOnTarget());
-              clicked = true;
-              signFallbackAt = clock.getAsLong() + SIGN_FALLBACK_MILLIS;
             } else if (!pos.isnil()) {
               double[] p = parsePos(pos);
               aimX = (int) Math.floor(p[0]);
@@ -2761,18 +2770,21 @@ public final class LuaMinecheck {
           if (client.isScreenOpen(id)) {
             return LuaValue.TRUE;
           }
+          if (!id.equals("inventory")
+              && !clicked
+              && aimReadyToClick(aimX, aimY, aimZ, aimDeadline)) {
+            onClientThread(() -> client.useItemOnTarget());
+            clicked = true;
+            if (id.equals("sign")) {
+              signFallbackAt = clock.getAsLong() + SIGN_FALLBACK_MILLIS;
+            }
+          }
           if (id.equals("sign") && clicked && signX != null && clock.getAsLong() > signFallbackAt) {
             if (!client.openSignEditor(
                 new net.minecheck.platform.api.BlockPosition(signX, signY, signZ))) {
               return LuaValue.FALSE;
             }
             signX = null;
-          }
-          if (!id.equals("inventory")
-              && !clicked
-              && aimReadyToClick(aimX, aimY, aimZ, aimDeadline)) {
-            onClientThread(() -> client.useItemOnTarget());
-            clicked = true;
           }
           if (clock.getAsLong() > deadline) {
             return LuaValue.FALSE;
