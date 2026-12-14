@@ -1,6 +1,8 @@
 import java.io.File
 import java.io.FileInputStream
+import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import net.minecheck.gradle.LaunchDescriptor
 
 plugins {
@@ -59,6 +61,14 @@ unimined.minecraft {
   version(mcVersion)
   mappings { yarn(1) }
   fabric { loader("0.16.14") }
+  mods {
+    modImplementation {
+      // Unimined 1.x remaps @Mixin/@Shadow/@Overwrite in a mod jar but leaves @Inject/@At
+      // selectors to a refmap, which Fabric API stopped shipping at 0.128.2+1.21.6. Register
+      // tiny-remapper's own mixin extension so the selectors are remapped with the jar.
+      remapper { extension(net.fabricmc.tinyremapper.extension.mixin.MixinExtension()) }
+    }
+  }
   defaultRemapJar = false
 }
 
@@ -119,6 +129,8 @@ dependencies {
 
   testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
   add("modImplementation", "net.fabricmc.fabric-api:fabric-api:0.128.2+1.21.6")
+  // REI's 20.0.811 mixin names an unqualified `encode` that tiny-remapper's extension resolves to
+  // the synthetic bridge; the patchReiRefmap task puts REI's own refmap back after the remap.
   add("modImplementation", "maven.modrinth:rei:$reiVersion") { isTransitive = false }
   add("modImplementation", "maven.modrinth:cloth-config:$clothConfigVersion") {
     isTransitive = false
@@ -129,6 +141,47 @@ dependencies {
   // A plain library (no Minecraft classes), so it goes on the classpath rather than through
   // unimined's mod remapping; the development loader still discovers it by its fabric.mod.json.
   implementation(files(basicMathJar).builtBy(extractBasicMath))
+}
+
+// tiny-remapper's mixin extension is required for Fabric API's unqualified selectors, but it
+// resolves REI's unqualified `encode` to the synthetic bridge. Put REI's own refmap back after
+// the remap so the mixin targets the real method.
+val patchReiRefmap by tasks.registering {
+  val refmap = "RoughlyEnoughItems-fabric-refmap.json"
+  val remapped =
+    layout.projectDirectory
+      .file(".gradle/unimined/local/modTransform/rei-$reiVersion-mapped-yarn.jar")
+      .asFile
+  val source =
+    configurations
+      .detachedConfiguration(
+        dependencies.create("maven.modrinth:rei:$reiVersion") { isTransitive = false }
+      )
+      .singleFile
+  inputs.file(source)
+  outputs.file(remapped)
+  doLast {
+    if (!remapped.isFile) return@doLast
+    val original =
+      ZipFile(source).use { zip ->
+        val entry = zip.getEntry(refmap) ?: return@doLast
+        zip.getInputStream(entry).readBytes()
+      }
+    val tmp = File(remapped.parentFile, remapped.name + ".tmp")
+    ZipOutputStream(tmp.outputStream()).use { out ->
+      ZipFile(remapped).use { zip ->
+        for (entry in zip.entries()) {
+          out.putNextEntry(ZipEntry(entry.name))
+          if (entry.name == refmap) out.write(original) else zip.getInputStream(entry).copyTo(out)
+          out.closeEntry()
+        }
+      }
+    }
+    tmp.renameTo(remapped)
+  }
+}
+tasks.matching { it.name.contains("test") || it.name.startsWith("run") }.configureEach {
+  dependsOn(patchReiRefmap)
 }
 
 tasks.shadowJar {

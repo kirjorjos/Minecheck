@@ -9065,10 +9065,19 @@ public class YarnClientPlatform implements ClientPlatform {
     }
     net.minecraft.util.hit.HitResult hit = mc.player.raycast(5.0, 1.0F, false);
     if (hit.getType() == net.minecraft.util.hit.HitResult.Type.BLOCK) {
+      // 1.21.11's sign refuses the edit grant to a sneaking player; a use sent while the key is
+      // still down reaches the server as a sneak and the save is rejected. Stand up for the use.
+      boolean sneaking = mc.player.isSneaking();
+      if (sneaking) {
+        mc.player.setSneaking(false);
+      }
       mc.interactionManager.interactBlock(
           mc.player,
           net.minecraft.util.Hand.MAIN_HAND,
           (net.minecraft.util.hit.BlockHitResult) hit);
+      if (sneaking) {
+        mc.player.setSneaking(true);
+      }
     }
   }
 
@@ -9198,10 +9207,19 @@ public class YarnClientPlatform implements ClientPlatform {
     }
     net.minecraft.util.hit.HitResult hit = mc.player.raycast(5.0, 1.0F, false);
     if (hit.getType() == net.minecraft.util.hit.HitResult.Type.BLOCK) {
+      // 1.21.11's sign refuses the edit grant to a sneaking player; a use sent while the key is
+      // still down reaches the server as a sneak and the save is rejected. Stand up for the use.
+      boolean sneaking = mc.player.isSneaking();
+      if (sneaking) {
+        mc.player.setSneaking(false);
+      }
       mc.interactionManager.interactBlock(
           mc.player,
           net.minecraft.util.Hand.MAIN_HAND,
           (net.minecraft.util.hit.BlockHitResult) hit);
+      if (sneaking) {
+        mc.player.setSneaking(true);
+      }
     }
   }
 
@@ -9331,10 +9349,19 @@ public class YarnClientPlatform implements ClientPlatform {
     }
     net.minecraft.util.hit.HitResult hit = mc.player.raycast(5.0, 1.0F, false);
     if (hit.getType() == net.minecraft.util.hit.HitResult.Type.BLOCK) {
+      // 1.21.11's sign refuses the edit grant to a sneaking player; a use sent while the key is
+      // still down reaches the server as a sneak and the save is rejected. Stand up for the use.
+      boolean sneaking = mc.player.isSneaking();
+      if (sneaking) {
+        mc.player.setSneaking(false);
+      }
       mc.interactionManager.interactBlock(
           mc.player,
           net.minecraft.util.Hand.MAIN_HAND,
           (net.minecraft.util.hit.BlockHitResult) hit);
+      if (sneaking) {
+        mc.player.setSneaking(true);
+      }
     }
   }
 
@@ -9464,10 +9491,19 @@ public class YarnClientPlatform implements ClientPlatform {
     }
     net.minecraft.util.hit.HitResult hit = mc.player.raycast(5.0, 1.0F, false);
     if (hit.getType() == net.minecraft.util.hit.HitResult.Type.BLOCK) {
+      // 1.21.11's sign refuses the edit grant to a sneaking player; a use sent while the key is
+      // still down reaches the server as a sneak and the save is rejected. Stand up for the use.
+      boolean sneaking = mc.player.isSneaking();
+      if (sneaking) {
+        mc.player.setSneaking(false);
+      }
       mc.interactionManager.interactBlock(
           mc.player,
           net.minecraft.util.Hand.MAIN_HAND,
           (net.minecraft.util.hit.BlockHitResult) hit);
+      if (sneaking) {
+        mc.player.setSneaking(true);
+      }
     }
   }
 
@@ -9602,10 +9638,19 @@ public class YarnClientPlatform implements ClientPlatform {
     }
     net.minecraft.util.hit.HitResult hit = mc.player.raycast(5.0, 1.0F, false);
     if (hit.getType() == net.minecraft.util.hit.HitResult.Type.BLOCK) {
+      // 1.21.11's sign refuses the edit grant to a sneaking player; a use sent while the key is
+      // still down reaches the server as a sneak and the save is rejected. Stand up for the use.
+      boolean sneaking = mc.player.isSneaking();
+      if (sneaking) {
+        mc.player.setSneaking(false);
+      }
       mc.interactionManager.interactBlock(
           mc.player,
           net.minecraft.util.Hand.MAIN_HAND,
           (net.minecraft.util.hit.BlockHitResult) hit);
+      if (sneaking) {
+        mc.player.setSneaking(true);
+      }
     }
   }
 
