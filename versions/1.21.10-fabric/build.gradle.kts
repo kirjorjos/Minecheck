@@ -158,31 +158,32 @@ val patchReiRefmap by tasks.registering {
     layout.projectDirectory
       .file(".gradle/unimined/local/modTransform/rei-$reiVersion-mapped-yarn.jar")
       .asFile
-  val source =
-    configurations
-      .detachedConfiguration(
-        dependencies.create("maven.modrinth:rei:$reiVersion") { isTransitive = false }
-      )
-      .singleFile
-  inputs.file(source)
-  outputs.file(remapped)
   // The remap writes the jar after this task's outputs are declared; always re-apply.
   outputs.upToDateWhen { false }
   doLast {
     if (!remapped.isFile) return@doLast
-    val original =
-      ZipFile(source).use { zip ->
-        val entry = zip.getEntry(refmap) ?: return@doLast
-        zip.getInputStream(entry).readBytes()
+    val entries = linkedMapOf<String, ByteArray>()
+    ZipFile(remapped).use { zip ->
+      for (entry in zip.entries()) {
+        entries[entry.name] = zip.getInputStream(entry).readBytes()
       }
+    }
+    val text = entries[refmap]?.toString(Charsets.UTF_8) ?: return@doLast
+    // REI names the packet callback `encode` unqualified; the extension resolves it to the
+    // synthetic encode(Object) bridge, which no target has, so the injection scans 0 methods.
+    // Dropping the entry leaves Mixin to find `encode` by name, which the handler has.
+    val cleaned =
+      text
+        .replace(Regex("\"encode\"\\s*:\\s*\"[^\"]*\"\\s*,?"), "")
+        .replace(Regex(",\\s*}"), "}")
+    if (cleaned == text) return@doLast
+    entries[refmap] = cleaned.toByteArray(Charsets.UTF_8)
     val tmp = File(remapped.parentFile, remapped.name + ".tmp")
     ZipOutputStream(tmp.outputStream()).use { out ->
-      ZipFile(remapped).use { zip ->
-        for (entry in zip.entries()) {
-          out.putNextEntry(ZipEntry(entry.name))
-          if (entry.name == refmap) out.write(original) else zip.getInputStream(entry).copyTo(out)
-          out.closeEntry()
-        }
+      for ((name, bytes) in entries) {
+        out.putNextEntry(ZipEntry(name))
+        out.write(bytes)
+        out.closeEntry()
       }
     }
     tmp.renameTo(remapped)
