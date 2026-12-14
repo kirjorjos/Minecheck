@@ -1753,9 +1753,9 @@ public final class LuaMinecheck {
   }
 
   /**
-   * True from 1.21.11 on: a sign save is only accepted from the player the server let edit the
-   * sign, so the harness has to click the block (the block-use path sets that grant) instead of
-   * opening the editor client-side. Earlier lines have no such check.
+   * True from 1.21.6 on: a sign save is only accepted from the player the server let edit the sign,
+   * so the harness has to click the block (the block-use path sets that grant) instead of opening
+   * the editor client-side. Earlier lines have no such check.
    */
   private static boolean needsSignGrant(String version) {
     try {
@@ -1772,7 +1772,7 @@ public final class LuaMinecheck {
         return false;
       }
       int patch = parts.length > 2 ? Integer.parseInt(parts[2]) : 0;
-      return patch >= 11;
+      return patch >= 6;
     } catch (RuntimeException e) {
       return true;
     }
