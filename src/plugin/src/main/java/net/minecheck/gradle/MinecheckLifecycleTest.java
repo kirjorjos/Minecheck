@@ -1234,6 +1234,10 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
     StringBuilder sb = new StringBuilder();
     sb.append("level-name=").append(world()).append('\n');
     sb.append("online-mode=false\n");
+    // A dev server exists to be joined. A stale profile or a new version's default must not turn
+    // the client away as "not whitelisted", which the harness can only retry until it times out.
+    sb.append("white-list=false\n");
+    sb.append("enforce-whitelist=false\n");
     sb.append("server-port=").append(port()).append('\n');
     sb.append("enforce-secure-profile=false\n");
     // The same superflat world the client-side scripts create by hand. The suites place blocks,
