@@ -10438,7 +10438,7 @@ public class YarnClientPlatform implements ClientPlatform {
       return null;
     }
     if (el instanceof net.minecraft.nbt.NbtString s) {
-      return s.asString();
+      return nbtString(s);
     }
     if (el instanceof net.minecraft.nbt.AbstractNbtNumber n) {
       if (el instanceof net.minecraft.nbt.NbtLong l) {
@@ -10489,6 +10489,16 @@ public class YarnClientPlatform implements ClientPlatform {
     return null;
   }
 
+//?}
+//? if 1.21 || 1.21.1 || 1.21.4 {
+  private static String nbtString(net.minecraft.nbt.NbtString s) {
+    return s.asString();
+  }
+//?}
+//? if 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
+  private static String nbtString(net.minecraft.nbt.NbtString s) {
+    return s.asString().orElse("");
+  }
 //?}
   private static GameMode gameMode(String name) {
     return switch (name.toLowerCase()) {
