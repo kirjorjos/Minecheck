@@ -5858,6 +5858,7 @@ public class YarnClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -6035,6 +6036,7 @@ public class YarnClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -6208,6 +6210,7 @@ public class YarnClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -6381,6 +6384,7 @@ public class YarnClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -6555,6 +6559,7 @@ public class YarnClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -6734,6 +6739,7 @@ public class YarnClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -6915,6 +6921,7 @@ public class YarnClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -7098,6 +7105,7 @@ public class YarnClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -7298,6 +7306,7 @@ public class YarnClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -7498,6 +7507,7 @@ public class YarnClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -9055,10 +9065,19 @@ public class YarnClientPlatform implements ClientPlatform {
     }
     net.minecraft.util.hit.HitResult hit = mc.player.raycast(5.0, 1.0F, false);
     if (hit.getType() == net.minecraft.util.hit.HitResult.Type.BLOCK) {
+      // 1.21.11's sign refuses the edit grant to a sneaking player; a use sent while the key is
+      // still down reaches the server as a sneak and the save is rejected. Stand up for the use.
+      boolean sneaking = mc.player.isSneaking();
+      if (sneaking) {
+        mc.player.setSneaking(false);
+      }
       mc.interactionManager.interactBlock(
           mc.player,
           net.minecraft.util.Hand.MAIN_HAND,
           (net.minecraft.util.hit.BlockHitResult) hit);
+      if (sneaking) {
+        mc.player.setSneaking(true);
+      }
     }
   }
 
@@ -9188,10 +9207,19 @@ public class YarnClientPlatform implements ClientPlatform {
     }
     net.minecraft.util.hit.HitResult hit = mc.player.raycast(5.0, 1.0F, false);
     if (hit.getType() == net.minecraft.util.hit.HitResult.Type.BLOCK) {
+      // 1.21.11's sign refuses the edit grant to a sneaking player; a use sent while the key is
+      // still down reaches the server as a sneak and the save is rejected. Stand up for the use.
+      boolean sneaking = mc.player.isSneaking();
+      if (sneaking) {
+        mc.player.setSneaking(false);
+      }
       mc.interactionManager.interactBlock(
           mc.player,
           net.minecraft.util.Hand.MAIN_HAND,
           (net.minecraft.util.hit.BlockHitResult) hit);
+      if (sneaking) {
+        mc.player.setSneaking(true);
+      }
     }
   }
 
@@ -9321,10 +9349,19 @@ public class YarnClientPlatform implements ClientPlatform {
     }
     net.minecraft.util.hit.HitResult hit = mc.player.raycast(5.0, 1.0F, false);
     if (hit.getType() == net.minecraft.util.hit.HitResult.Type.BLOCK) {
+      // 1.21.11's sign refuses the edit grant to a sneaking player; a use sent while the key is
+      // still down reaches the server as a sneak and the save is rejected. Stand up for the use.
+      boolean sneaking = mc.player.isSneaking();
+      if (sneaking) {
+        mc.player.setSneaking(false);
+      }
       mc.interactionManager.interactBlock(
           mc.player,
           net.minecraft.util.Hand.MAIN_HAND,
           (net.minecraft.util.hit.BlockHitResult) hit);
+      if (sneaking) {
+        mc.player.setSneaking(true);
+      }
     }
   }
 
@@ -9454,10 +9491,19 @@ public class YarnClientPlatform implements ClientPlatform {
     }
     net.minecraft.util.hit.HitResult hit = mc.player.raycast(5.0, 1.0F, false);
     if (hit.getType() == net.minecraft.util.hit.HitResult.Type.BLOCK) {
+      // 1.21.11's sign refuses the edit grant to a sneaking player; a use sent while the key is
+      // still down reaches the server as a sneak and the save is rejected. Stand up for the use.
+      boolean sneaking = mc.player.isSneaking();
+      if (sneaking) {
+        mc.player.setSneaking(false);
+      }
       mc.interactionManager.interactBlock(
           mc.player,
           net.minecraft.util.Hand.MAIN_HAND,
           (net.minecraft.util.hit.BlockHitResult) hit);
+      if (sneaking) {
+        mc.player.setSneaking(true);
+      }
     }
   }
 
@@ -9592,10 +9638,19 @@ public class YarnClientPlatform implements ClientPlatform {
     }
     net.minecraft.util.hit.HitResult hit = mc.player.raycast(5.0, 1.0F, false);
     if (hit.getType() == net.minecraft.util.hit.HitResult.Type.BLOCK) {
+      // 1.21.11's sign refuses the edit grant to a sneaking player; a use sent while the key is
+      // still down reaches the server as a sneak and the save is rejected. Stand up for the use.
+      boolean sneaking = mc.player.isSneaking();
+      if (sneaking) {
+        mc.player.setSneaking(false);
+      }
       mc.interactionManager.interactBlock(
           mc.player,
           net.minecraft.util.Hand.MAIN_HAND,
           (net.minecraft.util.hit.BlockHitResult) hit);
+      if (sneaking) {
+        mc.player.setSneaking(true);
+      }
     }
   }
 
@@ -9866,6 +9921,9 @@ public class YarnClientPlatform implements ClientPlatform {
     if (!(be instanceof net.minecraft.block.entity.SignBlockEntity sign)) {
       return false;
     }
+    // The use already clicked the block, so the server has granted the edit; opening the screen
+    // client-side mirrors the Forge/NeoForge path and keeps the typed text out of a screen that
+    // the server's own editor packet may replace mid-edit.
     onClientThread(() -> mc.player.openEditSignScreen(sign, true));
     return true;
   }
@@ -10380,7 +10438,7 @@ public class YarnClientPlatform implements ClientPlatform {
       return null;
     }
     if (el instanceof net.minecraft.nbt.NbtString s) {
-      return s.asString();
+      return nbtString(s);
     }
     if (el instanceof net.minecraft.nbt.AbstractNbtNumber n) {
       if (el instanceof net.minecraft.nbt.NbtLong l) {
@@ -10431,6 +10489,16 @@ public class YarnClientPlatform implements ClientPlatform {
     return null;
   }
 
+//?}
+//? if 1.21 || 1.21.1 || 1.21.4 {
+  private static String nbtString(net.minecraft.nbt.NbtString s) {
+    return s.asString();
+  }
+//?}
+//? if 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
+  private static String nbtString(net.minecraft.nbt.NbtString s) {
+    return s.asString().orElse("");
+  }
 //?}
   private static GameMode gameMode(String name) {
     return switch (name.toLowerCase()) {

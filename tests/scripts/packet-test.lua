@@ -53,7 +53,8 @@ minecheck.expect(
 -- payloads typed, so Fabric/Quilt have no receiver to install for a channel whose owning mod
 -- registered no codec, and only the frame tap can see it there.
 local taps = minecheck.isModLoaded("forge") or minecheck.isModLoaded("neoforge")
-local typedPayloads = (tonumber((minecheck.minecraftVersion():match("^%d+%.(%d+)")) or "") or 0) >= 21
+local major = tonumber((minecheck.minecraftVersion():match("^(%d+)")) or "") or 0
+local typedPayloads = major > 1 or (tonumber((minecheck.minecraftVersion():match("^%d+%.(%d+)")) or "") or 0) >= 21
 local observed = minecheck.watchPacketChannel("other-mod:test")
 if typedPayloads then
   minecheck.expect(observed == taps, "a free foreign channel is observable only through the frame tap")

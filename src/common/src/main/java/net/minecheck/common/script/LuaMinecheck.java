@@ -1752,6 +1752,32 @@ public final class LuaMinecheck {
     }
   }
 
+  /**
+   * True from 1.21.6 on: a sign save is only accepted from the player the server let edit the sign,
+   * so the harness has to click the block (the block-use path sets that grant) instead of opening
+   * the editor client-side. Earlier lines have no such check.
+   */
+  private static boolean needsSignGrant(String version) {
+    try {
+      String[] parts = version.split("\\.");
+      int major = Integer.parseInt(parts[0]);
+      if (major > 1) {
+        return true;
+      }
+      if (major != 1 || parts.length < 2) {
+        return false;
+      }
+      int minor = Integer.parseInt(parts[1]);
+      if (minor != 21) {
+        return false;
+      }
+      int patch = parts.length > 2 ? Integer.parseInt(parts[2]) : 0;
+      return patch >= 6;
+    } catch (RuntimeException e) {
+      return true;
+    }
+  }
+
   private void sleepTicks(int ticks) {
     for (int i = 0; i < ticks; i++) {
       globals.yield(LuaValue.NIL);
@@ -2698,6 +2724,23 @@ public final class LuaMinecheck {
      */
     private static final long AIM_GRACE_MILLIS = 5_000;
 
+    /**
+     * How long the sign's server-side click is given to open the editor before the harness opens
+     * the client-side one itself. A local server answers well inside this; the fallback is for
+     * lines whose block-use path never reaches the editor.
+     */
+    private static final long SIGN_FALLBACK_MILLIS = 3_000;
+
+    /**
+     * How long the sign click waits for the crosshair to land on the sign. Its thin shape sits in
+     * the middle of the block, so a click made in the same breath as the rotation can miss it and
+     * land on whatever stands behind; the wait is the same one the container screens use.
+     */
+    private static final long SIGN_AIM_GRACE_MILLIS = 2_000;
+
+    /** How often the sign use is retried while its editor has not arrived. */
+    private static final long SIGN_RETRY_MILLIS = 750;
+
     @Override
     public Varargs invoke(Varargs args) {
       requireClient();
@@ -2711,6 +2754,12 @@ public final class LuaMinecheck {
       Integer aimY = null;
       Integer aimZ = null;
       long aimDeadline = 0;
+      // The sign whose click was sent, and when to open its editor client-side if nothing arrived.
+      Integer signX = null;
+      Integer signY = null;
+      Integer signZ = null;
+      long signFallbackAt = 0;
+      long nextSignClickAt = 0;
       try {
         while (true) {
           if (!initiated) {
@@ -2719,23 +2768,36 @@ public final class LuaMinecheck {
               globals.yield(LuaValue.NIL);
               client.keyUp("key.inventory");
             } else if (id.equals("sign")) {
-              // A sign's editor is opened by the client itself: the block-use path does not reach
-              // it
-              // on every version, so asking for the screen directly is what keeps one script
-              // working
-              // across the lines. `clicked` stays true so the loop below never synthesizes a click.
               if (pos.isnil()) {
                 return LuaValue.FALSE;
               }
               double[] p = parsePos(pos);
-              aimX = (int) Math.floor(p[0]);
-              aimY = (int) Math.floor(p[1]);
-              aimZ = (int) Math.floor(p[2]);
-              if (!client.openSignEditor(
-                  new net.minecheck.platform.api.BlockPosition(aimX, aimY, aimZ))) {
-                return LuaValue.FALSE;
+              signX = (int) Math.floor(p[0]);
+              signY = (int) Math.floor(p[1]);
+              signZ = (int) Math.floor(p[2]);
+              if (!needsSignGrant(services.minecraftVersion())) {
+                // Before 1.21.11 the client's own editor saves fine; opening it directly keeps
+                // the old behavior on lines that have no server-side grant to set.
+                if (!client.openSignEditor(
+                    new net.minecheck.platform.api.BlockPosition(signX, signY, signZ))) {
+                  return LuaValue.FALSE;
+                }
+                clicked = true;
+                signX = null;
+              } else {
+                // Click the sign first: the server only accepts a save from the player it let edit
+                // the sign, and that grant is what the block-use path sets. The client-side screen
+                // never tells the server. A line whose use path does not reach the editor gets the
+                // screen opened by the fallback below. Aim at the block's centre, not its corner:
+                // a sign's thin shape sits in the middle of the block, and a corner ray slips past
+                // it onto whatever stands behind. The click is left to the loop below, so it waits
+                // for the crosshair to land on the sign like the container clicks do.
+                aimX = signX;
+                aimY = signY;
+                aimZ = signZ;
+                aimDeadline = Math.min(deadline, clock.getAsLong() + SIGN_AIM_GRACE_MILLIS);
+                client.lookAt(p[0] + 0.5, p[1] + 0.5, p[2] + 0.5);
               }
-              clicked = true;
             } else if (!pos.isnil()) {
               double[] p = parsePos(pos);
               aimX = (int) Math.floor(p[0]);
@@ -2754,6 +2816,27 @@ public final class LuaMinecheck {
               && aimReadyToClick(aimX, aimY, aimZ, aimDeadline)) {
             onClientThread(() -> client.useItemOnTarget());
             clicked = true;
+            if (id.equals("sign")) {
+              signFallbackAt = clock.getAsLong() + SIGN_FALLBACK_MILLIS;
+              nextSignClickAt = clock.getAsLong() + SIGN_RETRY_MILLIS;
+            }
+          }
+          if (id.equals("sign")
+              && clicked
+              && signX != null
+              && clock.getAsLong() < signFallbackAt
+              && clock.getAsLong() >= nextSignClickAt) {
+            // A dropped use (the server still awaiting a teleport, a click that raced the
+            // rotation) leaves no screen behind; ask again until the fallback opens one.
+            onClientThread(() -> client.useItemOnTarget());
+            nextSignClickAt = clock.getAsLong() + SIGN_RETRY_MILLIS;
+          }
+          if (id.equals("sign") && clicked && signX != null && clock.getAsLong() > signFallbackAt) {
+            if (!client.openSignEditor(
+                new net.minecheck.platform.api.BlockPosition(signX, signY, signZ))) {
+              return LuaValue.FALSE;
+            }
+            signX = null;
           }
           if (clock.getAsLong() > deadline) {
             return LuaValue.FALSE;
@@ -4944,7 +5027,7 @@ public final class LuaMinecheck {
     if (!tickClock.bound()) {
       throw new LuaError(action + ": this loader has no tick gate, so the clock cannot be owned");
     }
-    if (requireLive && !tickClock.running()) {
+    if (requireLive && !tickClock.running() && !tickClock.paused()) {
       throw new LuaError(
           action
               + ": no server tick has run in this process — the tick clock belongs to the server,"

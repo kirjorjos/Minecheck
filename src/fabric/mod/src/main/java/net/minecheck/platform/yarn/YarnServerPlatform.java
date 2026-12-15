@@ -7606,7 +7606,7 @@ public class YarnServerPlatform implements ServerPlatform {
       return null;
     }
     if (el instanceof net.minecraft.nbt.NbtString s) {
-      return s.asString();
+      return s.asString().orElse("");
     }
     if (el instanceof net.minecraft.nbt.AbstractNbtNumber n) {
       if (el instanceof net.minecraft.nbt.NbtLong l) {
@@ -8205,7 +8205,7 @@ public class YarnServerPlatform implements ServerPlatform {
       return null;
     }
     if (el instanceof net.minecraft.nbt.NbtString s) {
-      return s.asString();
+      return s.asString().orElse("");
     }
     if (el instanceof net.minecraft.nbt.AbstractNbtNumber n) {
       if (el instanceof net.minecraft.nbt.NbtLong l) {

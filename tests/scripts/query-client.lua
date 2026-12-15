@@ -22,9 +22,9 @@ end
 -- Client-side entity query. The server spawns a mob that never occurs naturally for this phase: a
 -- vex on 1.11 and later, a snow golem where the line predates it (one only exists when a player
 -- builds it), so the type is a handle the client can use to tell our target from worldgen mobs.
-local TARGET_TYPE = (tonumber((minecheck.minecraftVersion():match("^%d+%.(%d+)")) or "") or 0) < 11
-    and "minecraft:snow_golem"
-  or "minecraft:vex"
+local major = tonumber((minecheck.minecraftVersion():match("^(%d+)")) or "") or 0
+local minor = major == 1 and (tonumber((minecheck.minecraftVersion():match("^%d+%.(%d+)")) or "") or 0) or 999
+local TARGET_TYPE = minor < 11 and "minecraft:snow_golem" or "minecraft:vex"
 local targetId = nil
 local seen = minecheck.waitFor(function()
   local found = minecheck.client.findNearbyEntities(TARGET_TYPE)

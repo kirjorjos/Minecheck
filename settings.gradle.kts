@@ -120,7 +120,18 @@ fun nodesForTask(task: String): List<String>? {
 
   if (task == "testNodes") return allNodes.map { it.name }
 
-  if (task in setOf("checkModule", "spotlessCheck", "spotlessApply", "tasks", "projects", "help"))
+  if (
+    task in
+      setOf(
+        "checkModule",
+        "spotlessCheck",
+        "spotlessApply",
+        "syncScreenshotBaselines",
+        "tasks",
+        "projects",
+        "help",
+      )
+  )
     return emptyList()
 
   return null

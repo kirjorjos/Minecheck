@@ -1186,7 +1186,7 @@ public class FabricClientPlatform implements ClientPlatform {
             new net.minecraft.client.input.MouseButtonEvent(
                 widget.getX() + widget.getWidth() / 2.0,
                 widget.getY() + widget.getHeight() / 2.0,
-                new net.minecraft.client.input.MouseButtonInfo(0, 0)),
+                new net.minecraft.client.input.MouseButtonInfo(vanillaButton(0), 0)),
             false);
         return;
       }
@@ -1457,10 +1457,27 @@ public class FabricClientPlatform implements ClientPlatform {
   private static final int GLFW_PRESS = 1;
   private static final int GLFW_RELEASE = 0;
 
+  /** Maps the API's GLFW mouse numbering (0 left, 1 right, 2 middle) to this version's own. */
+  private static int vanillaButton(int button) {
+    return button;
+  }
+
 //?}
 //? if 26.3 {
   private static final int SDL_PRESSED = 1;
   private static final int SDL_RELEASED = 0;
+
+  /**
+   * Maps the API's GLFW mouse numbering (0 left, 1 right, 2 middle) to 26.3's SDL codes (1 left, 2
+   * middle, 3 right); key bindings already arrive in the SDL numbering and skip this.
+   */
+  private static int vanillaButton(int button) {
+    return switch (button) {
+      case 0 -> 1;
+      case 1 -> 3;
+      default -> button;
+    };
+  }
 
 //?}
   private InputConstants.Key resolveKey(String key) {
@@ -1553,11 +1570,18 @@ public class FabricClientPlatform implements ClientPlatform {
           try {
             Method m =
                 MouseHandler.class.getDeclaredMethod(
-                    "onPress", long.class, int.class, int.class, int.class);
+                    "onButton",
+                    long.class,
+                    net.minecraft.client.input.MouseButtonInfo.class,
+                    int.class);
             m.setAccessible(true);
             net.minecheck.platform.api.InjectedInput.begin();
             try {
-              m.invoke(mouse, handle, button, action, 0);
+              m.invoke(
+                  mouse,
+                  handle,
+                  new net.minecraft.client.input.MouseButtonInfo(button, 0),
+                  action);
             } finally {
               net.minecheck.platform.api.InjectedInput.end();
             }
@@ -1617,6 +1641,17 @@ public class FabricClientPlatform implements ClientPlatform {
     }
   }
 
+  @Override
+  public boolean mouseDown(int button) {
+    dispatchMouse(vanillaButton(button), SDL_PRESSED);
+    return true;
+  }
+
+  @Override
+  public void mouseUp(int button) {
+    dispatchMouse(vanillaButton(button), SDL_RELEASED);
+  }
+
   private void dispatchMouse(int button, int action) {
     MouseHandler mouse = mc().mouseHandler;
     long handle = mc().getWindow().handle();
@@ -1630,17 +1665,6 @@ public class FabricClientPlatform implements ClientPlatform {
             net.minecheck.platform.api.InjectedInput.end();
           }
         });
-  }
-
-  @Override
-  public boolean mouseDown(int button) {
-    dispatchMouse(button, SDL_PRESSED);
-    return true;
-  }
-
-  @Override
-  public void mouseUp(int button) {
-    dispatchMouse(button, SDL_RELEASED);
   }
 
 //?}
@@ -1827,6 +1851,7 @@ public class FabricClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -2294,7 +2319,7 @@ public class FabricClientPlatform implements ClientPlatform {
     }
     screen.mouseClicked(
         new net.minecraft.client.input.MouseButtonEvent(
-            x, y, new net.minecraft.client.input.MouseButtonInfo(button, 0)),
+            x, y, new net.minecraft.client.input.MouseButtonInfo(vanillaButton(button), 0)),
         false);
     return true;
   }
@@ -2340,7 +2365,7 @@ public class FabricClientPlatform implements ClientPlatform {
         new net.minecraft.client.input.MouseButtonEvent(
             target.getX() + target.getWidth() / 2.0,
             target.getY() + target.getHeight() / 2.0,
-            new net.minecraft.client.input.MouseButtonInfo(button, 0)),
+            new net.minecraft.client.input.MouseButtonInfo(vanillaButton(button), 0)),
         false);
     return true;
   }

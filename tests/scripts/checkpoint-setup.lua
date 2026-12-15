@@ -32,7 +32,8 @@ local region = {
 }
 _G.CHECKPOINT_ARENA = { origin = origin, region = region }
 
-local MINOR = tonumber((minecheck.minecraftVersion():match("^%d+%.(%d+)")) or "") or 0
+local major = tonumber((minecheck.minecraftVersion():match("^(%d+)")) or "") or 0
+local MINOR = major == 1 and (tonumber((minecheck.minecraftVersion():match("^%d+%.(%d+)")) or "") or 0) or 999
 -- 1.13 turned `CustomName` into a JSON text component: before it the value is the name, from it the
 -- value is a JSON string, so the quotes have to survive the command parser. Handing a 1.13+ summon
 -- the bare form fails to parse and the pig never loads at all.

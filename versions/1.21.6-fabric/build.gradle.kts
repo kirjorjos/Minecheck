@@ -1,6 +1,8 @@
 import java.io.File
 import java.io.FileInputStream
+import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import net.minecheck.gradle.LaunchDescriptor
 
 plugins {
@@ -48,12 +50,10 @@ val mcNext =
   }
 
 // 1.21.6 publishes no Fabric build of EMI or JEI, so REI is the one viewer this node installs.
-val reiVersion = "20.0.811+fabric"
 
 // REI does not declare these in its fabric.mod.json, but its own bytecode references them
 // (`dev/architectury/**`, `me/shedaniel/clothconfig2/**`), so they must be loaded at runtime.
 val clothConfigVersion = "19.0.147+fabric"
-val architecturyVersion = "17.0.6+fabric"
 
 unimined.minecraft {
   version(mcVersion)
@@ -127,17 +127,11 @@ dependencies {
 
   testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
   add("modImplementation", "net.fabricmc.fabric-api:fabric-api:0.128.2+1.21.6")
-  add("modImplementation", "maven.modrinth:rei:$reiVersion") { isTransitive = false }
-  add("modImplementation", "maven.modrinth:cloth-config:$clothConfigVersion") {
-    isTransitive = false
-  }
-  add("modImplementation", "maven.modrinth:architectury-api:$architecturyVersion") {
-    isTransitive = false
-  }
   // A plain library (no Minecraft classes), so it goes on the classpath rather than through
   // unimined's mod remapping; the development loader still discovers it by its fabric.mod.json.
   implementation(files(basicMathJar).builtBy(extractBasicMath))
 }
+
 
 tasks.shadowJar {
   configurations = listOf(project.configurations.runtimeClasspath.get())

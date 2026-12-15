@@ -1602,6 +1602,7 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
               "foodTickTimer",
               "foodExhaustionLevel",
               "HurtTime",
+              "HurtByTimestamp",
               "DeathTime",
               "FallDistance",
               "Fire",
@@ -3710,6 +3711,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
               "foodTickTimer",
               "foodExhaustionLevel",
               "HurtTime",
+              "HurtByTimestamp",
               "DeathTime",
               "FallDistance",
               "Fire",
@@ -5740,6 +5742,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
               "foodTickTimer",
               "foodExhaustionLevel",
               "HurtTime",
+              "HurtByTimestamp",
               "DeathTime",
               "FallDistance",
               "Fire",
@@ -7805,6 +7808,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
               "foodTickTimer",
               "foodExhaustionLevel",
               "HurtTime",
+              "HurtByTimestamp",
               "DeathTime",
               "FallDistance",
               "Fire",
@@ -10334,6 +10338,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -12398,6 +12403,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -14460,6 +14466,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -16514,6 +16521,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -18749,6 +18757,7 @@ public class ForgeClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -20575,6 +20584,7 @@ public class ForgeClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -22386,6 +22396,7 @@ public class ForgeClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -24061,6 +24072,7 @@ public class ForgeClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -25726,6 +25738,7 @@ public class ForgeClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -27374,6 +27387,7 @@ public class ForgeClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -29018,6 +29032,7 @@ public class ForgeClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -30651,6 +30666,7 @@ public class ForgeClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -32283,6 +32299,7 @@ public class ForgeClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -33919,6 +33936,7 @@ public class ForgeClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -35555,6 +35573,7 @@ public class ForgeClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -37205,6 +37224,7 @@ public class ForgeClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -38851,6 +38871,7 @@ public class ForgeClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -40496,6 +40517,7 @@ public class ForgeClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -42156,6 +42178,7 @@ public class ForgeClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -43831,6 +43854,7 @@ public class ForgeClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -45349,11 +45373,18 @@ public class ForgeClientPlatform implements ClientPlatform {
           try {
             Method m =
                 MouseHandler.class.getDeclaredMethod(
-                    "onPress", long.class, int.class, int.class, int.class);
+                    "onButton",
+                    long.class,
+                    net.minecraft.client.input.MouseButtonInfo.class,
+                    int.class);
             m.setAccessible(true);
             net.minecheck.platform.api.InjectedInput.begin();
             try {
-              m.invoke(mouse, handle, button, action, 0);
+              m.invoke(
+                  mouse,
+                  handle,
+                  new net.minecraft.client.input.MouseButtonInfo(button, 0),
+                  action);
             } finally {
               net.minecheck.platform.api.InjectedInput.end();
             }
@@ -45549,6 +45580,7 @@ public class ForgeClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -47089,11 +47121,18 @@ public class ForgeClientPlatform implements ClientPlatform {
           try {
             Method m =
                 MouseHandler.class.getDeclaredMethod(
-                    "onPress", long.class, int.class, int.class, int.class);
+                    "onButton",
+                    long.class,
+                    net.minecraft.client.input.MouseButtonInfo.class,
+                    int.class);
             m.setAccessible(true);
             net.minecheck.platform.api.InjectedInput.begin();
             try {
-              m.invoke(mouse, handle, button, action, 0);
+              m.invoke(
+                  mouse,
+                  handle,
+                  new net.minecraft.client.input.MouseButtonInfo(button, 0),
+                  action);
             } finally {
               net.minecheck.platform.api.InjectedInput.end();
             }
@@ -47292,6 +47331,7 @@ public class ForgeClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -48833,11 +48873,18 @@ public class ForgeClientPlatform implements ClientPlatform {
           try {
             Method m =
                 MouseHandler.class.getDeclaredMethod(
-                    "onPress", long.class, int.class, int.class, int.class);
+                    "onButton",
+                    long.class,
+                    net.minecraft.client.input.MouseButtonInfo.class,
+                    int.class);
             m.setAccessible(true);
             net.minecheck.platform.api.InjectedInput.begin();
             try {
-              m.invoke(mouse, handle, button, action, 0);
+              m.invoke(
+                  mouse,
+                  handle,
+                  new net.minecraft.client.input.MouseButtonInfo(button, 0),
+                  action);
             } finally {
               net.minecheck.platform.api.InjectedInput.end();
             }
@@ -49036,6 +49083,7 @@ public class ForgeClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -50345,7 +50393,7 @@ public class ForgeClientPlatform implements ClientPlatform {
             new net.minecraft.client.input.MouseButtonEvent(
                 widget.getX() + widget.getWidth() / 2.0,
                 widget.getY() + widget.getHeight() / 2.0,
-                new net.minecraft.client.input.MouseButtonInfo(0, 0)),
+                new net.minecraft.client.input.MouseButtonInfo(vanillaButton(0), 0)),
             false);
         return;
       }
@@ -50529,6 +50577,15 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static final int SDL_PRESSED = 1;
   private static final int SDL_RELEASED = 0;
+  /** Maps the API's GLFW mouse numbering (0 left, 1 right, 2 middle) to 26.3's SDL codes. */
+  private static int vanillaButton(int button) {
+    return switch (button) {
+      case 0 -> 1;
+      case 1 -> 3;
+      default -> button;
+    };
+  }
+
 
   private InputConstants.Key resolveKey(String key) {
     if (key.startsWith("key.")) {
@@ -50601,13 +50658,13 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public boolean mouseDown(int button) {
-    dispatchMouse(button, SDL_PRESSED);
+    dispatchMouse(vanillaButton(button), SDL_PRESSED);
     return true;
   }
 
   @Override
   public void mouseUp(int button) {
-    dispatchMouse(button, SDL_RELEASED);
+    dispatchMouse(vanillaButton(button), SDL_RELEASED);
   }
 
   @Override
@@ -50788,6 +50845,7 @@ public class ForgeClientPlatform implements ClientPlatform {
           "foodTickTimer",
           "foodExhaustionLevel",
           "HurtTime",
+          "HurtByTimestamp",
           "DeathTime",
           "FallDistance",
           "Fire",
@@ -51147,7 +51205,7 @@ public class ForgeClientPlatform implements ClientPlatform {
     }
     screen.mouseClicked(
         new net.minecraft.client.input.MouseButtonEvent(
-            x, y, new net.minecraft.client.input.MouseButtonInfo(button, 0)),
+            x, y, new net.minecraft.client.input.MouseButtonInfo(vanillaButton(button), 0)),
         false);
     return true;
   }
@@ -51193,7 +51251,7 @@ public class ForgeClientPlatform implements ClientPlatform {
         new net.minecraft.client.input.MouseButtonEvent(
             target.getX() + target.getWidth() / 2.0,
             target.getY() + target.getHeight() / 2.0,
-            new net.minecraft.client.input.MouseButtonInfo(button, 0)),
+            new net.minecraft.client.input.MouseButtonInfo(vanillaButton(button), 0)),
         false);
     return true;
   }
