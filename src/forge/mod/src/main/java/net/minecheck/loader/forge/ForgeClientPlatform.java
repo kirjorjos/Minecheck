@@ -17931,6 +17931,7 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void pinClientClock() {
+    applyScriptedLook();
     Minecraft minecraft = mc();
     applyPendingWorldSettings(minecraft);
     WorldClient level = minecraft.world;
@@ -17955,42 +17956,75 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static volatile boolean renderTickDeltaUnavailable;
 
+  private static volatile Field renderTimerField;
+
+  private static volatile Field renderPartialField;
+
+  private static final int SCRIPTED_LOOK_TICKS = 40;
+
+  private static volatile float scriptedPitch;
+
+  private static volatile float scriptedYaw;
+
+  private static volatile int scriptedLookTicks;
+
+  private void applyScriptedLook() {
+    if (scriptedLookTicks <= 0) {
+      return;
+    }
+    Minecraft minecraft = mc();
+    if (minecraft != null && minecraft.player != null) {
+      minecraft.player.rotationPitch = scriptedPitch;
+      minecraft.player.rotationYaw = scriptedYaw;
+    }
+    scriptedLookTicks--;
+  }
+
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored || renderTickDeltaPinned || renderTickDeltaUnavailable) {
+    if (vanillaCameraRestored || renderTickDeltaUnavailable) {
       return;
     }
     Minecraft mc = mc();
-    Field timerField = null;
-    for (Field field : Minecraft.class.getDeclaredFields()) {
-      if (field.getType().getSimpleName().equals("Timer")) {
-        timerField = field;
-        break;
-      }
-    }
-    if (timerField == null) {
-      renderTickDeltaUnavailable = true;
-      LOG.warning(
-          "Minecheck: no render timer on this client — captures keep the vanilla partial tick and"
-              + " may differ by a level between runs");
-      return;
-    }
     try {
-      timerField.setAccessible(true);
-      Object timer = timerField.get(mc);
-      for (Field field : timer.getClass().getDeclaredFields()) {
-        if (field.getType() == float.class && !field.getName().equals("ticksPerSecond")) {
-          field.setAccessible(true);
-          field.setFloat(timer, 1.0f);
-          renderTickDeltaPinned = true;
-          LOG.info("Minecheck: pinned the render tick delta to 1");
+      if (renderTimerField == null) {
+        for (Field field : Minecraft.class.getDeclaredFields()) {
+          if (field.getType().getSimpleName().equals("Timer")) {
+            field.setAccessible(true);
+            renderTimerField = field;
+            break;
+          }
+        }
+        if (renderTimerField == null) {
+          renderTickDeltaUnavailable = true;
+          LOG.warning(
+              "Minecheck: no render timer on this client — captures keep the vanilla partial tick and"
+                  + " may differ by a level between runs");
           return;
         }
       }
-      renderTickDeltaUnavailable = true;
-      LOG.warning(
-          "Minecheck: the render timer has no partial-tick field — captures keep the vanilla"
-              + " delta");
+      Object timer = renderTimerField.get(mc);
+      if (renderPartialField == null) {
+        for (Field field : timer.getClass().getDeclaredFields()) {
+          if (field.getType() == float.class && !field.getName().equals("ticksPerSecond")) {
+            field.setAccessible(true);
+            renderPartialField = field;
+            break;
+          }
+        }
+        if (renderPartialField == null) {
+          renderTickDeltaUnavailable = true;
+          LOG.warning(
+              "Minecheck: the render timer has no partial-tick field — captures keep the vanilla"
+                  + " delta");
+          return;
+        }
+      }
+      renderPartialField.setFloat(timer, 1.0f);
+      if (!renderTickDeltaPinned) {
+        renderTickDeltaPinned = true;
+        LOG.info("Minecheck: pinned the render tick delta to 1");
+      }
     } catch (ReflectiveOperationException | RuntimeException e) {
       renderTickDeltaUnavailable = true;
       LOG.log(Level.WARNING, "Minecheck: could not pin the render tick delta", e);
@@ -18863,6 +18897,9 @@ public class ForgeClientPlatform implements ClientPlatform {
           if (mc.player != null) {
             mc.player.rotationPitch = pitch;
             mc.player.rotationYaw = yaw;
+            scriptedPitch = pitch;
+            scriptedYaw = yaw;
+            scriptedLookTicks = SCRIPTED_LOOK_TICKS;
           }
         });
   }
@@ -18882,6 +18919,9 @@ public class ForgeClientPlatform implements ClientPlatform {
           double horizontal = Math.sqrt(dx * dx + dz * dz);
           p.rotationYaw = (float) (Math.atan2(dz, dx) * 180.0 / Math.PI) - 90.0f;
           p.rotationPitch = (float) -(Math.atan2(dy, horizontal) * 180.0 / Math.PI);
+          scriptedPitch = p.rotationPitch;
+          scriptedYaw = p.rotationYaw;
+          scriptedLookTicks = SCRIPTED_LOOK_TICKS;
         });
   }
 
@@ -19746,6 +19786,7 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void pinClientClock() {
+    applyScriptedLook();
     Minecraft minecraft = mc();
     applyPendingWorldSettings(minecraft);
     WorldClient level = minecraft.world;
@@ -19770,42 +19811,75 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static volatile boolean renderTickDeltaUnavailable;
 
+  private static volatile Field renderTimerField;
+
+  private static volatile Field renderPartialField;
+
+  private static final int SCRIPTED_LOOK_TICKS = 40;
+
+  private static volatile float scriptedPitch;
+
+  private static volatile float scriptedYaw;
+
+  private static volatile int scriptedLookTicks;
+
+  private void applyScriptedLook() {
+    if (scriptedLookTicks <= 0) {
+      return;
+    }
+    Minecraft minecraft = mc();
+    if (minecraft != null && minecraft.player != null) {
+      minecraft.player.rotationPitch = scriptedPitch;
+      minecraft.player.rotationYaw = scriptedYaw;
+    }
+    scriptedLookTicks--;
+  }
+
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored || renderTickDeltaPinned || renderTickDeltaUnavailable) {
+    if (vanillaCameraRestored || renderTickDeltaUnavailable) {
       return;
     }
     Minecraft mc = mc();
-    Field timerField = null;
-    for (Field field : Minecraft.class.getDeclaredFields()) {
-      if (field.getType().getSimpleName().equals("Timer")) {
-        timerField = field;
-        break;
-      }
-    }
-    if (timerField == null) {
-      renderTickDeltaUnavailable = true;
-      LOG.warning(
-          "Minecheck: no render timer on this client — captures keep the vanilla partial tick and"
-              + " may differ by a level between runs");
-      return;
-    }
     try {
-      timerField.setAccessible(true);
-      Object timer = timerField.get(mc);
-      for (Field field : timer.getClass().getDeclaredFields()) {
-        if (field.getType() == float.class && !field.getName().equals("ticksPerSecond")) {
-          field.setAccessible(true);
-          field.setFloat(timer, 1.0f);
-          renderTickDeltaPinned = true;
-          LOG.info("Minecheck: pinned the render tick delta to 1");
+      if (renderTimerField == null) {
+        for (Field field : Minecraft.class.getDeclaredFields()) {
+          if (field.getType().getSimpleName().equals("Timer")) {
+            field.setAccessible(true);
+            renderTimerField = field;
+            break;
+          }
+        }
+        if (renderTimerField == null) {
+          renderTickDeltaUnavailable = true;
+          LOG.warning(
+              "Minecheck: no render timer on this client — captures keep the vanilla partial tick and"
+                  + " may differ by a level between runs");
           return;
         }
       }
-      renderTickDeltaUnavailable = true;
-      LOG.warning(
-          "Minecheck: the render timer has no partial-tick field — captures keep the vanilla"
-              + " delta");
+      Object timer = renderTimerField.get(mc);
+      if (renderPartialField == null) {
+        for (Field field : timer.getClass().getDeclaredFields()) {
+          if (field.getType() == float.class && !field.getName().equals("ticksPerSecond")) {
+            field.setAccessible(true);
+            renderPartialField = field;
+            break;
+          }
+        }
+        if (renderPartialField == null) {
+          renderTickDeltaUnavailable = true;
+          LOG.warning(
+              "Minecheck: the render timer has no partial-tick field — captures keep the vanilla"
+                  + " delta");
+          return;
+        }
+      }
+      renderPartialField.setFloat(timer, 1.0f);
+      if (!renderTickDeltaPinned) {
+        renderTickDeltaPinned = true;
+        LOG.info("Minecheck: pinned the render tick delta to 1");
+      }
     } catch (ReflectiveOperationException | RuntimeException e) {
       renderTickDeltaUnavailable = true;
       LOG.log(Level.WARNING, "Minecheck: could not pin the render tick delta", e);
@@ -20690,6 +20764,9 @@ public class ForgeClientPlatform implements ClientPlatform {
           if (mc.player != null) {
             mc.player.rotationPitch = pitch;
             mc.player.rotationYaw = yaw;
+            scriptedPitch = pitch;
+            scriptedYaw = yaw;
+            scriptedLookTicks = SCRIPTED_LOOK_TICKS;
           }
         });
   }
@@ -20709,6 +20786,9 @@ public class ForgeClientPlatform implements ClientPlatform {
           double horizontal = Math.sqrt(dx * dx + dz * dz);
           p.rotationYaw = (float) (Math.atan2(dz, dx) * 180.0 / Math.PI) - 90.0f;
           p.rotationPitch = (float) -(Math.atan2(dy, horizontal) * 180.0 / Math.PI);
+          scriptedPitch = p.rotationPitch;
+          scriptedYaw = p.rotationYaw;
+          scriptedLookTicks = SCRIPTED_LOOK_TICKS;
         });
   }
 
