@@ -649,9 +649,10 @@ public class NeoForgeClientPlatform implements ClientPlatform {
     if (overworld == null) {
       return;
     }
-    long serverTime = overworld.getGameTime();
-    if (level.getGameTime() != serverTime) {
-      level.setTimeFromServer(level.getGameTime(), serverTime, false);
+    long serverGameTime = overworld.getGameTime();
+    long serverDayTime = overworld.getDayTime();
+    if (level.getGameTime() != serverGameTime || level.getDayTime() != serverDayTime) {
+      level.setTimeFromServer(serverGameTime, serverDayTime, false);
     }
   }
 

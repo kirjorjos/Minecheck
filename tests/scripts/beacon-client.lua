@@ -457,13 +457,15 @@ if not swordReady and me ~= nil then
   minecheck.waitFor(function()
     return not minecheck.client.isScreenOpen()
   end, 5)
+  -- The legacy give is rewritten with the data slot and escaped quotes, and 1.7.10 truncates a
+  -- chat command at 100 characters. Leave out the optional italic flag so it fits.
   minecheck.client.runCommand(
     atLeast(1, 20, 5) and "give "
         .. me.name
         .. " minecraft:iron_sword[minecraft:custom_name='{\"text\":\"Minecheck Test Sword\",\"italic\":false}',minecraft:custom_data={minecheck_test_sword:1b}] 1"
       or "give "
         .. me.name
-        .. " minecraft:iron_sword{display:{Name:'{\"text\":\"Minecheck Test Sword\",\"italic\":false}'}} 1"
+        .. " minecraft:iron_sword{display:{Name:'{\"text\":\"Minecheck Test Sword\"}'}} 1"
   )
   check(minecheck.client.openScreen("chest", chestAim, 10), "chest reopened after the sword give")
   swordReady = minecheck.waitFor(findSword, 30)
