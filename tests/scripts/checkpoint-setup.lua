@@ -108,6 +108,17 @@ minecheck.phase{
       end, 10),
       "the structure block helper placed its block"
     )
+    -- A fresh world drops the player a little above the surface and their fall can still be
+    -- ticking when the structure block appears. Capturing now stores the falling position, and
+    -- the capture never matches itself once the player lands; wait for the height to hold across
+    -- a tick before capturing (as the screenshot suite does).
+    local lastY
+    minecheck.waitFor(function()
+      local y = minecheck.client.getPlayer().pos.y
+      local held = lastY ~= nil and y == lastY
+      lastY = y
+      return held
+    end, 10)
     local arena = minecheck.checkpoint{
       name = "arena",
       region = region,
