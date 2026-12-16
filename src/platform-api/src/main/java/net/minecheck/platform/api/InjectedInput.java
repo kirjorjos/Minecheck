@@ -9,9 +9,9 @@ import java.util.function.Supplier;
  * <p>Every {@code press}/{@code click}/{@code type} action reaches the game through the vanilla
  * handler that owns the input type — {@code Keyboard#onKey}, {@code MouseHandler#onPress} — which
  * is also where another mod hooks the same input. A mod that owns input for itself therefore cannot
- * tell the two apart by origin, and the interesting case is exactly the one where it must: a
- * detached camera that reroutes the human's physical keys must ignore Minecheck's virtual ones, or
- * a script would fly the camera instead of driving the player.
+ * tell the two apart by origin, and the interesting case is exactly the one where it must: a mod
+ * that reroutes the human's physical keys must ignore Minecheck's virtual ones, or a script would
+ * drive that mod's input instead of the player.
  *
  * <p>So the dispatch is marked: {@link #run} raises the flag around the dispatch and clears it
  * afterwards, and a mod checks {@link #active()} first. It is deliberately <em>not</em> a Minecraft
@@ -29,7 +29,7 @@ import java.util.function.Supplier;
  *
  * <p><b>Not marked.</b> Keys typed by the human at the run's view window go through the same
  * handler but are not wrapped: that window is the human's surface, so what it is drawing is what
- * those keys drive — the player, or the camera.
+ * those keys drive — the player.
  */
 public final class InjectedInput {
 

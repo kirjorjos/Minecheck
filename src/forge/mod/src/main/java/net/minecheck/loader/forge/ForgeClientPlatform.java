@@ -24,7 +24,6 @@ import net.minecheck.common.screenshot.Digests;
 import net.minecheck.common.screenshot.ScreenshotProfile;
 import net.minecheck.platform.api.BlockInfo;
 import net.minecheck.platform.api.BlockPosition;
-import net.minecheck.platform.api.CameraPlatform;
 import net.minecheck.platform.api.ClientPlatformBase;
 import net.minecheck.platform.api.EntityInfo;
 import net.minecheck.platform.api.InjectedInput;
@@ -80,7 +79,6 @@ import net.minecheck.common.screenshot.Digests;
 import net.minecheck.common.screenshot.ScreenshotProfile;
 import net.minecheck.platform.api.BlockInfo;
 import net.minecheck.platform.api.BlockPosition;
-import net.minecheck.platform.api.CameraPlatform;
 import net.minecheck.platform.api.EntityInfo;
 import net.minecheck.platform.api.InjectedInput;
 import net.minecheck.platform.api.PlayerInfo;
@@ -140,7 +138,6 @@ import net.minecheck.common.screenshot.Digests;
 import net.minecheck.common.screenshot.ScreenshotProfile;
 import net.minecheck.platform.api.BlockInfo;
 import net.minecheck.platform.api.BlockPosition;
-import net.minecheck.platform.api.CameraPlatform;
 import net.minecheck.platform.api.EntityInfo;
 import net.minecheck.platform.api.InjectedInput;
 import net.minecheck.platform.api.PlayerInfo;
@@ -202,7 +199,6 @@ import net.minecheck.common.screenshot.Digests;
 import net.minecheck.common.screenshot.ScreenshotProfile;
 import net.minecheck.platform.api.BlockInfo;
 import net.minecheck.platform.api.BlockPosition;
-import net.minecheck.platform.api.CameraPlatform;
 import net.minecheck.platform.api.EntityInfo;
 import net.minecheck.platform.api.InjectedInput;
 import net.minecheck.platform.api.PlayerInfo;
@@ -263,7 +259,6 @@ import net.minecheck.common.screenshot.Digests;
 import net.minecheck.common.screenshot.ScreenshotProfile;
 import net.minecheck.platform.api.BlockInfo;
 import net.minecheck.platform.api.BlockPosition;
-import net.minecheck.platform.api.CameraPlatform;
 import net.minecheck.platform.api.EntityInfo;
 import net.minecheck.platform.api.InjectedInput;
 import net.minecheck.platform.api.PlayerInfo;
@@ -326,7 +321,6 @@ import net.minecheck.common.screenshot.Digests;
 import net.minecheck.common.screenshot.ScreenshotProfile;
 import net.minecheck.platform.api.BlockInfo;
 import net.minecheck.platform.api.BlockPosition;
-import net.minecheck.platform.api.CameraPlatform;
 import net.minecheck.platform.api.EntityInfo;
 import net.minecheck.platform.api.InjectedInput;
 import net.minecheck.platform.api.PlayerInfo;
@@ -768,16 +762,9 @@ import net.minecraft.world.level.levelgen.presets.WorldPresets;
  * The client-side half of the Legacy Fabric platform.
  *
  * <p>It is the same platform the Legacy Fabric module carries, on this line's names, with two
- * differences Forge forces: there is a client-setup event, so the camera's key binding is
- * registered there, and the input and sound hooks are Forge events rather than mixins. Every
- * user-visible behaviour — world entry, input, commands, screens, slots, captures — is the same,
- * which is what the shared suites check.
- *
- * <p>The original 1.12.2 Forge platform had two differences the loader forces: there is no
- * client-setup event and no key-binding registry, so the camera's toggle is polled rather than
- * registered, and there is no event bus, so the input and sound hooks are mixins. Every
- * user-visible behaviour — world entry, input, commands, screens, slots, captures — is the same,
- * which is what the shared suites check.
+ * differences Forge forces: the input and sound hooks are Forge events rather than mixins, and
+ * there is no event bus on the older lines. Every user-visible behaviour — world entry, input,
+ * commands, screens, slots, captures — is the same, which is what the shared suites check.
  */
   /** Client ticks between frames pushed to the view window (~10 fps at 20 ticks a second). */
   /** Set once this line's pause-on-focus-loss has been turned off for the run. */
@@ -1114,10 +1101,6 @@ import net.minecraft.world.level.levelgen.presets.WorldPresets;
     // This line has no column-top query: the column is scanned down from the build limit and the
     // first block that is not air is the surface, whose height is one above it.
   // ------------------------------------------------------------ clock and render
-  /**
-   * Whether a script's view window is the run's output, whose keys are the human's by rule. The
-   * camera asks this before it lets a real mouse steer.
-   */
       // Remote server: no authoritative value in this process.
   /** Applies the rules and difficulty a {@code createWorld} call asked for. */
     // No insomnia rule to set: 1.7.10 has no such game rule (it arrives in 1.15).
@@ -1156,7 +1139,6 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
 
   private static final int VIEW_WINDOW_TICK_INTERVAL = 2;
 
-  private final ForgeCameraPlatform cameraPlatform;
   private final Path configDir;
 
   private boolean unfocusedPlayAllowed;
@@ -1169,7 +1151,6 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
 
   private volatile int reloadTicksRemaining = -1;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile ViewWindow viewWindow;
 
@@ -1192,7 +1173,6 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
 
   ForgeClientPlatform(Path configDir) {
     this.configDir = configDir;
-    this.cameraPlatform = new ForgeCameraPlatform(this);
   }
 
   public static Minecraft client() {
@@ -1232,14 +1212,7 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
     return clientThread == Thread.currentThread();
   }
 
-  @Override
-  public CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings() {
-    cameraPlatform.registerBindings();
-  }
 
   void allowUnfocusedPlay() {
     if (unfocusedPlayAllowed) {
@@ -2871,9 +2844,6 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
   }
 
 
-  boolean viewWindowVisible() {
-    return viewWindow != null;
-  }
 
   @Override
   public void pinClientClock() {
@@ -2952,9 +2922,6 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored) {
-      return;
-    }
     net.minecraft.util.Timer timer = renderTimer;
     if (timer == null) {
       timer = findRenderTimer();
@@ -2990,16 +2957,6 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
     }
   }
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(ViewWindow window) {
@@ -3071,28 +3028,16 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
 
   @Override
   public void requestScreenshot(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -3373,7 +3318,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   private static final int VIEW_WINDOW_TICK_INTERVAL = 2;
 
-  private final ForgeCameraPlatform cameraPlatform;
   private final Path configDir;
 
   private boolean unfocusedPlayAllowed;
@@ -3386,7 +3330,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   private volatile int reloadTicksRemaining = -1;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile ViewWindow viewWindow;
 
@@ -3409,7 +3352,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   ForgeClientPlatform(Path configDir, Object mod) {
     this.configDir = configDir;
-    this.cameraPlatform = new ForgeCameraPlatform(this);
     cpw.mods.fml.common.network.NetworkRegistry.INSTANCE.registerGuiHandler(
         mod, new net.minecheck.loader.forge.structure.LegacyStructureGuiHandler());
   }
@@ -3437,14 +3379,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
     return clientThread == Thread.currentThread();
   }
 
-  @Override
-  public CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings() {
-    cameraPlatform.registerBindings();
-  }
 
   void allowUnfocusedPlay() {
     if (unfocusedPlayAllowed) {
@@ -4914,9 +4849,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
   }
 
 
-  boolean viewWindowVisible() {
-    return viewWindow != null;
-  }
 
   @Override
   public void pinClientClock() {
@@ -4995,7 +4927,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored || renderTickDeltaPinned || renderTickDeltaUnavailable) {
+    if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
     try {
@@ -5024,16 +4956,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
     }
   }
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(ViewWindow window) {
@@ -5112,28 +5034,16 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -5415,7 +5325,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   private static final int VIEW_WINDOW_TICK_INTERVAL = 2;
 
-  private final ForgeCameraPlatform cameraPlatform;
   private final Path configDir;
 
   private boolean unfocusedPlayAllowed;
@@ -5428,7 +5337,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   private volatile int reloadTicksRemaining = -1;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile ViewWindow viewWindow;
 
@@ -5451,7 +5359,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   ForgeClientPlatform(Path configDir, Object mod) {
     this.configDir = configDir;
-    this.cameraPlatform = new ForgeCameraPlatform(this);
     net.minecraftforge.fml.common.network.NetworkRegistry.INSTANCE.registerGuiHandler(
         mod, new net.minecheck.loader.forge.structure.LegacyStructureGuiHandler());
   }
@@ -5479,14 +5386,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
     return clientThread == Thread.currentThread();
   }
 
-  @Override
-  public CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings() {
-    cameraPlatform.registerBindings();
-  }
 
   void allowUnfocusedPlay() {
     if (unfocusedPlayAllowed) {
@@ -6974,9 +6874,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
   }
 
 
-  boolean viewWindowVisible() {
-    return viewWindow != null;
-  }
 
   @Override
   public void pinClientClock() {
@@ -7061,7 +6958,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored || renderTickDeltaPinned || renderTickDeltaUnavailable) {
+    if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
     try {
@@ -7090,16 +6987,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
     }
   }
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(ViewWindow window) {
@@ -7178,28 +7065,16 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -7495,7 +7370,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   private static final int VIEW_WINDOW_TICK_INTERVAL = 2;
 
-  private final ForgeCameraPlatform cameraPlatform;
   private final Path configDir;
 
   private boolean unfocusedPlayAllowed;
@@ -7508,7 +7382,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   private volatile int reloadTicksRemaining = -1;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile ViewWindow viewWindow;
 
@@ -7531,7 +7404,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   ForgeClientPlatform(Path configDir, Object mod) {
     this.configDir = configDir;
-    this.cameraPlatform = new ForgeCameraPlatform(this);
     net.minecraftforge.fml.common.network.NetworkRegistry.INSTANCE.registerGuiHandler(
         mod, new net.minecheck.loader.forge.structure.LegacyStructureGuiHandler());
   }
@@ -7559,14 +7431,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
     return clientThread == Thread.currentThread();
   }
 
-  @Override
-  public CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings() {
-    cameraPlatform.registerBindings();
-  }
 
   void allowUnfocusedPlay() {
     if (unfocusedPlayAllowed) {
@@ -9048,9 +8913,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
   }
 
 
-  boolean viewWindowVisible() {
-    return viewWindow != null;
-  }
 
   @Override
   public void pinClientClock() {
@@ -9135,7 +8997,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored || renderTickDeltaPinned || renderTickDeltaUnavailable) {
+    if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
     try {
@@ -9164,16 +9026,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
     }
   }
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(ViewWindow window) {
@@ -9252,28 +9104,16 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -9552,7 +9392,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   private static final int VIEW_WINDOW_TICK_INTERVAL = 2;
 
-  private final ForgeCameraPlatform cameraPlatform;
   private final Path configDir;
 
   private boolean unfocusedPlayAllowed;
@@ -9565,7 +9404,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   private volatile int reloadTicksRemaining = -1;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile ViewWindow viewWindow;
 
@@ -9588,7 +9426,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   ForgeClientPlatform(Path configDir) {
     this.configDir = configDir;
-    this.cameraPlatform = new ForgeCameraPlatform(this);
   }
 
   public static Minecraft client() {
@@ -9614,14 +9451,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
     return clientThread == Thread.currentThread();
   }
 
-  @Override
-  public CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings() {
-    cameraPlatform.registerBindings();
-  }
 
   void allowUnfocusedPlay() {
     if (unfocusedPlayAllowed) {
@@ -11122,9 +10952,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
   }
 
 
-  boolean viewWindowVisible() {
-    return viewWindow != null;
-  }
 
   @Override
   public void pinClientClock() {
@@ -11209,7 +11036,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored || renderTickDeltaPinned || renderTickDeltaUnavailable) {
+    if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
     try {
@@ -11238,16 +11065,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
     }
   }
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(ViewWindow window) {
@@ -11326,28 +11143,16 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -11626,7 +11431,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   private static final int VIEW_WINDOW_TICK_INTERVAL = 2;
 
-  private final ForgeCameraPlatform cameraPlatform;
   private final Path configDir;
 
   private boolean unfocusedPlayAllowed;
@@ -11639,7 +11443,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   private volatile int reloadTicksRemaining = -1;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile ViewWindow viewWindow;
 
@@ -11662,7 +11465,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   ForgeClientPlatform(Path configDir) {
     this.configDir = configDir;
-    this.cameraPlatform = new ForgeCameraPlatform(this);
   }
 
   public static Minecraft client() {
@@ -11688,14 +11490,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
     return clientThread == Thread.currentThread();
   }
 
-  @Override
-  public CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings() {
-    cameraPlatform.registerBindings();
-  }
 
   void allowUnfocusedPlay() {
     if (unfocusedPlayAllowed) {
@@ -13201,9 +12996,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
   }
 
 
-  boolean viewWindowVisible() {
-    return viewWindow != null;
-  }
 
   @Override
   public void pinClientClock() {
@@ -13288,7 +13080,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored || renderTickDeltaPinned || renderTickDeltaUnavailable) {
+    if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
     try {
@@ -13317,16 +13109,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
     }
   }
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(ViewWindow window) {
@@ -13405,28 +13187,16 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -13705,7 +13475,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   private static final int VIEW_WINDOW_TICK_INTERVAL = 2;
 
-  private final ForgeCameraPlatform cameraPlatform;
   private final Path configDir;
 
   private boolean unfocusedPlayAllowed;
@@ -13718,7 +13487,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   private volatile int reloadTicksRemaining = -1;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile ViewWindow viewWindow;
 
@@ -13741,7 +13509,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   ForgeClientPlatform(Path configDir) {
     this.configDir = configDir;
-    this.cameraPlatform = new ForgeCameraPlatform(this);
   }
 
   public static Minecraft client() {
@@ -13767,14 +13534,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
     return clientThread == Thread.currentThread();
   }
 
-  @Override
-  public CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings() {
-    cameraPlatform.registerBindings();
-  }
 
   void allowUnfocusedPlay() {
     if (unfocusedPlayAllowed) {
@@ -15276,9 +15036,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
   }
 
 
-  boolean viewWindowVisible() {
-    return viewWindow != null;
-  }
 
   @Override
   public void pinClientClock() {
@@ -15363,7 +15120,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored || renderTickDeltaPinned || renderTickDeltaUnavailable) {
+    if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
     try {
@@ -15392,16 +15149,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
     }
   }
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(ViewWindow window) {
@@ -15480,28 +15227,16 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -15780,7 +15515,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   private static final int VIEW_WINDOW_TICK_INTERVAL = 2;
 
-  private final ForgeCameraPlatform cameraPlatform;
   private final Path configDir;
 
   private boolean unfocusedPlayAllowed;
@@ -15793,7 +15527,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   private volatile int reloadTicksRemaining = -1;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile ViewWindow viewWindow;
 
@@ -15816,7 +15549,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   ForgeClientPlatform(Path configDir) {
     this.configDir = configDir;
-    this.cameraPlatform = new ForgeCameraPlatform(this);
   }
 
   public static Minecraft client() {
@@ -15842,14 +15574,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
     return clientThread == Thread.currentThread();
   }
 
-  @Override
-  public CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings() {
-    cameraPlatform.registerBindings();
-  }
 
   void allowUnfocusedPlay() {
     if (unfocusedPlayAllowed) {
@@ -17341,9 +17066,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
   }
 
 
-  boolean viewWindowVisible() {
-    return viewWindow != null;
-  }
 
   @Override
   public void pinClientClock() {
@@ -17428,7 +17150,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored || renderTickDeltaPinned || renderTickDeltaUnavailable) {
+    if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
     try {
@@ -17457,16 +17179,6 @@ public final class ForgeClientPlatform implements ClientPlatform {
     }
   }
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(ViewWindow window) {
@@ -17545,28 +17257,16 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -17843,16 +17543,8 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
-  private final ForgeCameraPlatform cameraPlatform = new ForgeCameraPlatform(this);
 
-  @Override
-  public net.minecheck.platform.api.CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings() {
-    cameraPlatform.registerBindings();
-  }
 
   private boolean unfocusedPlayAllowed;
 
@@ -17882,10 +17574,6 @@ public class ForgeClientPlatform implements ClientPlatform {
     unfocusedPlayAllowed = true;
   }
 
-  boolean viewWindowVisible() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    return window != null && window.visible();
-  }
 
   private Minecraft mc() {
     return Minecraft.getMinecraft();
@@ -17939,7 +17627,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static volatile String screenshotRenderer;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile net.minecheck.platform.api.ViewWindow viewWindow;
 
@@ -17947,16 +17634,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private int viewWindowTicks;
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(net.minecheck.platform.api.ViewWindow window) {
@@ -18084,7 +17761,7 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored || renderTickDeltaUnavailable) {
+    if (renderTickDeltaUnavailable) {
       return;
     }
     Minecraft mc = mc();
@@ -18135,31 +17812,16 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -19707,16 +19369,8 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
-  private final ForgeCameraPlatform cameraPlatform = new ForgeCameraPlatform(this);
 
-  @Override
-  public net.minecheck.platform.api.CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings() {
-    cameraPlatform.registerBindings();
-  }
 
   private boolean unfocusedPlayAllowed;
 
@@ -19746,10 +19400,6 @@ public class ForgeClientPlatform implements ClientPlatform {
     unfocusedPlayAllowed = true;
   }
 
-  boolean viewWindowVisible() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    return window != null && window.visible();
-  }
 
   private Minecraft mc() {
     return Minecraft.getMinecraft();
@@ -19803,7 +19453,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static volatile String screenshotRenderer;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile net.minecheck.platform.api.ViewWindow viewWindow;
 
@@ -19811,16 +19460,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private int viewWindowTicks;
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(net.minecheck.platform.api.ViewWindow window) {
@@ -19948,7 +19587,7 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored || renderTickDeltaUnavailable) {
+    if (renderTickDeltaUnavailable) {
       return;
     }
     Minecraft mc = mc();
@@ -19999,31 +19638,16 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -21540,16 +21164,8 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
-  private final ForgeCameraPlatform cameraPlatform = new ForgeCameraPlatform(this);
 
-  @Override
-  public net.minecheck.platform.api.CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings() {
-    cameraPlatform.registerBindings();
-  }
 
   private boolean unfocusedPlayAllowed;
 
@@ -21577,10 +21193,6 @@ public class ForgeClientPlatform implements ClientPlatform {
     unfocusedPlayAllowed = true;
   }
 
-  boolean viewWindowVisible() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    return window != null && window.visible();
-  }
 
   private Minecraft mc() {
     return Minecraft.getInstance();
@@ -21643,7 +21255,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static volatile String screenshotRenderer;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile net.minecheck.platform.api.ViewWindow viewWindow;
 
@@ -21651,16 +21262,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private int viewWindowTicks;
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(net.minecheck.platform.api.ViewWindow window) {
@@ -21762,9 +21363,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored) {
-      return;
-    }
     if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
@@ -21830,31 +21428,16 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -23229,16 +22812,8 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
-  private final ForgeCameraPlatform cameraPlatform = new ForgeCameraPlatform(this);
 
-  @Override
-  public net.minecheck.platform.api.CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings() {
-    cameraPlatform.registerBindings();
-  }
 
   private boolean unfocusedPlayAllowed;
 
@@ -23250,10 +22825,6 @@ public class ForgeClientPlatform implements ClientPlatform {
     unfocusedPlayAllowed = true;
   }
 
-  boolean viewWindowVisible() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    return window != null && window.visible();
-  }
 
   private Minecraft mc() {
     return Minecraft.getInstance();
@@ -23316,7 +22887,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static volatile String screenshotRenderer;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile net.minecheck.platform.api.ViewWindow viewWindow;
 
@@ -23324,16 +22894,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private int viewWindowTicks;
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(net.minecheck.platform.api.ViewWindow window) {
@@ -23435,9 +22995,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored) {
-      return;
-    }
     if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
@@ -23503,31 +23060,16 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -24905,16 +24447,8 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
-  private final ForgeCameraPlatform cameraPlatform = new ForgeCameraPlatform(this);
 
-  @Override
-  public net.minecheck.platform.api.CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings() {
-    cameraPlatform.registerBindings();
-  }
 
   private boolean unfocusedPlayAllowed;
 
@@ -24926,10 +24460,6 @@ public class ForgeClientPlatform implements ClientPlatform {
     unfocusedPlayAllowed = true;
   }
 
-  boolean viewWindowVisible() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    return window != null && window.visible();
-  }
 
   private Minecraft mc() {
     return Minecraft.getInstance();
@@ -24992,7 +24522,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static volatile String screenshotRenderer;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile net.minecheck.platform.api.ViewWindow viewWindow;
 
@@ -25000,16 +24529,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private int viewWindowTicks;
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(net.minecheck.platform.api.ViewWindow window) {
@@ -25110,9 +24629,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored) {
-      return;
-    }
     if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
@@ -25179,31 +24695,16 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -26567,21 +26068,9 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
-  private final ForgeCameraPlatform cameraPlatform = new ForgeCameraPlatform(this);
 
-  @Override
-  public net.minecheck.platform.api.CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings() {
-    cameraPlatform.registerBindings();
-  }
 
-  boolean viewWindowVisible() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    return window != null && window.visible();
-  }
 
   private Minecraft mc() {
     return Minecraft.getInstance();
@@ -26644,7 +26133,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static volatile String screenshotRenderer;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile net.minecheck.platform.api.ViewWindow viewWindow;
 
@@ -26652,16 +26140,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private int viewWindowTicks;
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(net.minecheck.platform.api.ViewWindow window) {
@@ -26762,9 +26240,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored) {
-      return;
-    }
     if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
@@ -26831,31 +26306,16 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -28214,21 +27674,9 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
-  private final ForgeCameraPlatform cameraPlatform = new ForgeCameraPlatform(this);
 
-  @Override
-  public net.minecheck.platform.api.CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings() {
-    cameraPlatform.registerBindings();
-  }
 
-  boolean viewWindowVisible() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    return window != null && window.visible();
-  }
 
   private Minecraft mc() {
     return Minecraft.getInstance();
@@ -28291,7 +27739,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static volatile String screenshotRenderer;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile net.minecheck.platform.api.ViewWindow viewWindow;
 
@@ -28299,16 +27746,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private int viewWindowTicks;
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(net.minecheck.platform.api.ViewWindow window) {
@@ -28409,9 +27846,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored) {
-      return;
-    }
     if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
@@ -28478,31 +27912,16 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -29859,21 +29278,9 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
-  private final ForgeCameraPlatform cameraPlatform = new ForgeCameraPlatform(this);
 
-  @Override
-  public net.minecheck.platform.api.CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings(net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
-    cameraPlatform.registerBindings(event);
-  }
 
-  boolean viewWindowVisible() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    return window != null && window.visible();
-  }
 
   private Minecraft mc() {
     return Minecraft.getInstance();
@@ -29936,7 +29343,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static volatile String screenshotRenderer;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile net.minecheck.platform.api.ViewWindow viewWindow;
 
@@ -29944,16 +29350,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private int viewWindowTicks;
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(net.minecheck.platform.api.ViewWindow window) {
@@ -30054,9 +29450,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored) {
-      return;
-    }
     if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
@@ -30123,31 +29516,16 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -31492,21 +30870,9 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
-  private final ForgeCameraPlatform cameraPlatform = new ForgeCameraPlatform(this);
 
-  @Override
-  public net.minecheck.platform.api.CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings(net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
-    cameraPlatform.registerBindings(event);
-  }
 
-  boolean viewWindowVisible() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    return window != null && window.visible();
-  }
 
   private Minecraft mc() {
     return Minecraft.getInstance();
@@ -31569,7 +30935,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static volatile String screenshotRenderer;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile net.minecheck.platform.api.ViewWindow viewWindow;
 
@@ -31577,16 +30942,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private int viewWindowTicks;
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(net.minecheck.platform.api.ViewWindow window) {
@@ -31687,9 +31042,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored) {
-      return;
-    }
     if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
@@ -31756,31 +31108,16 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -33125,21 +32462,9 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
-  private final ForgeCameraPlatform cameraPlatform = new ForgeCameraPlatform(this);
 
-  @Override
-  public net.minecheck.platform.api.CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings(net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
-    cameraPlatform.registerBindings(event);
-  }
 
-  boolean viewWindowVisible() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    return window != null && window.visible();
-  }
 
   private Minecraft mc() {
     return Minecraft.getInstance();
@@ -33202,7 +32527,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static volatile String screenshotRenderer;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile net.minecheck.platform.api.ViewWindow viewWindow;
 
@@ -33210,16 +32534,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private int viewWindowTicks;
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(net.minecheck.platform.api.ViewWindow window) {
@@ -33320,9 +32634,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored) {
-      return;
-    }
     if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
@@ -33389,31 +32700,16 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -34762,21 +34058,9 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
-  private final ForgeCameraPlatform cameraPlatform = new ForgeCameraPlatform(this);
 
-  @Override
-  public net.minecheck.platform.api.CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings(net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
-    cameraPlatform.registerBindings(event);
-  }
 
-  boolean viewWindowVisible() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    return window != null && window.visible();
-  }
 
   private Minecraft mc() {
     return Minecraft.getInstance();
@@ -34839,7 +34123,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static volatile String screenshotRenderer;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile net.minecheck.platform.api.ViewWindow viewWindow;
 
@@ -34847,16 +34130,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private int viewWindowTicks;
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(net.minecheck.platform.api.ViewWindow window) {
@@ -34957,9 +34230,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored) {
-      return;
-    }
     if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
@@ -35026,31 +34296,16 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -36399,21 +35654,9 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
-  private final ForgeCameraPlatform cameraPlatform = new ForgeCameraPlatform(this);
 
-  @Override
-  public net.minecheck.platform.api.CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings(net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
-    cameraPlatform.registerBindings(event);
-  }
 
-  boolean viewWindowVisible() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    return window != null && window.visible();
-  }
 
   private Minecraft mc() {
     return Minecraft.getInstance();
@@ -36476,7 +35719,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static volatile String screenshotRenderer;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile net.minecheck.platform.api.ViewWindow viewWindow;
 
@@ -36484,16 +35726,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private int viewWindowTicks;
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(net.minecheck.platform.api.ViewWindow window) {
@@ -36594,9 +35826,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored) {
-      return;
-    }
     if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
@@ -36663,31 +35892,16 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -38057,21 +37271,9 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
-  private final ForgeCameraPlatform cameraPlatform = new ForgeCameraPlatform(this);
 
-  @Override
-  public net.minecheck.platform.api.CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings(net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
-    cameraPlatform.registerBindings(event);
-  }
 
-  boolean viewWindowVisible() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    return window != null && window.visible();
-  }
 
   private Minecraft mc() {
     return Minecraft.getInstance();
@@ -38134,7 +37336,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static volatile String screenshotRenderer;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile net.minecheck.platform.api.ViewWindow viewWindow;
 
@@ -38142,16 +37343,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private int viewWindowTicks;
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(net.minecheck.platform.api.ViewWindow window) {
@@ -38252,9 +37443,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored) {
-      return;
-    }
     if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
@@ -38321,31 +37509,16 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -39701,21 +38874,9 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
-  private final ForgeCameraPlatform cameraPlatform = new ForgeCameraPlatform(this);
 
-  @Override
-  public net.minecheck.platform.api.CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings(net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
-    cameraPlatform.registerBindings(event);
-  }
 
-  boolean viewWindowVisible() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    return window != null && window.visible();
-  }
 
   private Minecraft mc() {
     return Minecraft.getInstance();
@@ -39761,7 +38922,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static volatile String screenshotRenderer;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile net.minecheck.platform.api.ViewWindow viewWindow;
 
@@ -39769,16 +38929,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private int viewWindowTicks;
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(net.minecheck.platform.api.ViewWindow window) {
@@ -39879,9 +39029,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored) {
-      return;
-    }
     if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
@@ -39940,31 +39087,16 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -41351,21 +40483,9 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
-  private final ForgeCameraPlatform cameraPlatform = new ForgeCameraPlatform(this);
 
-  @Override
-  public net.minecheck.platform.api.CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings(net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
-    cameraPlatform.registerBindings(event);
-  }
 
-  boolean viewWindowVisible() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    return window != null && window.visible();
-  }
 
   private Minecraft mc() {
     return Minecraft.getInstance();
@@ -41411,7 +40531,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static volatile String screenshotRenderer;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile net.minecheck.platform.api.ViewWindow viewWindow;
 
@@ -41419,16 +40538,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private int viewWindowTicks;
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(net.minecheck.platform.api.ViewWindow window) {
@@ -41529,9 +40638,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored) {
-      return;
-    }
     if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
@@ -41600,31 +40706,16 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -43012,21 +42103,9 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
-  private final ForgeCameraPlatform cameraPlatform = new ForgeCameraPlatform(this);
 
-  @Override
-  public net.minecheck.platform.api.CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings(net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
-    cameraPlatform.registerBindings(event);
-  }
 
-  boolean viewWindowVisible() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    return window != null && window.visible();
-  }
 
   private Minecraft mc() {
     return Minecraft.getInstance();
@@ -43089,7 +42168,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static volatile String screenshotRenderer;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile net.minecheck.platform.api.ViewWindow viewWindow;
 
@@ -43097,16 +42175,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private int viewWindowTicks;
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(net.minecheck.platform.api.ViewWindow window) {
@@ -43182,9 +42250,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored) {
-      return;
-    }
     if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
@@ -43253,31 +42318,16 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -44695,21 +43745,9 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
-  private final ForgeCameraPlatform cameraPlatform = new ForgeCameraPlatform(this);
 
-  @Override
-  public net.minecheck.platform.api.CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings(net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
-    cameraPlatform.registerBindings(event);
-  }
 
-  boolean viewWindowVisible() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    return window != null && window.visible();
-  }
 
   private Minecraft mc() {
     return Minecraft.getInstance();
@@ -44772,7 +43810,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static volatile String screenshotRenderer;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile net.minecheck.platform.api.ViewWindow viewWindow;
 
@@ -44780,16 +43817,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private int viewWindowTicks;
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(net.minecheck.platform.api.ViewWindow window) {
@@ -44881,9 +43908,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored) {
-      return;
-    }
     if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
@@ -44952,31 +43976,16 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -46428,23 +45437,11 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
-  private final ForgeCameraPlatform cameraPlatform = new ForgeCameraPlatform(this);
 
   private volatile CreateWorldOptions pendingWorldOptions;
 
-  @Override
-  public net.minecheck.platform.api.CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings(net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
-    cameraPlatform.registerBindings(event);
-  }
 
-  boolean viewWindowVisible() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    return window != null && window.visible();
-  }
 
   private Minecraft mc() {
     return Minecraft.getInstance();
@@ -46507,7 +45504,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static volatile String screenshotRenderer;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile net.minecheck.platform.api.ViewWindow viewWindow;
 
@@ -46515,16 +45511,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private int viewWindowTicks;
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(net.minecheck.platform.api.ViewWindow window) {
@@ -46616,9 +45602,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored) {
-      return;
-    }
     if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
@@ -46687,31 +45670,16 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -48179,23 +47147,11 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
-  private final ForgeCameraPlatform cameraPlatform = new ForgeCameraPlatform(this);
 
   private volatile CreateWorldOptions pendingWorldOptions;
 
-  @Override
-  public net.minecheck.platform.api.CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings(net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
-    cameraPlatform.registerBindings(event);
-  }
 
-  boolean viewWindowVisible() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    return window != null && window.visible();
-  }
 
   private Minecraft mc() {
     return Minecraft.getInstance();
@@ -48258,7 +47214,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static volatile String screenshotRenderer;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile net.minecheck.platform.api.ViewWindow viewWindow;
 
@@ -48266,16 +47221,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private int viewWindowTicks;
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(net.minecheck.platform.api.ViewWindow window) {
@@ -48367,9 +47312,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored) {
-      return;
-    }
     if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
@@ -48438,31 +47380,16 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -49931,23 +48858,11 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
-  private final ForgeCameraPlatform cameraPlatform = new ForgeCameraPlatform(this);
 
   private volatile CreateWorldOptions pendingWorldOptions;
 
-  @Override
-  public net.minecheck.platform.api.CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings(net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
-    cameraPlatform.registerBindings(event);
-  }
 
-  boolean viewWindowVisible() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    return window != null && window.visible();
-  }
 
   private Minecraft mc() {
     return Minecraft.getInstance();
@@ -50010,7 +48925,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private static volatile String screenshotRenderer;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile net.minecheck.platform.api.ViewWindow viewWindow;
 
@@ -50018,16 +48932,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private int viewWindowTicks;
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(net.minecheck.platform.api.ViewWindow window) {
@@ -50145,9 +49049,6 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored) {
-      return;
-    }
     if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
@@ -50216,31 +49117,16 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,

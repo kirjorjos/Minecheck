@@ -24,7 +24,7 @@ import java.util.stream.Stream;
  *
  * <p><b>Why exact bytes, and what makes them possible.</b> What a client draws is a function of the
  * render <em>delta</em> — the wall-clock fraction into the tick — because that fraction moves the
- * sun angle, the lightmap that modulates every lit pixel, the camera's interpolated pose and every
+ * sun angle, the lightmap that modulates every lit pixel, the view's interpolated pose and every
  * animated model. Left at vanilla's fraction, two runs of a frozen scene differ by a level across
  * the whole picture, and the verdict can only ever be a tolerance. The client pins that delta to 1
  * (see {@code ClientPlatform#pinRenderTickDelta}), so the fraction stops being an input and the

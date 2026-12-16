@@ -63,22 +63,16 @@ public class NeoForgeEntrypoint {
     // server, not to a run — and in both environments. The actions stay behind `ownTickClock`.
     // Registered whether or not a script is configured: the client tick hook is where per-frame
     // client work lives, and a client with no script used to have no hook at all. Every handler
-    // below still gates its work on the engine, so a passive client behaves as it did; camera work
-    // belongs at the top of the client tick, above that gate.
+    // below still gates its work on the engine, so a passive client behaves as it did.
     // NeoForge 20.2+ registers network payloads through the mod bus; the handler list is built by
     // the registrar, so this has to happen from the mod constructor.
       // NeoForge 21.7+ takes a clientbound payload's handler from a client-only event rather than
       // from the registrar; without it the client aborts resource loading before the title screen.
-      // Key bindings reach the options list through this event instead of a registry call, so the
-      // listener has to exist before the client builds its options.
   /**
    * Per-frame hook for the screenshot suite: a capture must read a frame drawn after it cleared the
    * chat, and a render tick is the only thing that says "a frame was drawn" (a client tick is not —
    * the client can tick several times between two frames).
    */
-      // The camera runs before the player does: it holds the body's rotation at the value the
-      // server last saw, and doing that after the player ticked would be after the packet that
-      // carries the change.
   /**
    * Installs the server-side channel tap on each player connection as it appears, so a script that
    * started watching a channel before the client joined still sees that client's payloads.
@@ -166,17 +160,8 @@ public class NeoForgeEntrypoint {
 
     MinecheckBootstrap.init(services, engine -> this.engine = engine);
     MinecraftForge.EVENT_BUS.register(this);
-    if (!dedicated) {
-      net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get()
-          .getModEventBus()
-          .addListener(this::onRegisterKeyMappings);
-    }
   }
 
-  private void onRegisterKeyMappings(
-      net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
-    client.installCameraBindings(event);
-  }
 
   @SubscribeEvent
   public void onRenderTick(TickEvent.RenderTickEvent event) {
@@ -187,12 +172,6 @@ public class NeoForgeEntrypoint {
 
   @SubscribeEvent
   public void onClientTick(TickEvent.ClientTickEvent event) {
-    if (event.phase == TickEvent.Phase.START) {
-      if (client != null) {
-        client.camera().tick();
-      }
-      return;
-    }
     if (event.phase != TickEvent.Phase.END || client == null) {
       return;
     }
@@ -334,15 +313,8 @@ public class NeoForgeEntrypoint {
     MinecheckBootstrap.init(services, engine -> this.engine = engine);
     NeoForge.EVENT_BUS.register(this);
     modBus.addListener(network::register);
-    if (!dedicated) {
-      modBus.addListener(this::onRegisterKeyMappings);
-    }
   }
 
-  private void onRegisterKeyMappings(
-      net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent event) {
-    client.installCameraBindings(event);
-  }
 
   @SubscribeEvent
   public void onRenderTick(TickEvent.RenderTickEvent event) {
@@ -353,12 +325,6 @@ public class NeoForgeEntrypoint {
 
   @SubscribeEvent
   public void onClientTick(TickEvent.ClientTickEvent event) {
-    if (event.phase == TickEvent.Phase.START) {
-      if (client != null) {
-        client.camera().tick();
-      }
-      return;
-    }
     if (event.phase != TickEvent.Phase.END || client == null) {
       return;
     }
@@ -500,15 +466,8 @@ public class NeoForgeEntrypoint {
     MinecheckBootstrap.init(services, engine -> this.engine = engine);
     NeoForge.EVENT_BUS.register(this);
     modBus.addListener(network::register);
-    if (!dedicated) {
-      modBus.addListener(this::onRegisterKeyMappings);
-    }
   }
 
-  private void onRegisterKeyMappings(
-      net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent event) {
-    client.installCameraBindings(event);
-  }
 
   @SubscribeEvent
   public void onRenderFrame(net.neoforged.neoforge.client.event.RenderFrameEvent.Post event) {
@@ -517,12 +476,6 @@ public class NeoForgeEntrypoint {
     }
   }
 
-  @SubscribeEvent
-  public void onClientTickPre(net.neoforged.neoforge.client.event.ClientTickEvent.Pre event) {
-    if (client != null) {
-      client.camera().tick();
-    }
-  }
 
   @SubscribeEvent
   public void onClientTickPost(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
@@ -662,15 +615,8 @@ public class NeoForgeEntrypoint {
     MinecheckBootstrap.init(services, engine -> this.engine = engine);
     NeoForge.EVENT_BUS.register(this);
     modBus.addListener(network::register);
-    if (!dedicated) {
-      modBus.addListener(this::onRegisterKeyMappings);
-    }
   }
 
-  private void onRegisterKeyMappings(
-      net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent event) {
-    client.installCameraBindings(event);
-  }
 
   @SubscribeEvent
   public void onRenderFrame(net.neoforged.neoforge.client.event.RenderFrameEvent.Post event) {
@@ -679,12 +625,6 @@ public class NeoForgeEntrypoint {
     }
   }
 
-  @SubscribeEvent
-  public void onClientTickPre(net.neoforged.neoforge.client.event.ClientTickEvent.Pre event) {
-    if (client != null) {
-      client.camera().tick();
-    }
-  }
 
   @SubscribeEvent
   public void onClientTickPost(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
@@ -818,15 +758,8 @@ public class NeoForgeEntrypoint {
     MinecheckBootstrap.init(services, engine -> this.engine = engine);
     NeoForge.EVENT_BUS.register(this);
     modBus.addListener(network::register);
-    if (!dedicated) {
-      modBus.addListener(this::onRegisterKeyMappings);
-    }
   }
 
-  private void onRegisterKeyMappings(
-      net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent event) {
-    client.installCameraBindings(event);
-  }
 
   @SubscribeEvent
   public void onRenderFrame(net.neoforged.neoforge.client.event.RenderFrameEvent.Post event) {
@@ -835,12 +768,6 @@ public class NeoForgeEntrypoint {
     }
   }
 
-  @SubscribeEvent
-  public void onClientTickPre(net.neoforged.neoforge.client.event.ClientTickEvent.Pre event) {
-    if (client != null) {
-      client.camera().tick();
-    }
-  }
 
   @SubscribeEvent
   public void onClientTickPost(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
@@ -976,14 +903,9 @@ public class NeoForgeEntrypoint {
     modBus.addListener(network::register);
     if (!dedicated) {
       modBus.addListener(network::registerClientHandlers);
-      modBus.addListener(this::onRegisterKeyMappings);
     }
   }
 
-  private void onRegisterKeyMappings(
-      net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent event) {
-    client.installCameraBindings(event);
-  }
 
   @SubscribeEvent
   public void onRenderFrame(net.neoforged.neoforge.client.event.RenderFrameEvent.Post event) {
@@ -992,12 +914,6 @@ public class NeoForgeEntrypoint {
     }
   }
 
-  @SubscribeEvent
-  public void onClientTickPre(net.neoforged.neoforge.client.event.ClientTickEvent.Pre event) {
-    if (client != null) {
-      client.camera().tick();
-    }
-  }
 
   @SubscribeEvent
   public void onClientTickPost(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
@@ -1133,14 +1049,9 @@ public class NeoForgeEntrypoint {
     modBus.addListener(network::register);
     if (!dedicated) {
       modBus.addListener(network::registerClientHandlers);
-      modBus.addListener(this::onRegisterKeyMappings);
     }
   }
 
-  private void onRegisterKeyMappings(
-      net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent event) {
-    client.installCameraBindings(event);
-  }
 
   @SubscribeEvent
   public void onRenderFrame(net.neoforged.neoforge.client.event.RenderFrameEvent.Post event) {
@@ -1149,12 +1060,6 @@ public class NeoForgeEntrypoint {
     }
   }
 
-  @SubscribeEvent
-  public void onClientTickPre(net.neoforged.neoforge.client.event.ClientTickEvent.Pre event) {
-    if (client != null) {
-      client.camera().tick();
-    }
-  }
 
   @SubscribeEvent
   public void onClientTickPost(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
@@ -1290,14 +1195,9 @@ public class NeoForgeEntrypoint {
     modBus.addListener(network::register);
     if (!dedicated) {
       modBus.addListener(network::registerClientHandlers);
-      modBus.addListener(this::onRegisterKeyMappings);
     }
   }
 
-  private void onRegisterKeyMappings(
-      net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent event) {
-    client.installCameraBindings(event);
-  }
 
   @SubscribeEvent
   public void onRenderFrame(net.neoforged.neoforge.client.event.RenderFrameEvent.Post event) {
@@ -1306,12 +1206,6 @@ public class NeoForgeEntrypoint {
     }
   }
 
-  @SubscribeEvent
-  public void onClientTickPre(net.neoforged.neoforge.client.event.ClientTickEvent.Pre event) {
-    if (client != null) {
-      client.camera().tick();
-    }
-  }
 
   @SubscribeEvent
   public void onClientTickPost(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {

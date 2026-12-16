@@ -32,7 +32,7 @@ import java.util.concurrent.CompletableFuture;
  * <p>Legacy Fabric ships the loader and Mixin but no Fabric API, so this mod is an entrypoint plus
  * mixins and nothing else: the loader calls {@link #onInitialize()}, and the tick, frame, input,
  * payload and sound mixins call the static hooks below. There is no client-setup event, so the
- * client-side setup work the newer lines do at setup — camera install, pause-on-focus-loss — runs
+ * client-side setup work the newer lines do at setup — pause-on-focus-loss — runs
  * on the first client tick instead.
  */
 public final class LegacyFabricEntrypoint implements ModInitializer {
@@ -376,9 +376,6 @@ public final class LegacyFabricEntrypoint implements ModInitializer {
     // queues a client task and waits for it, which cannot happen while that queue is draining.
     // Same reason, and the same place: a quit has to drop the world from the tick so the integrated
     // server writes its save before the client stops.
-    // The camera runs before the player does: it holds the body's rotation at the value the server
-    // last saw, and doing that after the player ticked would be after the packet that carries the
-    // change.
     // This is the client's own thread: the platform has no `isOnThread` to ask, so the tick is
     // where it learns the thread the leave and quit checks compare against.
   /**
@@ -408,7 +405,6 @@ public final class LegacyFabricEntrypoint implements ModInitializer {
     entrypoint.client.applyPendingQuit();
     LegacyFabricClientPlatform.markClientThread();
     LegacySilentSound.shutDownDevice();
-    entrypoint.client.camera().tick();
   }
 
   public static void onClientTickEnd() {
@@ -418,7 +414,6 @@ public final class LegacyFabricEntrypoint implements ModInitializer {
     }
     if (!entrypoint.clientSetupDone) {
       entrypoint.clientSetupDone = true;
-      entrypoint.client.installCameraBindings();
       entrypoint.client.allowUnfocusedPlay();
     }
     entrypoint.client.hideWindowIfConfigured();
@@ -509,7 +504,6 @@ public final class LegacyFabricEntrypoint implements ModInitializer {
     entrypoint.client.applyPendingQuit();
     LegacyFabricClientPlatform.markClientThread();
     LegacySilentSound.shutDownDevice();
-    entrypoint.client.camera().tick();
   }
 
   public static void onClientTickEnd() {
@@ -519,7 +513,6 @@ public final class LegacyFabricEntrypoint implements ModInitializer {
     }
     if (!entrypoint.clientSetupDone) {
       entrypoint.clientSetupDone = true;
-      entrypoint.client.installCameraBindings();
       entrypoint.client.allowUnfocusedPlay();
     }
     entrypoint.client.hideWindowIfConfigured();
@@ -592,7 +585,6 @@ public final class LegacyFabricEntrypoint implements ModInitializer {
     entrypoint.client.applyPendingLeave();
     entrypoint.client.applyPendingQuit();
     LegacySilentSound.shutDownDevice();
-    entrypoint.client.camera().tick();
   }
 
   public static void onClientTickEnd() {
@@ -602,7 +594,6 @@ public final class LegacyFabricEntrypoint implements ModInitializer {
     }
     if (!entrypoint.clientSetupDone) {
       entrypoint.clientSetupDone = true;
-      entrypoint.client.installCameraBindings();
       entrypoint.client.allowUnfocusedPlay();
     }
     entrypoint.client.hideWindowIfConfigured();

@@ -28,8 +28,8 @@ import javax.swing.Timer;
  * is the surface the human sees, and {@link #open} will not create a second frame while one is
  * alive. Keys typed into it are delivered to a {@link KeySink} — Minecheck's virtual keyboard — but
  * they are the human's input, not scripted input: the receiving platform does not mark them with
- * {@link InjectedInput}, so they drive whatever this window is drawing, the player's view or the
- * camera's, exactly as the keyboard would.
+ * {@link InjectedInput}, so they drive whatever this window is drawing, the player's view, exactly
+ * as the keyboard would.
  *
  * <p><b>No mouse.</b> The window installs <em>no</em> mouse listener: the pointer is never
  * captured, grabbed or hidden, so clicking it does nothing at all. Nothing the window does can

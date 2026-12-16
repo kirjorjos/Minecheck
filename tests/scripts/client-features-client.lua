@@ -15,14 +15,6 @@ end
 
 phase("input-test.lua")
 phase("live-test.lua")
--- Last: it attaches and detaches the camera against the world the first phase created, and leaves
--- the player exactly where it found it. The camera attach/detach API is gone from 1.15 on, so this
--- phase is only part of the session on the lines that still have it.
-local major = tonumber((minecheck.minecraftVersion():match("^(%d+)")) or "") or 0
-local minor = major == 1 and (tonumber((minecheck.minecraftVersion():match("^%d+%.(%d+)")) or "") or 0) or 999
-if minor < 15 then
-  phase("camera-test.lua")
-end
 
 minecheck.client.leaveWorld(30)
 minecheck.client.quit()

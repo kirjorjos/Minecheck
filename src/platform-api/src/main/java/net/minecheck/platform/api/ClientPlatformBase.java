@@ -75,14 +75,6 @@ public abstract class ClientPlatformBase implements ClientPlatform {
   public void pinRenderTickDelta() {}
 
   @Override
-  public void setVanillaCameraRestored(boolean restored) {}
-
-  @Override
-  public CameraPlatform camera() {
-    return CameraPlatform.NONE;
-  }
-
-  @Override
   public void setViewWindow(ViewWindow window) {}
 
   @Override

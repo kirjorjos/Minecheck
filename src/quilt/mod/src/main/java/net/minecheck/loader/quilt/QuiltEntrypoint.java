@@ -35,16 +35,11 @@ import org.quiltmc.qsl.base.api.entrypoint.ModInitializer;
 import net.fabricmc.api.ModInitializer;
 //?}
     // REI's mod id is `roughlyenoughitems`; the provider reports the short id `rei`.
-    // Client hooks are registered before the engine exists, so they do not depend on a script being
-    // configured: a client with none used to have no tick hook at all, which is exactly the state a
-    // camera without a script has to work in. The work below stays gated on the engine, so a
-    // passive
-    // client behaves as it did; camera work belongs at the top of the hook, above the gate.
+    // Client hooks are registered before the engine exists, so they do not depend on a script
+    // being configured. The work below stays gated on the engine, so a passive client behaves
+    // as it did.
       // Per-frame hook for the screenshot suite: captures need to know that a frame was drawn
       // (see YarnClientPlatform#captureScreenshot).
-      // The camera ticks at the *start* of the tick, before the player does: it holds the body's
-      // rotation at the value the server last saw, and doing that after the player ticked would be
-      // after the packet that carries the change.
     // The tick gate: the server's loop is ours to hold (on a client, the integrated one), so a
     // script
     // can stop the world between frames and advance it by a tick count rather than by however many
@@ -133,8 +128,6 @@ public class QuiltEntrypoint implements ModInitializer {
     if (client != null) {
       net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register(
           (matrices, tickDelta) -> YarnClientPlatform.notifyFrameDrawn());
-      client.camera().registerBindings();
-      ClientTickEvents.START_CLIENT_TICK.register(c -> client.camera().tick());
       ClientTickEvents.END_CLIENT_TICK.register(
           c -> {
             ScriptEngine e = engineRef.get();
@@ -257,8 +250,6 @@ public class QuiltEntrypoint implements ModInitializer {
     if (client != null) {
       net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register(
           (matrices, tickDelta) -> YarnClientPlatform.notifyFrameDrawn());
-      client.camera().registerBindings();
-      ClientTickEvents.START_CLIENT_TICK.register(c -> client.camera().tick());
       ClientTickEvents.END_CLIENT_TICK.register(
           c -> {
             ScriptEngine e = engineRef.get();

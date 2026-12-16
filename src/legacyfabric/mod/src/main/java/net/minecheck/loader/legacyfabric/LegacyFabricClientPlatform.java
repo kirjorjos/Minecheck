@@ -14,7 +14,6 @@ import net.minecheck.common.screenshot.Digests;
 import net.minecheck.common.screenshot.ScreenshotProfile;
 import net.minecheck.platform.api.BlockInfo;
 import net.minecheck.platform.api.BlockPosition;
-import net.minecheck.platform.api.CameraPlatform;
 import net.minecheck.platform.api.ClientPlatform;
 import net.minecheck.platform.api.CreateWorldOptions;
 import net.minecheck.platform.api.EntityInfo;
@@ -181,10 +180,9 @@ import net.minecraft.world.GameMode;
  * The client-side half of the Legacy Fabric platform.
  *
  * <p>It is a port of the Forge 1.12.2 platform onto this line's names, with two differences the
- * loader forces: there is no client-setup event and no key-binding registry, so the camera's toggle
- * is polled rather than registered, and there is no event bus, so the input and sound hooks are
- * mixins. Every user-visible behaviour — world entry, input, commands, screens, slots, captures —
- * is the same, which is what the shared suites check.
+ * loader forces: there is no event bus, so the input and sound hooks are mixins, and there is no
+ * client-setup event. Every user-visible behaviour — world entry, input, commands, screens, slots,
+ * captures — is the same, which is what the shared suites check.
  */
   /** Client ticks between frames pushed to the view window (~10 fps at 20 ticks a second). */
   /**
@@ -485,7 +483,6 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
 
   private static volatile int scriptedLookTicks;
 
-  private final LegacyFabricCameraPlatform cameraPlatform;
   private final Path configDir;
 
   private boolean unfocusedPlayAllowed;
@@ -498,7 +495,6 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
 
   private volatile int reloadTicksRemaining = -1;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile ViewWindow viewWindow;
 
@@ -521,7 +517,6 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
 
   LegacyFabricClientPlatform(Path configDir) {
     this.configDir = configDir;
-    this.cameraPlatform = new LegacyFabricCameraPlatform(configDir);
   }
 
   public static Minecraft client() {
@@ -547,14 +542,7 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
     return clientThread == Thread.currentThread();
   }
 
-  @Override
-  public CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings() {
-    cameraPlatform.registerBindings();
-  }
 
   void allowUnfocusedPlay() {
     if (unfocusedPlayAllowed) {
@@ -2184,7 +2172,7 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored || renderTickDeltaPinned || renderTickDeltaUnavailable) {
+    if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
     try {
@@ -2213,16 +2201,6 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
     }
   }
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(ViewWindow window) {
@@ -2299,28 +2277,16 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
 
   @Override
   public void requestScreenshot(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -2606,7 +2572,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   private static final int VIEW_WINDOW_TICK_INTERVAL = 2;
 
-  private final LegacyFabricCameraPlatform cameraPlatform;
   private final Path configDir;
 
   private boolean unfocusedPlayAllowed;
@@ -2619,7 +2584,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   private volatile int reloadTicksRemaining = -1;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile ViewWindow viewWindow;
 
@@ -2642,7 +2606,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   LegacyFabricClientPlatform(Path configDir) {
     this.configDir = configDir;
-    this.cameraPlatform = new LegacyFabricCameraPlatform(configDir);
   }
 
   public static MinecraftClient client() {
@@ -2668,14 +2631,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     return clientThread == Thread.currentThread();
   }
 
-  @Override
-  public CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings() {
-    cameraPlatform.registerBindings();
-  }
 
   void allowUnfocusedPlay() {
     if (unfocusedPlayAllowed) {
@@ -4074,7 +4030,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored || renderTickDeltaPinned || renderTickDeltaUnavailable) {
+    if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
     try {
@@ -4103,16 +4059,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     }
   }
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(ViewWindow window) {
@@ -4191,28 +4137,16 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -4491,7 +4425,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   private static final int VIEW_WINDOW_TICK_INTERVAL = 2;
 
-  private final LegacyFabricCameraPlatform cameraPlatform;
   private final Path configDir;
 
   private boolean unfocusedPlayAllowed;
@@ -4504,7 +4437,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   private volatile int reloadTicksRemaining = -1;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile ViewWindow viewWindow;
 
@@ -4527,7 +4459,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   LegacyFabricClientPlatform(Path configDir) {
     this.configDir = configDir;
-    this.cameraPlatform = new LegacyFabricCameraPlatform(configDir);
   }
 
   public static MinecraftClient client() {
@@ -4553,14 +4484,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     return clientThread == Thread.currentThread();
   }
 
-  @Override
-  public CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings() {
-    cameraPlatform.registerBindings();
-  }
 
   void allowUnfocusedPlay() {
     if (unfocusedPlayAllowed) {
@@ -6008,7 +5932,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored || renderTickDeltaPinned || renderTickDeltaUnavailable) {
+    if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
     try {
@@ -6037,16 +5961,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     }
   }
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(ViewWindow window) {
@@ -6125,28 +6039,16 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -6425,7 +6327,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   private static final int VIEW_WINDOW_TICK_INTERVAL = 2;
 
-  private final LegacyFabricCameraPlatform cameraPlatform;
   private final Path configDir;
 
   private boolean unfocusedPlayAllowed;
@@ -6438,7 +6339,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   private volatile int reloadTicksRemaining = -1;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile ViewWindow viewWindow;
 
@@ -6461,7 +6361,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   LegacyFabricClientPlatform(Path configDir) {
     this.configDir = configDir;
-    this.cameraPlatform = new LegacyFabricCameraPlatform(configDir);
   }
 
   public static MinecraftClient client() {
@@ -6487,14 +6386,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     return clientThread == Thread.currentThread();
   }
 
-  @Override
-  public CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings() {
-    cameraPlatform.registerBindings();
-  }
 
   void allowUnfocusedPlay() {
     if (unfocusedPlayAllowed) {
@@ -7946,7 +7838,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored || renderTickDeltaPinned || renderTickDeltaUnavailable) {
+    if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
     try {
@@ -7975,16 +7867,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     }
   }
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(ViewWindow window) {
@@ -8063,28 +7945,16 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -8363,7 +8233,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   private static final int VIEW_WINDOW_TICK_INTERVAL = 2;
 
-  private final LegacyFabricCameraPlatform cameraPlatform;
   private final Path configDir;
 
   private boolean unfocusedPlayAllowed;
@@ -8376,7 +8245,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   private volatile int reloadTicksRemaining = -1;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile ViewWindow viewWindow;
 
@@ -8399,7 +8267,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   LegacyFabricClientPlatform(Path configDir) {
     this.configDir = configDir;
-    this.cameraPlatform = new LegacyFabricCameraPlatform(configDir);
   }
 
   public static MinecraftClient client() {
@@ -8425,14 +8292,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     return clientThread == Thread.currentThread();
   }
 
-  @Override
-  public CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings() {
-    cameraPlatform.registerBindings();
-  }
 
   void allowUnfocusedPlay() {
     if (unfocusedPlayAllowed) {
@@ -9852,7 +9712,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored || renderTickDeltaPinned || renderTickDeltaUnavailable) {
+    if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
     try {
@@ -9881,16 +9741,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     }
   }
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(ViewWindow window) {
@@ -9969,28 +9819,16 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -10269,7 +10107,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   private static final int VIEW_WINDOW_TICK_INTERVAL = 2;
 
-  private final LegacyFabricCameraPlatform cameraPlatform;
   private final Path configDir;
 
   private boolean unfocusedPlayAllowed;
@@ -10282,7 +10119,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   private volatile int reloadTicksRemaining = -1;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile ViewWindow viewWindow;
 
@@ -10305,7 +10141,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   LegacyFabricClientPlatform(Path configDir) {
     this.configDir = configDir;
-    this.cameraPlatform = new LegacyFabricCameraPlatform(configDir);
   }
 
   public static MinecraftClient client() {
@@ -10331,14 +10166,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     return clientThread == Thread.currentThread();
   }
 
-  @Override
-  public CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings() {
-    cameraPlatform.registerBindings();
-  }
 
   void allowUnfocusedPlay() {
     if (unfocusedPlayAllowed) {
@@ -11788,7 +11616,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored || renderTickDeltaPinned || renderTickDeltaUnavailable) {
+    if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
     try {
@@ -11817,16 +11645,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     }
   }
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(ViewWindow window) {
@@ -11905,28 +11723,16 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -12205,7 +12011,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   private static final int VIEW_WINDOW_TICK_INTERVAL = 2;
 
-  private final LegacyFabricCameraPlatform cameraPlatform;
   private final Path configDir;
 
   private boolean unfocusedPlayAllowed;
@@ -12218,7 +12023,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   private volatile int reloadTicksRemaining = -1;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile ViewWindow viewWindow;
 
@@ -12241,7 +12045,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   LegacyFabricClientPlatform(Path configDir) {
     this.configDir = configDir;
-    this.cameraPlatform = new LegacyFabricCameraPlatform(configDir);
   }
 
   public static MinecraftClient client() {
@@ -12267,14 +12070,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     return clientThread == Thread.currentThread();
   }
 
-  @Override
-  public CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings() {
-    cameraPlatform.registerBindings();
-  }
 
   void allowUnfocusedPlay() {
     if (unfocusedPlayAllowed) {
@@ -13723,7 +13519,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored || renderTickDeltaPinned || renderTickDeltaUnavailable) {
+    if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
     try {
@@ -13752,16 +13548,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     }
   }
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(ViewWindow window) {
@@ -13840,28 +13626,16 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
@@ -14140,7 +13914,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   private static final int VIEW_WINDOW_TICK_INTERVAL = 2;
 
-  private final LegacyFabricCameraPlatform cameraPlatform;
   private final Path configDir;
 
   private boolean unfocusedPlayAllowed;
@@ -14153,7 +13926,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   private volatile int reloadTicksRemaining = -1;
 
-  private volatile boolean vanillaCameraRestored;
 
   private volatile ViewWindow viewWindow;
 
@@ -14176,7 +13948,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   LegacyFabricClientPlatform(Path configDir) {
     this.configDir = configDir;
-    this.cameraPlatform = new LegacyFabricCameraPlatform(configDir);
   }
 
   public static MinecraftClient client() {
@@ -14191,14 +13962,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     DRAWN_FRAMES.incrementAndGet();
   }
 
-  @Override
-  public CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings() {
-    cameraPlatform.registerBindings();
-  }
 
   void allowUnfocusedPlay() {
     if (unfocusedPlayAllowed) {
@@ -15561,7 +15325,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored || renderTickDeltaPinned || renderTickDeltaUnavailable) {
+    if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
     try {
@@ -15590,16 +15354,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     }
   }
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(ViewWindow window) {
@@ -15678,28 +15432,16 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   @Override
   public void requestScreenshot(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
   @Override
   public void writeFrame(ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,
