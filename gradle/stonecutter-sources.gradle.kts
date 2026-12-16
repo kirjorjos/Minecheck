@@ -9,9 +9,10 @@
 // The plugin's preprocessor is reachable directly (`stonecutter.process(file, version)`), so this
 // script runs it over those root directories before the node compiles: each guarded file becomes
 // the same file with the other versions' blocks commented out, written to this node's build
-// directory, and the root directory is replaced by that copy on the source set. Node-local
-// directories - a node's own resources and anything still vendored per version - are left to
-// Stonecutter itself.
+// directory, and the root directory is replaced by that copy on the source set. The same guards
+// cover the loader metadata files (fabric.mod.json, mods.toml, ...); those are strict formats, so
+// the preprocessor's comment markers and directives are stripped from the result afterwards and
+// only the active variant is left in the emitted file.
 //
 // Apply it at the end of a node's build script, once every source directory that script needs has
 // been added: `apply(from = rootProject.file("gradle/stonecutter-sources.gradle.kts"))`.
@@ -33,6 +34,19 @@ fun guardedDirs(set: SourceDirectorySet): List<File> =
 val guardedJavaDirs = guardedDirs(sourcesSet.java)
 val guardedResourceDirs = guardedDirs(sourcesSet.resources)
 val guardedAll = guardedJavaDirs + guardedResourceDirs
+
+val guardedResourceExtensions = setOf("json", "toml", "mcmeta", "info", "mf", "MF")
+
+/** Leaves only the active branch of a guarded metadata file, without Stonecutter's markers. */
+fun cleanGuardedResource(text: String): String {
+  // An inactive branch is wrapped in a block comment; no metadata file here has block comments of
+  // its own, so removing every `/* ... */` drops exactly those branches. Active branches keep
+  // their `//? if ... {` and `//?}` lines, and all directive lines are removed below.
+  val withoutComments = Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL).replace(text, "")
+  val lines =
+    withoutComments.lineSequence().filterNot { it.trimStart().startsWith("//?") }.toList()
+  return lines.joinToString("\n").trimEnd() + "\n"
+}
 
 if (guardedAll.isNotEmpty()) {
   val processedRoot = layout.buildDirectory.dir("minecheck/guarded/$sourcesVersion")
@@ -63,9 +77,13 @@ if (guardedAll.isNotEmpty()) {
               val processed = sourcesBuild.process(file, sourcesVersion)
               destination.writeText(processed.readText())
               processed.delete()
+            } else if (file.extension in guardedResourceExtensions) {
+              val processed = sourcesBuild.process(file, sourcesVersion)
+              destination.writeText(cleanGuardedResource(processed.readText()))
+              processed.delete()
             } else {
-              // Anything that is not Java is copied untouched: the preprocessor only rewrites the
-              // files that carry guards, and a binary read as text is not one of them.
+              // Anything else is copied untouched: the preprocessor only rewrites the files that
+              // carry guards, and a binary read as text is not one of them.
               file.copyTo(destination, overwrite = true)
             }
           }

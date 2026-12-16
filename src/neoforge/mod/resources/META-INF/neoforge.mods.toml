@@ -1,3 +1,29 @@
+//? if 1.21 || 1.21.1 {
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "${licence}"
+
+[[mods]]
+modId = "minecheck"
+version = "${version}"
+displayName = "Minecheck"
+description = "Scripted automation of the Minecraft client and server for mod development"
+
+[[dependencies.minecheck]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.0.167,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.minecheck]]
+modId = "minecraft"
+type = "required"
+versionRange = "[${minecraft_version},${minecraft_next})"
+ordering = "NONE"
+side = "BOTH"
+//?}
+//? if 1.21.4 {
 modLoader = "javafml"
 loaderVersion = "[1,)"
 license = "${licence}"
@@ -21,3 +47,204 @@ type = "required"
 versionRange = "[${minecraft_version},${minecraft_next})"
 ordering = "NONE"
 side = "BOTH"
+//?}
+//? if 1.21.6 {
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "${licence}"
+
+[[mods]]
+modId = "minecheck"
+version = "${version}"
+displayName = "Minecheck"
+description = "Scripted automation of the Minecraft client and server for mod development"
+
+[[dependencies.minecheck]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.6.20-beta,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.minecheck]]
+modId = "minecraft"
+type = "required"
+versionRange = "[${minecraft_version},${minecraft_next})"
+ordering = "NONE"
+side = "BOTH"
+//?}
+//? if 1.21.7 {
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "${licence}"
+
+[[mods]]
+modId = "minecheck"
+version = "${version}"
+displayName = "Minecheck"
+description = "Scripted automation of the Minecraft client and server for mod development"
+
+[[dependencies.minecheck]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.7.25-beta,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.minecheck]]
+modId = "minecraft"
+type = "required"
+versionRange = "[${minecraft_version},${minecraft_next})"
+ordering = "NONE"
+side = "BOTH"
+//?}
+//? if 1.21.8 {
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "${licence}"
+
+[[mods]]
+modId = "minecheck"
+version = "${version}"
+displayName = "Minecheck"
+description = "Scripted automation of the Minecraft client and server for mod development"
+
+[[dependencies.minecheck]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.8.57,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.minecheck]]
+modId = "minecraft"
+type = "required"
+versionRange = "[${minecraft_version},${minecraft_next})"
+ordering = "NONE"
+side = "BOTH"
+//?}
+//? if 1.21.10 {
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "${licence}"
+
+[[mods]]
+modId = "minecheck"
+version = "${version}"
+displayName = "Minecheck"
+description = "Scripted automation of the Minecraft client and server for mod development"
+
+[[dependencies.minecheck]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.10.64,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.minecheck]]
+modId = "minecraft"
+type = "required"
+versionRange = "[${minecraft_version},${minecraft_next})"
+ordering = "NONE"
+side = "BOTH"
+//?}
+//? if 1.21.11 {
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "${licence}"
+
+[[mods]]
+modId = "minecheck"
+version = "${version}"
+displayName = "Minecheck"
+description = "Scripted automation of the Minecraft client and server for mod development"
+
+[[dependencies.minecheck]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.11.45,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.minecheck]]
+modId = "minecraft"
+type = "required"
+versionRange = "[${minecraft_version},${minecraft_next})"
+ordering = "NONE"
+side = "BOTH"
+//?}
+//? if 26.1.2 {
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "${licence}"
+
+[[mods]]
+modId = "minecheck"
+version = "${version}"
+displayName = "Minecheck"
+description = "Scripted automation of the Minecraft client and server for mod development"
+
+[[dependencies.minecheck]]
+modId = "neoforge"
+type = "required"
+versionRange = "[26.1.2.130,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.minecheck]]
+modId = "minecraft"
+type = "required"
+versionRange = "[${minecraft_version},${minecraft_next})"
+ordering = "NONE"
+side = "BOTH"
+//?}
+//? if 26.2 {
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "${licence}"
+
+[[mods]]
+modId = "minecheck"
+version = "${version}"
+displayName = "Minecheck"
+description = "Scripted automation of the Minecraft client and server for mod development"
+
+[[dependencies.minecheck]]
+modId = "neoforge"
+type = "required"
+versionRange = "[26.2.0.95,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.minecheck]]
+modId = "minecraft"
+type = "required"
+versionRange = "[${minecraft_version},${minecraft_next})"
+ordering = "NONE"
+side = "BOTH"
+//?}
+//? if 26.3 {
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "${licence}"
+
+[[mods]]
+modId = "minecheck"
+version = "${version}"
+displayName = "Minecheck"
+description = "Scripted automation of the Minecraft client and server for mod development"
+
+[[dependencies.minecheck]]
+modId = "neoforge"
+type = "required"
+versionRange = "[26.3.0.119,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.minecheck]]
+modId = "minecraft"
+type = "required"
+versionRange = "[${minecraft_version},${minecraft_next})"
+ordering = "NONE"
+side = "BOTH"
+//?}

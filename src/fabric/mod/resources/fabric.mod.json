@@ -1,3 +1,108 @@
+//? if 1.14.4 || 1.15.2 || 1.16.4 || 1.16.5 {
+{
+  "schemaVersion": 1,
+  "id": "minecheck",
+  "version": "${version}",
+  "name": "Minecheck",
+  "description": "Scripted automation of the Minecraft client and server for mod development",
+  "license": "${licence}",
+  "environment": "*",
+  "mixins": [
+    "minecheck.mixins.json"
+  ],
+  "entrypoints": {
+    "main": [
+      "net.minecheck.loader.fabric.FabricEntrypoint"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.14.22",
+    "fabric-lifecycle-events-v1": "*",
+    "fabric-key-binding-api-v1": "*",
+    "fabric-networking-api-v1": "*",
+    "minecraft": ">=${minecraft_version} <${minecraft_next}"
+  }
+}
+//?}
+//? if 1.18.1 {
+{
+  "schemaVersion": 1,
+  "id": "minecheck",
+  "version": "${version}",
+  "name": "Minecheck",
+  "description": "Scripted automation of the Minecraft client and server for mod development",
+  "license": "${licence}",
+  "environment": "*",
+  "mixins": [
+    "minecheck.mixins.json"
+  ],
+  "entrypoints": {
+    "main": [
+      "net.minecheck.loader.fabric.FabricEntrypoint"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.14.22",
+    "fabric": "*",
+    "minecraft": ">=${minecraft_version} <${minecraft_next}"
+  }
+}
+//?}
+//? if 1.18.2 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21 || 1.21.1 {
+{
+  "schemaVersion": 1,
+  "id": "minecheck",
+  "version": "${version}",
+  "name": "Minecheck",
+  "description": "Scripted automation of the Minecraft client and server for mod development",
+  "license": "${licence}",
+  "environment": "*",
+  "mixins": [
+    "minecheck.mixins.json"
+  ],
+  "entrypoints": {
+    "main": [
+      "net.minecheck.loader.fabric.FabricEntrypoint"
+    ],
+    "jei_mod_plugin": [
+      "net.minecheck.platform.yarn.MinecheckJeiPlugin"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.14.22",
+    "fabric-api": "*",
+    "minecraft": ">=${minecraft_version} <${minecraft_next}"
+  }
+}
+//?}
+//? if 1.19 {
+{
+  "schemaVersion": 1,
+  "id": "minecheck",
+  "version": "${version}",
+  "name": "Minecheck",
+  "description": "Scripted automation of the Minecraft client and server for mod development",
+  "license": "${licence}",
+  "environment": "*",
+  "mixins": [
+    "minecheck.mixins.json"
+  ],
+  "entrypoints": {
+    "main": [
+      "net.minecheck.loader.fabric.FabricEntrypoint"
+    ],
+    "jei_mod_plugin": [
+      "net.minecheck.platform.yarn.MinecheckJeiPlugin"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.14.22",
+    "fabric": "*",
+    "minecraft": ">=${minecraft_version} <${minecraft_next}"
+  }
+}
+//?}
+//? if 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
 {
   "schemaVersion": 1,
   "id": "minecheck",
@@ -20,3 +125,28 @@
     "minecraft": ">=${minecraft_version} <${minecraft_next}"
   }
 }
+//?}
+//? if 26.1 || 26.1.1 || 26.1.2 || 26.2 || 26.3 {
+{
+  "schemaVersion": 1,
+  "id": "minecheck",
+  "version": "${version}",
+  "name": "Minecheck",
+  "description": "Scripted automation of the Minecraft client and server for mod development",
+  "license": "${licence}",
+  "environment": "*",
+  "mixins": [
+    "minecheck.mixins.json"
+  ],
+  "entrypoints": {
+    "main": [
+      "net.minecheck.loader.fabric.FabricEntrypoint"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "fabric-api": "*",
+    "minecraft": ">=${minecraft_version} <${minecraft_next}"
+  }
+}
+//?}

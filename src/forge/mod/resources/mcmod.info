@@ -1,0 +1,18 @@
+//? if 1.4.7 || 1.7.10 || 1.8 || 1.8.8 || 1.8.9 || 1.9 || 1.9.4 || 1.10.2 || 1.11 || 1.11.2 || 1.12 || 1.12.2 {
+[
+  {
+    "modid": "minecheck",
+    "name": "Minecheck",
+    "description": "Scripted automation of the Minecraft client and server for mod development",
+    "version": "${version}",
+    "mcversion": "${minecraft_version}",
+    "authorList": [
+      "Minecheck"
+    ],
+    "credits": "",
+    "logoFile": "",
+    "screenshots": [],
+    "dependencies": []
+  }
+]
+//?}

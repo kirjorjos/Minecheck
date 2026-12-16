@@ -1,0 +1,50 @@
+//? if 1.20.1 {
+modLoader = "javafml"
+loaderVersion = "[43,)"
+license = "${licence}"
+
+[[mods]]
+modId = "minecheck"
+version = "${version}"
+displayName = "Minecheck"
+description = "Scripted automation of the Minecraft client and server for mod development"
+
+[[dependencies.minecheck]]
+modId = "forge"
+mandatory = true
+versionRange = "[43,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.minecheck]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[${minecraft_version},${minecraft_next})"
+ordering = "NONE"
+side = "BOTH"
+//?}
+//? if 1.20.4 {
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "${licence}"
+
+[[mods]]
+modId = "minecheck"
+version = "${version}"
+displayName = "Minecheck"
+description = "Scripted automation of the Minecraft client and server for mod development"
+
+[[dependencies.minecheck]]
+modId = "neoforge"
+type = "required"
+versionRange = "[20.4.253,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.minecheck]]
+modId = "minecraft"
+type = "required"
+versionRange = "[${minecraft_version},${minecraft_next})"
+ordering = "NONE"
+side = "BOTH"
+//?}
