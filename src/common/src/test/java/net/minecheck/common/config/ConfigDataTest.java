@@ -30,8 +30,6 @@ class ConfigDataTest {
     assertEquals(30, defaults.defaultTimeout());
 
     assertFalse(defaults.viewWindow(), "the view window is opt-in");
-    assertFalse(
-        defaults.restoreVanillaCamera(), "the camera/render path is Minecheck's by default");
     assertTrue(
         defaults.hideGameWindow(),
         "the game's own window is hidden by default: a run is watched through a feed, not the game");

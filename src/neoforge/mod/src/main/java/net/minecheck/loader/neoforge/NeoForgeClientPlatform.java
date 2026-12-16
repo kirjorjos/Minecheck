@@ -49,57 +49,23 @@ public class NeoForgeClientPlatform implements ClientPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
-  /** The camera this client exposes to scripts and to the client tick hook. */
-  /** Key bindings reach the options list through 1.19.2 NeoForge's registration event. */
-  /**
-   * True while the run's view window is on screen — the human's visible surface when the game's own
-   * window is hidden. The camera accepts human input while this or the game's own window has focus.
-   */
 //? if 1.20.1 {
-  private final NeoForgeCameraPlatform cameraPlatform = new NeoForgeCameraPlatform(this);
 
-  @Override
-  public net.minecheck.platform.api.CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings(net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
-    cameraPlatform.registerBindings(event);
-  }
 
 //?}
 //? if 1.20.4 || 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 {
-  private final NeoForgeCameraPlatform cameraPlatform = new NeoForgeCameraPlatform(this);
 
-  @Override
-  public net.minecheck.platform.api.CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings(net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent event) {
-    cameraPlatform.registerBindings(event);
-  }
 
 //?}
 //? if 1.21.11 || 26.1.2 || 26.2 || 26.3 {
-  private final NeoForgeCameraPlatform cameraPlatform = new NeoForgeCameraPlatform(this);
 
   private volatile CreateWorldOptions pendingWorldOptions;
 
-  @Override
-  public net.minecheck.platform.api.CameraPlatform camera() {
-    return cameraPlatform;
-  }
 
-  void installCameraBindings(net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent event) {
-    cameraPlatform.registerBindings(event);
-  }
 
 //?}
-  boolean viewWindowVisible() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    return window != null && window.visible();
-  }
 
   private Minecraft mc() {
     return Minecraft.getInstance();
@@ -190,9 +156,6 @@ public class NeoForgeClientPlatform implements ClientPlatform {
   /** GL_RENDERER of the client, recorded in profile.json so renderer drift is diagnosable. */
   private static volatile String screenshotRenderer;
 
-  /** Set while {@code restoreVanillaCamera} is in effect: no render-path work, and no captures. */
-  private volatile boolean vanillaCameraRestored;
-
   /** The run's window, or {@code null} (see {@link #pumpViewWindow()}). */
   private volatile net.minecheck.platform.api.ViewWindow viewWindow;
 
@@ -201,16 +164,6 @@ public class NeoForgeClientPlatform implements ClientPlatform {
 
   private int viewWindowTicks;
 
-  @Override
-  public void setVanillaCameraRestored(boolean restored) {
-    vanillaCameraRestored = restored;
-    if (restored) {
-      LOG.warning(
-          "Minecheck: restoreVanillaCamera is on — the camera/render path is left untouched and"
-              + " every capture fails: "
-              + net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-    }
-  }
 
   @Override
   public void setViewWindow(net.minecheck.platform.api.ViewWindow window) {
@@ -229,12 +182,10 @@ public class NeoForgeClientPlatform implements ClientPlatform {
   /**
    * Dispatches a key typed into the view window through vanilla's keyboard handler — the same path
    * the human's own keys take, because it is the human's key: the window is the run's single
-   * surface, and what it draws is what those keys drive (the player's view moves the player, the
-   * camera's view flies the camera).
+   * surface, and what it draws is what those keys drive (the player's view moves the player).
    *
    * <p>Deliberately <em>not</em> marked with {@link net.minecheck.platform.api.InjectedInput}: that
-   * marker is for Minecheck's own synthetic input, and a camera that ignores it must still obey the
-   * human typing at this window.
+   * marker is for Minecheck's own synthetic input.
    */
   /**
    * Points the client's clock back at the integrated server's. See {@link
@@ -954,9 +905,6 @@ public class NeoForgeClientPlatform implements ClientPlatform {
 //? if 1.20.1 {
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored) {
-      return;
-    }
     if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
@@ -1025,9 +973,6 @@ public class NeoForgeClientPlatform implements ClientPlatform {
 //? if 1.20.4 {
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored) {
-      return;
-    }
     if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
@@ -1096,9 +1041,6 @@ public class NeoForgeClientPlatform implements ClientPlatform {
 //? if 1.21 || 1.21.1 {
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored) {
-      return;
-    }
     if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
@@ -1159,9 +1101,6 @@ public class NeoForgeClientPlatform implements ClientPlatform {
 //? if 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 || 26.1.2 || 26.2 || 26.3 {
   @Override
   public void pinRenderTickDelta() {
-    if (vanillaCameraRestored) {
-      return;
-    }
     if (renderTickDeltaPinned || renderTickDeltaUnavailable) {
       return;
     }
@@ -1231,23 +1170,11 @@ public class NeoForgeClientPlatform implements ClientPlatform {
 //?}
   @Override
   public void requestScreenshot(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      // Nothing in the render path was touched, so there is no picture to compare against a
-      // baseline. Say so instead of capturing whatever the client happens to be drawing.
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, true));
   }
 
   @Override
   public void requestFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     onClientThread(() -> captureScreenshot(request, false));
   }
 
@@ -1257,11 +1184,6 @@ public class NeoForgeClientPlatform implements ClientPlatform {
    */
   @Override
   public void writeFrame(net.minecheck.platform.api.ScreenshotRequest request) {
-    if (vanillaCameraRestored) {
-      request.fail(
-          net.minecheck.platform.api.ClientPlatform.SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA);
-      return;
-    }
     request.running();
     encodeFrame(
         request,

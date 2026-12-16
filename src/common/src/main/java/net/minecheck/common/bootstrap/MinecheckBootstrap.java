@@ -81,7 +81,6 @@ public final class MinecheckBootstrap {
       // disagree with the config the run was given.
       net.minecheck.platform.api.ViewWindow viewWindow = null;
       if (services.client() != null) {
-        services.client().setVanillaCameraRestored(config.restoreVanillaCamera());
         // At most one window, ever: the view window replaces the game's own (hideGameWindow) and
         // never sits beside it, so a config asking for both keeps the game's window.
         if (config.viewWindow() && !config.hideGameWindow()) {

@@ -142,7 +142,6 @@ import net.minecraftforge.fml.loading.FMLPaths;
     // and this is the same spawn the Lua surface's own `spawn` uses.
     // Ticks arrive through FML's tick registry on 1.4.7: one handler instance on each side, so the
     // shared fields are updated from whichever side is ticking.
-  /** Client setup: this line has no key-binding registry, so the camera toggle is polled. */
     // Script calls arrive on the engine's worker thread; the work that touches the game runs here.
     // A leave a script asked for runs here, not on a scheduled-task queue: the world teardown
     // queues a client task and waits for it, which cannot happen while that queue is draining.
@@ -360,7 +359,6 @@ public class ForgeEntrypoint {
   @Mod.Init
   public void init(FMLInitializationEvent event) {
     if (!dedicated && client != null) {
-      client.installCameraBindings();
       client.allowUnfocusedPlay();
     }
   }
@@ -375,8 +373,6 @@ public class ForgeEntrypoint {
     client.applyPendingLeave();
     client.applyPendingQuit();
     ForgeSilentSound.shutDownDevice();
-    client.camera().tick();
-    ForgeClientHooks.tickStart();
   }
 
   private void tickClientEnd() {
@@ -574,7 +570,6 @@ public class ForgeEntrypoint {
   @Mod.EventHandler
   public void init(FMLInitializationEvent event) {
     if (!dedicated && client != null) {
-      client.installCameraBindings();
       client.allowUnfocusedPlay();
     }
   }
@@ -598,7 +593,6 @@ public class ForgeEntrypoint {
         client.applyPendingLeave();
         client.applyPendingQuit();
         ForgeSilentSound.shutDownDevice();
-        client.camera().tick();
       }
       return;
     }
@@ -795,7 +789,6 @@ public class ForgeEntrypoint {
   @Mod.EventHandler
   public void init(FMLInitializationEvent event) {
     if (!dedicated && client != null) {
-      client.installCameraBindings();
       client.allowUnfocusedPlay();
     }
   }
@@ -819,7 +812,6 @@ public class ForgeEntrypoint {
         client.applyPendingLeave();
         client.applyPendingQuit();
         ForgeSilentSound.shutDownDevice();
-        client.camera().tick();
       }
       return;
     }
@@ -1014,7 +1006,6 @@ public class ForgeEntrypoint {
   @Mod.EventHandler
   public void init(FMLInitializationEvent event) {
     if (!dedicated && client != null) {
-      client.installCameraBindings();
       client.allowUnfocusedPlay();
     }
   }
@@ -1038,7 +1029,6 @@ public class ForgeEntrypoint {
         client.applyPendingLeave();
         client.applyPendingQuit();
         ForgeSilentSound.shutDownDevice();
-        client.camera().tick();
       }
       return;
     }
@@ -1217,7 +1207,6 @@ public class ForgeEntrypoint {
   @Mod.EventHandler
   public void init(FMLInitializationEvent event) {
     if (!dedicated && client != null) {
-      client.installCameraBindings();
       client.allowUnfocusedPlay();
     }
   }
@@ -1240,7 +1229,6 @@ public class ForgeEntrypoint {
         client.applyPendingLeave();
         client.applyPendingWorldStart();
         ForgeSilentSound.shutDownDevice();
-        client.camera().tick();
       }
       return;
     }
@@ -1412,7 +1400,6 @@ public class ForgeEntrypoint {
   @Mod.EventHandler
   public void init(FMLInitializationEvent event) {
     if (!dedicated && client != null) {
-      client.installCameraBindings();
       client.allowUnfocusedPlay();
     }
   }
@@ -1434,7 +1421,6 @@ public class ForgeEntrypoint {
       if (client != null) {
         client.applyPendingLeave();
         ForgeSilentSound.shutDownDevice();
-        client.camera().tick();
       }
       return;
     }
@@ -1601,16 +1587,10 @@ public class ForgeEntrypoint {
     MinecheckBootstrap.init(services, engine -> this.engine = engine);
     MinecraftForge.EVENT_BUS.register(this);
     if (!dedicated) {
-      net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get()
-          .getModEventBus()
-          .addListener(this::onClientSetup);
       MinecraftForge.EVENT_BUS.register(clientHooks);
     }
   }
 
-  private void onClientSetup(net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent event) {
-    client.installCameraBindings();
-  }
 
   @SubscribeEvent
   public void onRenderTick(TickEvent.RenderTickEvent event) {
@@ -1624,7 +1604,6 @@ public class ForgeEntrypoint {
     if (event.phase == TickEvent.Phase.START) {
       if (client != null) {
         ForgeSilentSound.shutDownDevice();
-        client.camera().tick();
       }
       return;
     }
@@ -1773,16 +1752,8 @@ public class ForgeEntrypoint {
 
     MinecheckBootstrap.init(services, engine -> this.engine = engine);
     MinecraftForge.EVENT_BUS.register(this);
-    if (!dedicated) {
-      net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get()
-          .getModEventBus()
-          .addListener(this::onClientSetup);
-    }
   }
 
-  private void onClientSetup(net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent event) {
-    client.installCameraBindings();
-  }
 
   @SubscribeEvent
   public void onRenderTick(TickEvent.RenderTickEvent event) {
@@ -1793,12 +1764,6 @@ public class ForgeEntrypoint {
 
   @SubscribeEvent
   public void onClientTick(TickEvent.ClientTickEvent event) {
-    if (event.phase == TickEvent.Phase.START) {
-      if (client != null) {
-        client.camera().tick();
-      }
-      return;
-    }
     if (event.phase != TickEvent.Phase.END || client == null) {
       return;
     }
@@ -1943,16 +1908,8 @@ public class ForgeEntrypoint {
 
     MinecheckBootstrap.init(services, engine -> this.engine = engine);
     MinecraftForge.EVENT_BUS.register(this);
-    if (!dedicated) {
-      net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get()
-          .getModEventBus()
-          .addListener(this::onClientSetup);
-    }
   }
 
-  private void onClientSetup(net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent event) {
-    event.enqueueWork(client::installCameraBindings);
-  }
 
   @SubscribeEvent
   public void onRenderTick(TickEvent.RenderTickEvent event) {
@@ -1963,12 +1920,6 @@ public class ForgeEntrypoint {
 
   @SubscribeEvent
   public void onClientTick(TickEvent.ClientTickEvent event) {
-    if (event.phase == TickEvent.Phase.START) {
-      if (client != null) {
-        client.camera().tick();
-      }
-      return;
-    }
     if (event.phase != TickEvent.Phase.END || client == null) {
       return;
     }
@@ -2116,16 +2067,8 @@ public class ForgeEntrypoint {
 
     MinecheckBootstrap.init(services, engine -> this.engine = engine);
     MinecraftForge.EVENT_BUS.register(this);
-    if (!dedicated) {
-      net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get()
-          .getModEventBus()
-          .addListener(this::onClientSetup);
-    }
   }
 
-  private void onClientSetup(net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent event) {
-    event.enqueueWork(client::installCameraBindings);
-  }
 
   private final AtomicBoolean builtinWarmed = new AtomicBoolean();
 
@@ -2153,12 +2096,6 @@ public class ForgeEntrypoint {
 
   @SubscribeEvent
   public void onClientTick(TickEvent.ClientTickEvent event) {
-    if (event.phase == TickEvent.Phase.START) {
-      if (client != null) {
-        client.camera().tick();
-      }
-      return;
-    }
     if (event.phase != TickEvent.Phase.END || client == null) {
       return;
     }
@@ -2311,16 +2248,8 @@ public class ForgeEntrypoint {
 
     MinecheckBootstrap.init(services, engine -> this.engine = engine);
     MinecraftForge.EVENT_BUS.register(this);
-    if (!dedicated) {
-      net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get()
-          .getModEventBus()
-          .addListener(this::onClientSetup);
-    }
   }
 
-  private void onClientSetup(net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent event) {
-    event.enqueueWork(client::installCameraBindings);
-  }
 
   private final AtomicBoolean builtinWarmed = new AtomicBoolean();
 
@@ -2348,12 +2277,6 @@ public class ForgeEntrypoint {
 
   @SubscribeEvent
   public void onClientTick(TickEvent.ClientTickEvent event) {
-    if (event.phase == TickEvent.Phase.START) {
-      if (client != null) {
-        client.camera().tick();
-      }
-      return;
-    }
     if (event.phase != TickEvent.Phase.END || client == null) {
       return;
     }
@@ -2506,17 +2429,8 @@ public class ForgeEntrypoint {
 
     MinecheckBootstrap.init(services, engine -> this.engine = engine);
     MinecraftForge.EVENT_BUS.register(this);
-    if (!dedicated) {
-      net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get()
-          .getModEventBus()
-          .addListener(this::onRegisterKeyMappings);
-    }
   }
 
-  private void onRegisterKeyMappings(
-      net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
-    client.installCameraBindings(event);
-  }
 
   private final AtomicBoolean builtinWarmed = new AtomicBoolean();
 
@@ -2544,12 +2458,6 @@ public class ForgeEntrypoint {
 
   @SubscribeEvent
   public void onClientTick(TickEvent.ClientTickEvent event) {
-    if (event.phase == TickEvent.Phase.START) {
-      if (client != null) {
-        client.camera().tick();
-      }
-      return;
-    }
     if (event.phase != TickEvent.Phase.END || client == null) {
       return;
     }
@@ -2705,17 +2613,8 @@ public class ForgeEntrypoint {
 
     MinecheckBootstrap.init(services, engine -> this.engine = engine);
     MinecraftForge.EVENT_BUS.register(this);
-    if (!dedicated) {
-      net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get()
-          .getModEventBus()
-          .addListener(this::onRegisterKeyMappings);
-    }
   }
 
-  private void onRegisterKeyMappings(
-      net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
-    client.installCameraBindings(event);
-  }
 
   private final AtomicBoolean builtinWarmed = new AtomicBoolean();
 
@@ -2743,12 +2642,6 @@ public class ForgeEntrypoint {
 
   @SubscribeEvent
   public void onClientTick(TickEvent.ClientTickEvent event) {
-    if (event.phase == TickEvent.Phase.START) {
-      if (client != null) {
-        client.camera().tick();
-      }
-      return;
-    }
     if (event.phase != TickEvent.Phase.END || client == null) {
       return;
     }
@@ -2904,17 +2797,8 @@ public class ForgeEntrypoint {
 
     MinecheckBootstrap.init(services, engine -> this.engine = engine);
     MinecraftForge.EVENT_BUS.register(this);
-    if (!dedicated) {
-      net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get()
-          .getModEventBus()
-          .addListener(this::onRegisterKeyMappings);
-    }
   }
 
-  private void onRegisterKeyMappings(
-      net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
-    client.installCameraBindings(event);
-  }
 
   @SubscribeEvent
   public void onRenderTick(TickEvent.RenderTickEvent event) {
@@ -2925,12 +2809,6 @@ public class ForgeEntrypoint {
 
   @SubscribeEvent
   public void onClientTick(TickEvent.ClientTickEvent event) {
-    if (event.phase == TickEvent.Phase.START) {
-      if (client != null) {
-        client.camera().tick();
-      }
-      return;
-    }
     if (event.phase != TickEvent.Phase.END || client == null) {
       return;
     }
@@ -3080,17 +2958,8 @@ public class ForgeEntrypoint {
 
     MinecheckBootstrap.init(services, engine -> this.engine = engine);
     MinecraftForge.EVENT_BUS.register(this);
-    if (!dedicated) {
-      net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get()
-          .getModEventBus()
-          .addListener(this::onRegisterKeyMappings);
-    }
   }
 
-  private void onRegisterKeyMappings(
-      net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
-    client.installCameraBindings(event);
-  }
 
   @SubscribeEvent
   public void onRenderTick(TickEvent.RenderTickEvent event) {
@@ -3101,12 +2970,6 @@ public class ForgeEntrypoint {
 
   @SubscribeEvent
   public void onClientTick(TickEvent.ClientTickEvent event) {
-    if (event.phase == TickEvent.Phase.START) {
-      if (client != null) {
-        client.camera().tick();
-      }
-      return;
-    }
     if (event.phase != TickEvent.Phase.END || client == null) {
       return;
     }
@@ -3253,17 +3116,8 @@ public class ForgeEntrypoint {
 
     MinecheckBootstrap.init(services, engine -> this.engine = engine);
     MinecraftForge.EVENT_BUS.register(this);
-    if (!dedicated) {
-      net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get()
-          .getModEventBus()
-          .addListener(this::onRegisterKeyMappings);
-    }
   }
 
-  private void onRegisterKeyMappings(
-      net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
-    client.installCameraBindings(event);
-  }
 
   @SubscribeEvent
   public void onRenderTick(TickEvent.RenderTickEvent event) {
@@ -3274,12 +3128,6 @@ public class ForgeEntrypoint {
 
   @SubscribeEvent
   public void onClientTick(TickEvent.ClientTickEvent event) {
-    if (event.phase == TickEvent.Phase.START) {
-      if (client != null) {
-        client.camera().tick();
-      }
-      return;
-    }
     if (event.phase != TickEvent.Phase.END || client == null) {
       return;
     }
@@ -3423,17 +3271,8 @@ public class ForgeEntrypoint {
 
     MinecheckBootstrap.init(services, engine -> this.engine = engine);
     MinecraftForge.EVENT_BUS.register(this);
-    if (!dedicated) {
-      net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get()
-          .getModEventBus()
-          .addListener(this::onRegisterKeyMappings);
-    }
   }
 
-  private void onRegisterKeyMappings(
-      net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
-    client.installCameraBindings(event);
-  }
 
   @SubscribeEvent
   public void onRenderTick(TickEvent.RenderTickEvent event) {
@@ -3444,12 +3283,6 @@ public class ForgeEntrypoint {
 
   @SubscribeEvent
   public void onClientTick(TickEvent.ClientTickEvent event) {
-    if (event.phase == TickEvent.Phase.START) {
-      if (client != null) {
-        client.camera().tick();
-      }
-      return;
-    }
     if (event.phase != TickEvent.Phase.END || client == null) {
       return;
     }
@@ -3597,17 +3430,8 @@ public class ForgeEntrypoint {
     TickEvent.ServerTickEvent.BUS.addListener(this::onServerTick);
     net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent.BUS.addListener(
         this::onPlayerLogin);
-    if (!dedicated) {
-      net.minecraftforge.client.event.RegisterKeyMappingsEvent.getBus(
-              net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModBusGroup())
-          .addListener(this::onRegisterKeyMappings);
-    }
   }
 
-  private void onRegisterKeyMappings(
-      net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
-    client.installCameraBindings(event);
-  }
 
   public void onRenderTick(TickEvent.RenderTickEvent event) {
     if (event.phase == TickEvent.Phase.END && client != null && engine != null) {
@@ -3616,12 +3440,6 @@ public class ForgeEntrypoint {
   }
 
   public void onClientTick(TickEvent.ClientTickEvent event) {
-    if (event.phase == TickEvent.Phase.START) {
-      if (client != null) {
-        client.camera().tick();
-      }
-      return;
-    }
     if (event.phase != TickEvent.Phase.END || client == null) {
       return;
     }
@@ -3763,23 +3581,13 @@ public class ForgeEntrypoint {
 
     MinecheckBootstrap.init(services, engine -> this.engine = engine);
     TickEvent.RenderTickEvent.Post.BUS.addListener(this::onRenderTick);
-    TickEvent.ClientTickEvent.Pre.BUS.addListener(this::onClientTickPre);
     TickEvent.ClientTickEvent.Post.BUS.addListener(this::onClientTickPost);
     TickEvent.ServerTickEvent.Pre.BUS.addListener(this::onServerTickPre);
     TickEvent.ServerTickEvent.Post.BUS.addListener(this::onServerTickPost);
     net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent.BUS.addListener(
         this::onPlayerLogin);
-    if (!dedicated) {
-      net.minecraftforge.client.event.RegisterKeyMappingsEvent.getBus(
-              net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModBusGroup())
-          .addListener(this::onRegisterKeyMappings);
-    }
   }
 
-  private void onRegisterKeyMappings(
-      net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
-    client.installCameraBindings(event);
-  }
 
   public void onRenderTick(TickEvent.RenderTickEvent.Post event) {
     if (client != null && engine != null) {
@@ -3787,11 +3595,6 @@ public class ForgeEntrypoint {
     }
   }
 
-  public void onClientTickPre(TickEvent.ClientTickEvent.Pre event) {
-    if (client != null) {
-      client.camera().tick();
-    }
-  }
 
   public void onClientTickPost(TickEvent.ClientTickEvent.Post event) {
     if (client == null) {
@@ -3931,22 +3734,13 @@ public class ForgeEntrypoint {
 
     MinecheckBootstrap.init(services, engine -> this.engine = engine);
     TickEvent.RenderTickEvent.Post.BUS.addListener(this::onRenderTick);
-    TickEvent.ClientTickEvent.Pre.BUS.addListener(this::onClientTickPre);
     TickEvent.ClientTickEvent.Post.BUS.addListener(this::onClientTickPost);
     TickEvent.ServerTickEvent.Pre.BUS.addListener(this::onServerTickPre);
     TickEvent.ServerTickEvent.Post.BUS.addListener(this::onServerTickPost);
     net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent.BUS.addListener(
         this::onPlayerLogin);
-    if (!dedicated) {
-      net.minecraftforge.client.event.RegisterKeyMappingsEvent.BUS.addListener(
-          this::onRegisterKeyMappings);
-    }
   }
 
-  private void onRegisterKeyMappings(
-      net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
-    client.installCameraBindings(event);
-  }
 
   public void onRenderTick(TickEvent.RenderTickEvent.Post event) {
     if (client != null && engine != null) {
@@ -3954,11 +3748,6 @@ public class ForgeEntrypoint {
     }
   }
 
-  public void onClientTickPre(TickEvent.ClientTickEvent.Pre event) {
-    if (client != null) {
-      client.camera().tick();
-    }
-  }
 
   public void onClientTickPost(TickEvent.ClientTickEvent.Post event) {
     if (client == null) {

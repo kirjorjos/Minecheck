@@ -10,9 +10,7 @@
   "client": [
     "ClientMainMixin",
     "WindowMixin",
-    "SoundEngineMixin",
-    "MouseScrollMixin",
-    "InputMixin"
+    "SoundEngineMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -135,17 +135,15 @@ class JsonConfigManagerTest {
   void theClientSwitchesDefaultOffAndComeFromTheFile() throws Exception {
     ConfigData defaults = manager().load();
     assertFalse(defaults.viewWindow(), "a view window is opt-in");
-    assertFalse(defaults.restoreVanillaCamera(), "the vanilla camera is restored only on request");
 
-    writeConfig("{\"viewWindow\": true, \"restoreVanillaCamera\": true}");
+    writeConfig("{\"viewWindow\": true}");
     ConfigData both = manager().load();
     assertTrue(both.viewWindow());
-    assertTrue(both.restoreVanillaCamera());
 
-    writeConfig("{\"restoreVanillaCamera\": \"yes\"}");
+    writeConfig("{\"viewWindow\": \"yes\"}");
     IOException thrown = assertThrows(IOException.class, () -> manager().load());
     assertTrue(
-        thrown.getMessage().contains("restoreVanillaCamera"),
+        thrown.getMessage().contains("viewWindow"),
         "the error must name the field, got: " + thrown.getMessage());
   }
 

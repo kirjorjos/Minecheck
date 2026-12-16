@@ -145,11 +145,9 @@ public class FabricEntrypoint implements ModInitializer {
     ServerTickEvents.END_SERVER_TICK.register(ticking -> TickClock.get().countTick());
 
 //?}
-    // Client hooks are registered before the engine exists, so they do not depend on a script being
-    // configured: a client with none used to have no tick hook at all, which is exactly the state a
-    // camera without a script has to work in. The work below stays gated on the engine, so a
-    // passive
-    // client behaves as it did; camera work belongs at the top of the hook, above the gate.
+    // Client hooks are registered before the engine exists, so they do not depend on a script
+    // being configured. The work below stays gated on the engine, so a passive client behaves
+    // as it did.
     final AtomicReference<ScriptEngine> engineRef = new AtomicReference<>();
     if (client != null) {
       // Per-frame hook for the screenshot suite: captures need to know that a frame was drawn
@@ -162,11 +160,6 @@ public class FabricEntrypoint implements ModInitializer {
       net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register(
           (matrices, tickDelta) -> YarnClientPlatform.notifyFrameDrawn());
 //?}
-      client.camera().registerBindings();
-      // The camera ticks at the *start* of the tick, before the player does: it holds the body's
-      // rotation at the value the server last saw, and doing that after the player ticked would be
-      // after the packet that carries the change.
-      ClientTickEvents.START_CLIENT_TICK.register(c -> client.camera().tick());
       ClientTickEvents.END_CLIENT_TICK.register(
           c -> {
             ScriptEngine e = engineRef.get();

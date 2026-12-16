@@ -49,8 +49,7 @@ import net.minecraftforge.fml.loading.FMLPaths;
   /** The config's answer, read through the same cached policy the other loaders use. */
   /** Refuses one play: a {@code null} result is the engine's own "nothing to play". */
   /**
-   * Stops vanilla's mixer listening. Called from the client tick, before the camera work, until it
-   * has been attempted once.
+   * Stops vanilla's mixer listening. Called from the client tick until it has been attempted once.
    *
    * <p>Deliberately not {@code SoundManager.closeMinecraft()}: that runs the paulscode engine's
    * {@code cleanup()}, which drops the engine's command thread but leaves the manager's own {@code

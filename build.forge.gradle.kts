@@ -342,8 +342,8 @@ tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") 
 // A Forge dev client loads this module as a directory on the classpath, and FML decides whether to
 // apply minecheck.mixins.json from the mod's *filesystem* manifest — a classes directory carries
 // none unless one of its resources does. With it missing the client starts normally with every
-// mixin silently inert: the camera's idle body and Ctrl+scroll were dead that way, and a suite that
-// only drives Lua still passed. Fail the build instead of the run.
+// mixin silently inert, and a suite that only drives Lua still passed. Fail the build instead of
+// the run.
 val mixinConfigName = "minecheck.mixins.json"
 val verifyMixinRegistration by
   tasks.registering {
