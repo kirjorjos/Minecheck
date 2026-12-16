@@ -2,6 +2,7 @@ package net.minecheck.common.script;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -1015,6 +1016,30 @@ class ScriptEngineTest {
     for (int i = 0; i < maxTicks && !engine.isFinished(); i++) {
       engine.tick();
     }
+  }
+
+  @Test
+  void readmeMinimalExampleRunsWithThePrefixedClientApi() throws Exception {
+    Path dir = Path.of("").toAbsolutePath();
+    while (dir != null && !Files.isRegularFile(dir.resolve("README.md"))) {
+      dir = dir.getParent();
+    }
+    assertNotNull(dir, "README.md should be above the test working directory");
+    String readme = Files.readString(dir.resolve("README.md"));
+    int start = readme.indexOf("```lua");
+    int end = readme.indexOf("```", start + 6);
+    assertTrue(start >= 0 && end > start, "README should carry a Lua example");
+    String snippet = readme.substring(start + 6, end);
+
+    FakeClient client = new FakeClient();
+    ScriptEngine engine = engine(client, ConfigData.defaults(), snippet);
+    runUntilFinished(engine, 20);
+    assertTrue(engine.isFinished(), "the README example should finish");
+    assertFalse(engine.isFailed(), engine.failureMessage());
+    assertNotNull(client.createdWorld, "the example creates a world");
+    assertEquals("minecheck_world", client.createdWorld.name());
+    assertTrue(client.left, "the example leaves the world");
+    assertTrue(client.quit, "the example quits");
   }
 
   @Test
