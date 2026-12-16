@@ -40,6 +40,8 @@ data class FabricNode(
   val mixinRemapper: Boolean = false,
   val catchAccessWidener: Boolean = false,
   val shortShadowExcludes: Boolean = false,
+  /** Older Minecraft metadata pins dev runs to Java 8; this module and its mixins need Java 17. */
+  val runJava: Int? = null,
 )
 
 val fabric = stonecutter.current.version
@@ -52,6 +54,7 @@ val node =
         loader = "0.15.11",
         fabricApi = "0.28.5+1.14",
         arm64Natives = true,
+        runJava = 17,
       )
     "1.15.2" ->
       FabricNode(
@@ -60,6 +63,7 @@ val node =
         loader = "0.15.11",
         fabricApi = "0.28.5+1.15",
         arm64Natives = true,
+        runJava = 17,
       )
     "1.16.4" ->
       FabricNode(
@@ -68,6 +72,7 @@ val node =
         loader = "0.15.11",
         fabricApi = "0.29.3+1.16",
         arm64Natives = true,
+        runJava = 17,
       )
     "1.16.5" ->
       FabricNode(
@@ -76,6 +81,7 @@ val node =
         loader = "0.15.11",
         fabricApi = "0.42.0+1.16",
         arm64Natives = true,
+        runJava = 17,
       )
     "1.18.1" ->
       FabricNode(
@@ -309,6 +315,17 @@ val node =
   }
 
 java { toolchain { languageVersion.set(JavaLanguageVersion.of(node.toolchain)) } }
+
+if (node.runJava != null) {
+  val runJavaVersion =
+    providers.gradleProperty("minecheck.runJava").map(String::toInt).orElse(node.runJava)
+  tasks
+    .matching { it.name == "runClient" || it.name == "runServer" }
+    .configureEach {
+      (this as? xyz.wagyourtail.unimined.api.runs.RunConfig)?.javaVersion =
+        JavaVersion.toVersion(runJavaVersion.get())
+    }
+}
 
 // Release naming: MineCheck-<loader>-<mc>-<version>.jar, the order the 3.x releases used.
 base { archivesName.set("MineCheck-fabric-$fabric") }

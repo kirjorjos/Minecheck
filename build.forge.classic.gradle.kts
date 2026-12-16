@@ -78,7 +78,6 @@ val node =
         rei = "9.2.784+forge",
         cloth = "8.3.134+forge",
         architectury = "5.14.84+forge",
-        clothArchMaven = true,
       )
     "1.19.2" ->
       ForgeClassicNode(

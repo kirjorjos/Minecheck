@@ -134,6 +134,13 @@ val stageForgeDevMinecraftJar by
         "net/minecraftforge/**",
         "META-INF/mods.toml",
         "META-INF/MANIFEST.MF",
+        // 26.1's Forge dev jar is signed. The manifest is rewritten above and the forge packages
+        // are stripped, so the original digests no longer match and the JVM refuses the jar while
+        // FML scans the classpath: `Invalid signature file digest for Manifest main attributes`.
+        "META-INF/*.SF",
+        "META-INF/*.DSA",
+        "META-INF/*.RSA",
+        "META-INF/*.EC",
         "META-INF/maven/**",
       )
     }
