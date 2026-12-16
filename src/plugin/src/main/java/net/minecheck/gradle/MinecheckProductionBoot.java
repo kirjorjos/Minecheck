@@ -114,7 +114,7 @@ public abstract class MinecheckProductionBoot extends DefaultTask {
   @PathSensitive(PathSensitivity.RELATIVE)
   public abstract RegularFileProperty getMetadataFile();
 
-  /** The repository root, whose {@code src/<loader>/mod/build.gradle.kts} pins the versions. */
+  /** The repository root, whose {@code build.<loader>.gradle.kts} pins the versions. */
   @Internal
   public abstract DirectoryProperty getProjectRoot();
 
@@ -329,7 +329,7 @@ public abstract class MinecheckProductionBoot extends DefaultTask {
   }
 
   private static String readBuildFile(Path root, String loader) {
-    Path path = root.resolve("src").resolve(loader).resolve("mod").resolve("build.gradle.kts");
+    Path path = root.resolve("build." + loader + ".gradle.kts");
     try {
       return Files.readString(path, StandardCharsets.UTF_8);
     } catch (IOException e) {

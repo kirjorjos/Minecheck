@@ -21,6 +21,15 @@ repositories { mavenCentral() }
 // the sources every node builds from - the plugin is its own build with its own check, and the
 // per-node build scripts are imported, not ours to reflow - so one gate per run is one gate per
 // node.
+// The loader metadata files use Stonecutter's Java-style `//?` guards too. Registering the Java
+// handler for their extensions lets the root preprocessor select the active branch; the node's
+// preprocessing then strips the comment wrappers so the emitted JSON/TOML/MANIFEST stays strict.
+stonecutter {
+  handlers {
+    inherit("java", "json", "toml", "mcmeta", "info", "mf", "MF")
+  }
+}
+
 configure<com.diffplug.gradle.spotless.SpotlessExtension> {
   java {
     target("src/**/*.java")

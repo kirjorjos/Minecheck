@@ -9,11 +9,59 @@ plugins {
   id("com.gradleup.shadow") version "8.3.0"
 }
 
-java { toolchain { languageVersion.set(JavaLanguageVersion.of(21)) } }
+/**
+ * The Forge 1.21+ nodes' shared script.
+ *
+ * The loaders stay separate and only the Minecraft version is switched, so there is one script
+ * for every Forge 1.21+ node and the values that move between lines - the Forge build, the JEI
+ * module and whether the line still needs Mojang mappings - are one table instead of a copy of
+ * this script per node.
+ */
+data class ForgeModernNode(
+  val toolchain: Int,
+  val forgeVersion: String,
+  val mappingsMojmap: Boolean = true,
+  val arm64Natives: Boolean = true,
+  val projectModules: Boolean = false,
+  val jei: String? = null,
+  val jeiModule: String? = null,
+)
+
+val mcVersion = stonecutter.current.version
+val node =
+  when (mcVersion) {
+    "1.21.1" ->
+      ForgeModernNode(
+        toolchain = 21,
+        forgeVersion = "52.1.20",
+        arm64Natives = false,
+        jei = "19.8.2.99",
+        jeiModule = "jei-1.21-forge",
+      )
+    "1.21.4" ->
+      ForgeModernNode(toolchain = 21, forgeVersion = "54.1.22", projectModules = true)
+    "1.21.6" -> ForgeModernNode(toolchain = 21, forgeVersion = "56.0.9")
+    "1.21.7" -> ForgeModernNode(toolchain = 21, forgeVersion = "57.0.3")
+    "1.21.8" -> ForgeModernNode(toolchain = 21, forgeVersion = "58.1.26")
+    "1.21.10" -> ForgeModernNode(toolchain = 21, forgeVersion = "60.1.18")
+    "26.1" ->
+      ForgeModernNode(toolchain = 25, forgeVersion = "62.0.9", mappingsMojmap = false)
+    "26.1.1" ->
+      ForgeModernNode(toolchain = 25, forgeVersion = "63.0.2", mappingsMojmap = false)
+    "26.1.2" ->
+      ForgeModernNode(toolchain = 25, forgeVersion = "64.1.6", mappingsMojmap = false)
+    "26.2" ->
+      ForgeModernNode(toolchain = 25, forgeVersion = "65.1.6", mappingsMojmap = false)
+    "26.3" ->
+      ForgeModernNode(toolchain = 25, forgeVersion = "66.1.9", mappingsMojmap = false)
+    else -> error("no Forge 1.21+ node for Minecraft $mcVersion")
+  }
+
+java { toolchain { languageVersion.set(JavaLanguageVersion.of(node.toolchain)) } }
+extra["minecraft_version"] = mcVersion
 
 // Node script for the forge nodes: the module's configuration with the Minecraft version taken
 // from the Stonecutter node and the sources shared from src/forge/mod.
-val mcVersion = stonecutter.current.version
 
 // Release naming: MineCheck-<loader>-<mc>-<version>.jar, the order the 3.x releases used.
 base { archivesName.set("MineCheck-forge-$mcVersion") }
@@ -29,14 +77,19 @@ val mcNext =
     if (parts.size >= 2) "${parts[0]}.${parts[1].toInt() + 1}" else mcVersion
   }
 
-// 1.21.4 publishes no Forge build of JEI, so this loader ships without a recipe viewer.
-val forgeVersion = "54.1.22"
+val forgeVersion = node.forgeVersion
 
 unimined.minecraft {
   version(mcVersion)
-  mappings { mojmap() }
-  // Spelled out, not `loader(forgeVersion)`: the packaged-boot check reads this literal.
-  minecraftForge { loader("54.1.22") }
+  if (node.mappingsMojmap) {
+    mappings { mojmap() }
+  }
+  if (mcVersion == "1.21.4") {
+    // Spelled out, not `loader(forgeVersion)`: the packaged-boot check reads this literal.
+    minecraftForge { loader("54.1.22") }
+  } else {
+    minecraftForge { loader(node.forgeVersion) }
+  }
   mods { modImplementation {} }
   defaultRemapJar = false
 }
@@ -81,6 +134,13 @@ val stageForgeDevMinecraftJar by
         "net/minecraftforge/**",
         "META-INF/mods.toml",
         "META-INF/MANIFEST.MF",
+        // 26.1's Forge dev jar is signed. The manifest is rewritten above and the forge packages
+        // are stripped, so the original digests no longer match and the JVM refuses the jar while
+        // FML scans the classpath: `Invalid signature file digest for Manifest main attributes`.
+        "META-INF/*.SF",
+        "META-INF/*.DSA",
+        "META-INF/*.RSA",
+        "META-INF/*.EC",
         "META-INF/maven/**",
       )
     }
@@ -139,7 +199,7 @@ fun devRunClasspath(task: JavaExec): List<File> {
   val minecraftOnly = forgeDevMinecraftJar.get().archiveFile.get().asFile
   return task.classpath.files.map { if (it.absoluteFile == merged) minecraftOnly else it } +
     forgeUniversal.files +
-    launchArm64Natives
+    if (node.arm64Natives) launchArm64Natives else emptyList()
 }
 
 /**
@@ -151,26 +211,43 @@ val forgeBootstrapMain = "net.minecraftforge.bootstrap.ForgeBootstrap"
 fun devJvmArgs(task: JavaExec): List<String> =
   task.jvmArgs.orEmpty().filterNot { it.startsWith("-DunionRelauncher.") }
 
-// Path-based, not read through the sibling projects' source sets: this script is configured while
-// settings are read, before those projects exist. The classes tasks are wired explicitly below.
-val commonOutput =
-  project(":common")
-    .files(
-      project(":common").layout.buildDirectory.dir("classes/java/main"),
-      project(":common").layout.buildDirectory.dir("resources/main"),
-    )
-val platformApiOutput =
-  project(":platform-api")
-    .files(
-      project(":platform-api").layout.buildDirectory.dir("classes/java/main"),
-      project(":platform-api").layout.buildDirectory.dir("resources/main"),
-    )
-
-tasks.named<JavaCompile>("compileJava") {
-  dependsOn(":common:classes", ":platform-api:classes")
+val commonOutput: FileCollection =
+  if (node.projectModules)
+    // Path-based, not read through the sibling projects' source sets: this script is configured
+    // while settings are read, before those projects exist. The classes tasks are wired explicitly
+    // below.
+    project(":common")
+      .files(
+        project(":common").layout.buildDirectory.dir("classes/java/main"),
+        project(":common").layout.buildDirectory.dir("resources/main"),
+      )
+  else files()
+val platformApiOutput: FileCollection =
+  if (node.projectModules)
+    project(":platform-api")
+      .files(
+        project(":platform-api").layout.buildDirectory.dir("classes/java/main"),
+        project(":platform-api").layout.buildDirectory.dir("resources/main"),
+      )
+  else files()
+if (node.projectModules) {
+  tasks.named<JavaCompile>("compileJava") {
+    dependsOn(":common:classes", ":platform-api:classes")
+  }
+} else {
+  sourceSets.main.get().java.srcDir(
+    rootProject.layout.projectDirectory.dir("src/common/src/main/java"))
+  sourceSets.main.get().java.srcDir(
+    rootProject.layout.projectDirectory.dir("src/platform-api/src/main/java"))
 }
 
 dependencies {
+  if (!node.projectModules) {
+    implementation("com.google.code.gson:gson:2.11.0")
+    implementation("org.luaj:luaj-jse:3.0.1")
+
+    testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
+  }
   // Only the class directories, never the sibling projects' jars: unimined hands the dev run all
   // three outputs under one mod id (MOD_CLASSES), so Forge 1.20.2+ builds a single JPMS module from
   // them. Adding the jars too puts the same packages in a second module (`common`, `platform.api`)
@@ -180,9 +257,14 @@ dependencies {
   // libraries they link against, so a library needed during mod construction has to be put on the
   // game layer by hand. Without that, every Forge dev client died at construction with
   // `NoClassDefFoundError: org/luaj/vm2/Varargs` (crash reports from 2026-08 onwards).
-  implementation("org.luaj:luaj-jse:3.0.1")
-  implementation(files(commonOutput))
-  implementation(files(platformApiOutput))
+  if (node.projectModules) {
+    implementation("org.luaj:luaj-jse:3.0.1")
+    implementation(files(commonOutput))
+    implementation(files(platformApiOutput))
+  }
+  if (node.jei != null) {
+    implementation("mezz.jei:${node.jeiModule}:${node.jei}") { isTransitive = false }
+  }
 }
 
 tasks.shadowJar {
@@ -193,6 +275,12 @@ tasks.shadowJar {
   // Forge's mixin loader is started from this manifest attribute, not from mods.toml: it is what
   // tells FML to apply minecheck.mixins.json before the client constructs its window.
   manifest.attributes["MixinConfigs"] = "minecheck.mixins.json"
+  if (mcVersion.startsWith("26.")) {
+    exclude("META-INF/*.SF")
+    exclude("META-INF/*.DSA")
+    exclude("META-INF/*.RSA")
+    exclude("META-INF/*.EC")
+  }
   exclude("com/mojang/brigadier/**")
   exclude("com/google/gson/**")
   exclude("com/google/errorprone/**")
@@ -571,6 +659,8 @@ tasks.processResources {
   // `generator-settings` by the lifecycle plugin), parsed by FlatWorldSettings at world creation.
   from(rootProject.file("tests/flat-world.json"))
   inputs.property("modVersion", project.version)
+  // Only 1.12.2 and earlier use mcmod.info; the guarded file is blank on 1.14+.
+  exclude("mcmod.info")
   filesMatching("META-INF/mods.toml") {
     expand(
       "licence" to providers.gradleProperty("licence").get(),

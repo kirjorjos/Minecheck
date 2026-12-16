@@ -49,8 +49,6 @@ data class QuiltNode(
    * line compiles the shared sources itself, because a Java 21 `:common` cannot feed a Java 8 node.
    */
   val projectModules: Boolean = false,
-  /** 1.21.4's metadata already lives in the root tree; the older lines still keep it per node. */
-  val resourcesInRoot: Boolean = false,
   /** From 1.21.4 the viewer and its libraries are compile-time only, so the shipped jar drops them. */
   val viewerCompileOnly: Boolean = false,
 )
@@ -202,7 +200,6 @@ val node =
         cloth = "17.0.144+fabric",
         architectury = "15.0.3+fabric",
         projectModules = true,
-        resourcesInRoot = true,
         viewerCompileOnly = true,
       )
     else -> error("no quilt node for Minecraft $quilt")
@@ -224,9 +221,7 @@ if (node.projectModules) {
 // The fabric platform classes are quilt sources in this tree: the quilt entrypoint builds on them.
 sourceSets.main.get().java.srcDir(rootProject.file("src/quilt/mod/src/main/java"))
 sourceSets.main.get().java.srcDir(rootProject.file("src/fabric/mod/src/main/java"))
-sourceSets.main.get().resources.srcDir(
-  if (node.resourcesInRoot) rootProject.file("src/quilt/mod/resources")
-  else layout.projectDirectory.dir("quilt/resources"))
+sourceSets.main.get().resources.srcDir(rootProject.file("src/quilt/mod/resources"))
 
 unimined.minecraft {
   version(mcVersion)

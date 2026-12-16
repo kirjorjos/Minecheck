@@ -194,7 +194,7 @@ stonecutter {
     // switches the tree to 1.21.4's code and nothing else has to be kept in step with `vcs`.
     vcsDecoy?.let { name ->
       version(name, name.substringBeforeLast('-'))
-        .buildscript("versions/$name/build.gradle.kts")
+        .buildscript("build.active.gradle.kts")
     }
     vcsVersion = vcsNode
   }

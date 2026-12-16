@@ -1,0 +1,23 @@
+//? if 1.4.7 || 1.7.10 || 1.8 || 1.8.8 || 1.8.9 || 1.9.4 || 1.10.2 || 1.11.2 || 1.12.2 {
+{
+  "schemaVersion": 1,
+  "id": "minecheck",
+  "version": "${version}",
+  "name": "Minecheck",
+  "description": "Scripted automation of the Minecraft client and server for mod development",
+  "license": "${licence}",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "net.minecheck.loader.legacyfabric.LegacyFabricEntrypoint"
+    ]
+  },
+  "mixins": [
+    "minecheck.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "${minecraft_version}"
+  }
+}
+//?}

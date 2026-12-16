@@ -1,3 +1,179 @@
+//? if 1.14.4 {
+modLoader = "javafml"
+loaderVersion = "[28,)"
+license = "${licence}"
+
+[[mods]]
+modId = "minecheck"
+version = "${version}"
+displayName = "Minecheck"
+description = "Scripted automation of the Minecraft client and server for mod development"
+
+[[dependencies.minecheck]]
+modId = "forge"
+mandatory = true
+versionRange = "[28,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.minecheck]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[${minecraft_version},${minecraft_next})"
+ordering = "NONE"
+side = "BOTH"
+//?}
+//? if 1.15.2 {
+modLoader = "javafml"
+loaderVersion = "[31,)"
+license = "${licence}"
+
+[[mods]]
+modId = "minecheck"
+version = "${version}"
+displayName = "Minecheck"
+description = "Scripted automation of the Minecraft client and server for mod development"
+
+[[dependencies.minecheck]]
+modId = "forge"
+mandatory = true
+versionRange = "[31,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.minecheck]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[${minecraft_version},${minecraft_next})"
+ordering = "NONE"
+side = "BOTH"
+//?}
+//? if 1.16.4 {
+modLoader = "javafml"
+loaderVersion = "[35,)"
+license = "${licence}"
+
+[[mods]]
+modId = "minecheck"
+version = "${version}"
+displayName = "Minecheck"
+description = "Scripted automation of the Minecraft client and server for mod development"
+
+[[dependencies.minecheck]]
+modId = "forge"
+mandatory = true
+versionRange = "[35,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.minecheck]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[${minecraft_version},${minecraft_next})"
+ordering = "NONE"
+side = "BOTH"
+//?}
+//? if 1.16.5 {
+modLoader = "javafml"
+loaderVersion = "[36,)"
+license = "${licence}"
+
+[[mods]]
+modId = "minecheck"
+version = "${version}"
+displayName = "Minecheck"
+description = "Scripted automation of the Minecraft client and server for mod development"
+
+[[dependencies.minecheck]]
+modId = "forge"
+mandatory = true
+versionRange = "[36,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.minecheck]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[${minecraft_version},${minecraft_next})"
+ordering = "NONE"
+side = "BOTH"
+//?}
+//? if 1.18.1 {
+modLoader = "javafml"
+loaderVersion = "[39,)"
+license = "${licence}"
+
+[[mods]]
+modId = "minecheck"
+version = "${version}"
+displayName = "Minecheck"
+description = "Scripted automation of the Minecraft client and server for mod development"
+
+[[dependencies.minecheck]]
+modId = "forge"
+mandatory = true
+versionRange = "[39,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.minecheck]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[${minecraft_version},${minecraft_next})"
+ordering = "NONE"
+side = "BOTH"
+//?}
+//? if 1.18.2 {
+modLoader = "javafml"
+loaderVersion = "[40,)"
+license = "${licence}"
+
+[[mods]]
+modId = "minecheck"
+version = "${version}"
+displayName = "Minecheck"
+description = "Scripted automation of the Minecraft client and server for mod development"
+
+[[dependencies.minecheck]]
+modId = "forge"
+mandatory = true
+versionRange = "[40,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.minecheck]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[${minecraft_version},${minecraft_next})"
+ordering = "NONE"
+side = "BOTH"
+//?}
+//? if 1.19 {
+modLoader = "javafml"
+loaderVersion = "[41,)"
+license = "${licence}"
+
+[[mods]]
+modId = "minecheck"
+version = "${version}"
+displayName = "Minecheck"
+description = "Scripted automation of the Minecraft client and server for mod development"
+
+[[dependencies.minecheck]]
+modId = "forge"
+mandatory = true
+versionRange = "[41,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.minecheck]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[${minecraft_version},${minecraft_next})"
+ordering = "NONE"
+side = "BOTH"
+//?}
+//? if 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 26.1 || 26.1.1 || 26.1.2 || 26.2 || 26.3 {
 modLoader = "javafml"
 loaderVersion = "[43,)"
 license = "${licence}"
@@ -21,3 +197,4 @@ mandatory = true
 versionRange = "[${minecraft_version},${minecraft_next})"
 ordering = "NONE"
 side = "BOTH"
+//?}
