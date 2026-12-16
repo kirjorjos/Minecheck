@@ -1817,11 +1817,15 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
 
   @Override
   public boolean typeText(String text, String target) {
+    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
+    if ((kind.equals("chat") || kind.equals("command"))
+        && !(mc().currentScreen instanceof ChatScreen)) {
+      mc().openScreen(new ChatScreen(kind.equals("command") ? "/" : ""));
+    }
     Screen screen = mc().currentScreen;
     if (screen == null) {
       return false;
     }
-    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
     TextFieldWidget field = findTextField(screen);
     if (field == null) {
       boolean typed = false;
@@ -3738,11 +3742,15 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   @Override
   public boolean typeText(String text, String target) {
+    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
+    if ((kind.equals("chat") || kind.equals("command"))
+        && !(mc().currentScreen instanceof ChatScreen)) {
+      mc().setScreen(new ChatScreen(kind.equals("command") ? "/" : ""));
+    }
     Screen screen = mc().currentScreen;
     if (screen == null) {
       return false;
     }
-    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
     TextFieldWidget field = findTextField(screen);
     if (field == null) {
       boolean typed = false;
@@ -5660,11 +5668,15 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   @Override
   public boolean typeText(String text, String target) {
+    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
+    if ((kind.equals("chat") || kind.equals("command"))
+        && !(mc().currentScreen instanceof ChatScreen)) {
+      mc().setScreen(new ChatScreen(kind.equals("command") ? "/" : ""));
+    }
     Screen screen = mc().currentScreen;
     if (screen == null) {
       return false;
     }
-    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
     TextFieldWidget field = findTextField(screen);
     if (field == null) {
       boolean typed = false;
@@ -7594,11 +7606,15 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   @Override
   public boolean typeText(String text, String target) {
+    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
+    if ((kind.equals("chat") || kind.equals("command"))
+        && !(mc().currentScreen instanceof ChatScreen)) {
+      mc().setScreen(new ChatScreen(kind.equals("command") ? "/" : ""));
+    }
     Screen screen = mc().currentScreen;
     if (screen == null) {
       return false;
     }
-    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
     TextFieldWidget field = findTextField(screen);
     if (field == null) {
       boolean typed = false;
@@ -9495,11 +9511,15 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   @Override
   public boolean typeText(String text, String target) {
+    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
+    if ((kind.equals("chat") || kind.equals("command"))
+        && !(mc().currentScreen instanceof ChatScreen)) {
+      mc().setScreen(new ChatScreen(kind.equals("command") ? "/" : ""));
+    }
     Screen screen = mc().currentScreen;
     if (screen == null) {
       return false;
     }
-    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
     TextFieldWidget field = findTextField(screen);
     if (field == null) {
       boolean typed = false;
@@ -11427,11 +11447,15 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   @Override
   public boolean typeText(String text, String target) {
+    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
+    if ((kind.equals("chat") || kind.equals("command"))
+        && !(mc().currentScreen instanceof ChatScreen)) {
+      mc().setScreen(new ChatScreen(kind.equals("command") ? "/" : ""));
+    }
     Screen screen = mc().currentScreen;
     if (screen == null) {
       return false;
     }
-    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
     TextFieldWidget field = findTextField(screen);
     if (field == null) {
       boolean typed = false;
@@ -13358,11 +13382,15 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   @Override
   public boolean typeText(String text, String target) {
+    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
+    if ((kind.equals("chat") || kind.equals("command"))
+        && !(mc().currentScreen instanceof ChatScreen)) {
+      mc().setScreen(new ChatScreen(kind.equals("command") ? "/" : ""));
+    }
     Screen screen = mc().currentScreen;
     if (screen == null) {
       return false;
     }
-    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
     TextFieldWidget field = findTextField(screen);
     if (field == null) {
       boolean typed = false;
@@ -15213,11 +15241,15 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   @Override
   public boolean typeText(String text, String target) {
+    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
+    if ((kind.equals("chat") || kind.equals("command"))
+        && !(mc().currentScreen instanceof ChatScreen)) {
+      mc().setScreen(new ChatScreen(kind.equals("command") ? "/" : ""));
+    }
     Screen screen = mc().currentScreen;
     if (screen == null) {
       return false;
     }
-    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
     TextFieldWidget field = findTextField(screen);
     if (field == null) {
       boolean typed = false;

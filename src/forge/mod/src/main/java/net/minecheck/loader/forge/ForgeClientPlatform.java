@@ -2613,11 +2613,15 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
 
   @Override
   public boolean typeText(String text, String target) {
+    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
+    if ((kind.equals("chat") || kind.equals("command"))
+        && !(mc().currentScreen instanceof GuiChat)) {
+      mc().displayGuiScreen(new GuiChat(kind.equals("command") ? "/" : ""));
+    }
     GuiScreen screen = mc().currentScreen;
     if (screen == null) {
       return false;
     }
-    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
     GuiTextField field = findTextField(screen);
     if (field == null) {
       boolean typed = false;
@@ -4409,6 +4413,11 @@ public final class ForgeClientPlatform implements ClientPlatform {
             : server.getConfigurationManager().getPlayerByUsername(player.getCommandSenderName());
     if (self == null) {
       for (String line : lines) {
+        if (net.minecraftforge.client.ClientCommandHandler.instance.executeCommand(
+                player, "/" + line)
+            != 0) {
+          continue;
+        }
         client.getNetHandler().addToSendQueue(new C01PacketChatMessage("/" + line));
       }
       return;
@@ -4416,6 +4425,11 @@ public final class ForgeClientPlatform implements ClientPlatform {
     onClientThread(
         () -> {
           for (String line : lines) {
+            if (net.minecraftforge.client.ClientCommandHandler.instance.executeCommand(
+                    player, "/" + line)
+                != 0) {
+              continue;
+            }
             runIntegratedCommand(server, self, line);
           }
         });
@@ -4646,11 +4660,15 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public boolean typeText(String text, String target) {
+    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
+    if ((kind.equals("chat") || kind.equals("command"))
+        && !(mc().currentScreen instanceof GuiChat)) {
+      mc().displayGuiScreen(new GuiChat(kind.equals("command") ? "/" : ""));
+    }
     GuiScreen screen = mc().currentScreen;
     if (screen == null) {
       return false;
     }
-    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
     GuiTextField field = findTextField(screen);
     if (field == null) {
       boolean typed = false;
@@ -6447,6 +6465,11 @@ public final class ForgeClientPlatform implements ClientPlatform {
                 .getPlayerByUsername(player.getGameProfile().getName());
     if (self == null) {
       for (String line : lines) {
+        if (net.minecraftforge.client.ClientCommandHandler.instance.executeCommand(
+                player, "/" + line)
+            != 0) {
+          continue;
+        }
         client.getNetHandler().addToSendQueue(new C01PacketChatMessage("/" + line));
       }
       return;
@@ -6454,6 +6477,11 @@ public final class ForgeClientPlatform implements ClientPlatform {
     onClientThread(
         () -> {
           for (String line : lines) {
+            if (net.minecraftforge.client.ClientCommandHandler.instance.executeCommand(
+                    player, "/" + line)
+                != 0) {
+              continue;
+            }
             runIntegratedCommand(server, self, line);
           }
         });
@@ -6685,11 +6713,15 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public boolean typeText(String text, String target) {
+    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
+    if ((kind.equals("chat") || kind.equals("command"))
+        && !(mc().currentScreen instanceof GuiChat)) {
+      mc().displayGuiScreen(new GuiChat(kind.equals("command") ? "/" : ""));
+    }
     GuiScreen screen = mc().currentScreen;
     if (screen == null) {
       return false;
     }
-    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
     GuiTextField field = findTextField(screen);
     if (field == null) {
       boolean typed = false;
@@ -8507,6 +8539,11 @@ public final class ForgeClientPlatform implements ClientPlatform {
             : server.getConfigurationManager().getPlayerByUsername(player.getName());
     if (self == null) {
       for (String line : lines) {
+        if (net.minecraftforge.client.ClientCommandHandler.instance.executeCommand(
+                player, "/" + line)
+            != 0) {
+          continue;
+        }
         client.getNetHandler().addToSendQueue(new C01PacketChatMessage("/" + line));
       }
       return;
@@ -8514,6 +8551,11 @@ public final class ForgeClientPlatform implements ClientPlatform {
     onClientThread(
         () -> {
           for (String line : lines) {
+            if (net.minecraftforge.client.ClientCommandHandler.instance.executeCommand(
+                    player, "/" + line)
+                != 0) {
+              continue;
+            }
             runIntegratedCommand(server, self, line);
           }
         });
@@ -8745,11 +8787,15 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public boolean typeText(String text, String target) {
+    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
+    if ((kind.equals("chat") || kind.equals("command"))
+        && !(mc().currentScreen instanceof GuiChat)) {
+      mc().displayGuiScreen(new GuiChat(kind.equals("command") ? "/" : ""));
+    }
     GuiScreen screen = mc().currentScreen;
     if (screen == null) {
       return false;
     }
-    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
     GuiTextField field = findTextField(screen);
     if (field == null) {
       boolean typed = false;
@@ -10561,6 +10607,11 @@ public final class ForgeClientPlatform implements ClientPlatform {
         server == null ? null : server.getPlayerList().getPlayerByUsername(player.getName());
     if (self == null) {
       for (String line : lines) {
+        if (net.minecraftforge.client.ClientCommandHandler.instance.executeCommand(
+                player, "/" + line)
+            != 0) {
+          continue;
+        }
         client.getConnection().sendPacket(new CPacketChatMessage("/" + line));
       }
       return;
@@ -10568,6 +10619,11 @@ public final class ForgeClientPlatform implements ClientPlatform {
     onClientThread(
         () -> {
           for (String line : lines) {
+            if (net.minecraftforge.client.ClientCommandHandler.instance.executeCommand(
+                    player, "/" + line)
+                != 0) {
+              continue;
+            }
             runIntegratedCommand(server, self, line);
           }
         });
@@ -10801,11 +10857,15 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public boolean typeText(String text, String target) {
+    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
+    if ((kind.equals("chat") || kind.equals("command"))
+        && !(mc().currentScreen instanceof GuiChat)) {
+      mc().displayGuiScreen(new GuiChat(kind.equals("command") ? "/" : ""));
+    }
     GuiScreen screen = mc().currentScreen;
     if (screen == null) {
       return false;
     }
-    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
     GuiTextField field = findTextField(screen);
     if (field == null) {
       boolean typed = false;
@@ -12626,6 +12686,11 @@ public final class ForgeClientPlatform implements ClientPlatform {
         server == null ? null : server.getPlayerList().getPlayerByUsername(player.getName());
     if (self == null) {
       for (String line : lines) {
+        if (net.minecraftforge.client.ClientCommandHandler.instance.executeCommand(
+                player, "/" + line)
+            != 0) {
+          continue;
+        }
         client.getConnection().sendPacket(new CPacketChatMessage("/" + line));
       }
       return;
@@ -12633,6 +12698,11 @@ public final class ForgeClientPlatform implements ClientPlatform {
     onClientThread(
         () -> {
           for (String line : lines) {
+            if (net.minecraftforge.client.ClientCommandHandler.instance.executeCommand(
+                    player, "/" + line)
+                != 0) {
+              continue;
+            }
             runIntegratedCommand(server, self, line);
           }
         });
@@ -12866,11 +12936,15 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public boolean typeText(String text, String target) {
+    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
+    if ((kind.equals("chat") || kind.equals("command"))
+        && !(mc().currentScreen instanceof GuiChat)) {
+      mc().displayGuiScreen(new GuiChat(kind.equals("command") ? "/" : ""));
+    }
     GuiScreen screen = mc().currentScreen;
     if (screen == null) {
       return false;
     }
-    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
     GuiTextField field = findTextField(screen);
     if (field == null) {
       boolean typed = false;
@@ -14690,6 +14764,11 @@ public final class ForgeClientPlatform implements ClientPlatform {
         server == null ? null : server.getPlayerList().getPlayerByUsername(player.getName());
     if (self == null) {
       for (String line : lines) {
+        if (net.minecraftforge.client.ClientCommandHandler.instance.executeCommand(
+                player, "/" + line)
+            != 0) {
+          continue;
+        }
         client.getConnection().sendPacket(new CPacketChatMessage("/" + line));
       }
       return;
@@ -14697,6 +14776,11 @@ public final class ForgeClientPlatform implements ClientPlatform {
     onClientThread(
         () -> {
           for (String line : lines) {
+            if (net.minecraftforge.client.ClientCommandHandler.instance.executeCommand(
+                    player, "/" + line)
+                != 0) {
+              continue;
+            }
             runIntegratedCommand(server, self, line);
           }
         });
@@ -14929,11 +15013,15 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public boolean typeText(String text, String target) {
+    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
+    if ((kind.equals("chat") || kind.equals("command"))
+        && !(mc().currentScreen instanceof GuiChat)) {
+      mc().displayGuiScreen(new GuiChat(kind.equals("command") ? "/" : ""));
+    }
     GuiScreen screen = mc().currentScreen;
     if (screen == null) {
       return false;
     }
-    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
     GuiTextField field = findTextField(screen);
     if (field == null) {
       boolean typed = false;
@@ -16743,6 +16831,11 @@ public final class ForgeClientPlatform implements ClientPlatform {
         server == null ? null : server.getPlayerList().getPlayerByUsername(player.getName());
     if (self == null) {
       for (String line : lines) {
+        if (net.minecraftforge.client.ClientCommandHandler.instance.executeCommand(
+                player, "/" + line)
+            != 0) {
+          continue;
+        }
         client.getConnection().sendPacket(new CPacketChatMessage("/" + line));
       }
       return;
@@ -16750,6 +16843,11 @@ public final class ForgeClientPlatform implements ClientPlatform {
     onClientThread(
         () -> {
           for (String line : lines) {
+            if (net.minecraftforge.client.ClientCommandHandler.instance.executeCommand(
+                    player, "/" + line)
+                != 0) {
+              continue;
+            }
             runIntegratedCommand(server, self, line);
           }
         });
@@ -16980,11 +17078,15 @@ public final class ForgeClientPlatform implements ClientPlatform {
 
   @Override
   public boolean typeText(String text, String target) {
+    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
+    if ((kind.equals("chat") || kind.equals("command"))
+        && !(mc().currentScreen instanceof GuiChat)) {
+      mc().displayGuiScreen(new GuiChat(kind.equals("command") ? "/" : ""));
+    }
     GuiScreen screen = mc().currentScreen;
     if (screen == null) {
       return false;
     }
-    String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
     GuiTextField field = findTextField(screen);
     if (field == null) {
       boolean typed = false;
@@ -19032,6 +19134,11 @@ public class ForgeClientPlatform implements ClientPlatform {
     }
     String cmd =
         LegacyCommandShim.translate(command.startsWith("/") ? command.substring(1) : command);
+    if (net.minecraftforge.client.ClientCommandHandler.instance.executeCommand(
+            mc.player, "/" + cmd)
+        != 0) {
+      return;
+    }
     net.minecraft.server.MinecraftServer server = mc.getIntegratedServer();
     net.minecraft.entity.player.EntityPlayerMP self =
         server == null ? null : server.getPlayerList().getPlayerByUUID(mc.player.getUniqueID());
@@ -19260,6 +19367,10 @@ public class ForgeClientPlatform implements ClientPlatform {
   public boolean typeText(String text, String target) {
     Minecraft mc = mc();
     String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
+    if ((kind.equals("chat") || kind.equals("command"))
+        && !(mc.currentScreen instanceof GuiChat)) {
+      mc.displayGuiScreen(new GuiChat(kind.equals("command") ? "/" : ""));
+    }
     GuiScreen screen = mc.currentScreen;
     if (screen == null) {
       return false;
@@ -20856,6 +20967,11 @@ public class ForgeClientPlatform implements ClientPlatform {
     }
     String cmd =
         LegacyCommandShim.translate(command.startsWith("/") ? command.substring(1) : command);
+    if (net.minecraftforge.client.ClientCommandHandler.instance.executeCommand(
+            mc.player, "/" + cmd)
+        != 0) {
+      return;
+    }
     net.minecraft.server.MinecraftServer server = mc.getIntegratedServer();
     net.minecraft.entity.player.EntityPlayerMP self =
         server == null ? null : server.getPlayerList().getPlayerByUUID(mc.player.getUniqueID());
@@ -21084,6 +21200,10 @@ public class ForgeClientPlatform implements ClientPlatform {
   public boolean typeText(String text, String target) {
     Minecraft mc = mc();
     String kind = target == null ? "" : target.toLowerCase(Locale.ROOT);
+    if ((kind.equals("chat") || kind.equals("command"))
+        && !(mc.currentScreen instanceof GuiChat)) {
+      mc.displayGuiScreen(new GuiChat(kind.equals("command") ? "/" : ""));
+    }
     GuiScreen screen = mc.currentScreen;
     if (screen == null) {
       return false;
