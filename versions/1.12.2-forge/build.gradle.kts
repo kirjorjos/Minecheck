@@ -90,15 +90,55 @@ dependencies {
   implementation("org.luaj:luaj-jse:3.0.1")
 
   testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
-  lwjgl2Natives("org.lwjgl.lwjgl:lwjgl-platform:2.9.4-nightly-20150209:natives-linux")
+  // The published nightly carries x86 natives only, which a 64-bit JVM cannot load (the client
+  // dies with `wrong ELF class: ELFCLASS32`). The Legacy Fabric build of the same LWJGL 2.9.4
+  // release ships amd64 and aarch64 as well, so the tests open a window on every host they run on.
+  lwjgl2Natives("org.lwjgl.lwjgl:lwjgl-platform:2.9.4+legacyfabric.8:natives-linux")
 }
 
 val lwjgl2NativeDir = layout.buildDirectory.dir("lwjgl2-natives")
 
+/** The natives suffix this host needs, as the Legacy Fabric LWJGL 2 release names its files. */
+val lwjgl2Arch =
+  providers.systemProperty("os.arch").map { arch ->
+    when (arch.lowercase()) {
+      "aarch64",
+      "arm64" -> "aarch64"
+      "amd64",
+      "x86_64" -> "amd64"
+      "x86",
+      "i386",
+      "i686" -> "i386"
+      else -> throw GradleException("Minecheck: LWJGL 2 has no natives for os.arch=$arch")
+    }
+  }
+
+// Staged under the fixed names the JVM loads (`liblwjgl.so`, `libopenal.so`): LWJGL 2 asks for the
+// library by name, not by the platform-suffixed file name the release uses.
 val extractLwjgl2Natives by
-  tasks.registering(Copy::class) {
-    from(lwjgl2Natives.map { zipTree(it) })
-    into(lwjgl2NativeDir)
+  tasks.registering {
+    val natives = lwjgl2Natives
+    val output = lwjgl2NativeDir
+    val arch = lwjgl2Arch
+    inputs.files(natives)
+    inputs.property("arch", arch)
+    outputs.dir(output)
+    doLast {
+      val target = output.get().asFile
+      target.deleteRecursively()
+      target.mkdirs()
+      project.copy {
+        from(zipTree(natives.singleFile)) {
+          include("liblwjgl-linux-" + arch.get() + ".so")
+          rename { "liblwjgl.so" }
+        }
+        from(zipTree(natives.singleFile)) {
+          include("libopenal-" + arch.get() + ".so")
+          rename { "libopenal.so" }
+        }
+        into(target)
+      }
+    }
   }
 
 // The lifecycle tests launch from a descriptor written by `devHelperClientLaunch`, which reads
@@ -116,6 +156,8 @@ gradle.projectsEvaluated {
 }
 
 repositories {
+  // The Legacy Fabric build of LWJGL 2 (the one that carries arm64 natives) is published here.
+  maven("https://maven.legacyfabric.net")
   // LWJGL 2's natives are published by Mojang, not on Central.
   maven("https://libraries.minecraft.net/") { content { includeGroup("org.lwjgl.lwjgl") } }
   maven("https://api.modrinth.com/maven") { content { includeGroup("maven.modrinth") } }
