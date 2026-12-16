@@ -38,6 +38,8 @@ data class ForgeClassicNode(
   val filterFreetype: Boolean = false,
   val runJavaVersionProperty: Boolean = false,
   val disableConfigWatcher: Boolean = false,
+  /** 1.20.4's early display races FMLConfig on startup and can crash the client on a null key. */
+  val disableEarlyWindow: Boolean = false,
 )
 
 val mcVersion = stonecutter.current.version
@@ -129,6 +131,7 @@ val node =
         architectury = "11.1.17+minecraftforge",
         moveResourcesToClasses = true,
         filterFreetype = true,
+        disableEarlyWindow = true,
       )
     "1.21" ->
       ForgeClassicNode(
@@ -607,6 +610,29 @@ fun disableConfigWatcher(runTask: JavaExec) {
   logger.lifecycle("Minecheck: turned off FML's config watcher in {}", file)
 }
 
+/**
+ * Turns off Forge 1.20.4's early display in the run's `config/fml.toml`.
+ *
+ * <p>That version's early display thread reads `earlyWindowSquir` from FML's config while the main
+ * thread is still writing the file, and on a busy runner the client wins the race and crashes with
+ * a null `Boolean` before any mod starts. The splash screen is never needed by these headless runs.
+ */
+fun disableEarlyWindow(runTask: JavaExec) {
+  val configDir = (runTask.workingDir as File).resolve("config")
+  configDir.mkdirs()
+  val file = configDir.resolve("fml.toml")
+  val lines = if (file.isFile) file.readLines().toMutableList() else mutableListOf()
+  val key = "earlyWindowControl"
+  val index = lines.indexOfFirst { it.trimStart().startsWith(key) }
+  if (index >= 0) {
+    lines[index] = "$key = false"
+  } else {
+    lines.add("$key = false")
+  }
+  file.writeText(lines.joinToString("\n", postfix = "\n"))
+  logger.lifecycle("Minecheck: turned off Forge's early display in {}", file)
+}
+
 
 tasks
   .matching { it.name == "runClient" || it.name == "runServer" }
@@ -615,6 +641,9 @@ tasks
       val exec = this
       doFirst {
         patchGameLayerClasspath(exec)
+        if (node.disableEarlyWindow) {
+          disableEarlyWindow(exec)
+        }
         if (node.disableConfigWatcher && exec.name == "runServer") {
           disableConfigWatcher(exec)
         }
@@ -657,6 +686,9 @@ tasks.register("devHelperClientLaunch") {
   outputs.file(out)
   doLast {
     val client = tasks.named("runClient").get() as JavaExec
+    if (node.disableEarlyWindow) {
+      disableEarlyWindow(client)
+    }
     writeDescriptor(client, out.get().asFile)
     ensureGameLayerRuntimeDeps(client)
   }
@@ -671,6 +703,9 @@ tasks.register("devHelperServerLaunch") {
   outputs.file(out)
   doLast {
     val server = tasks.named("runServer").get() as JavaExec
+    if (node.disableEarlyWindow) {
+      disableEarlyWindow(server)
+    }
     writeDescriptor(server, out.get().asFile)
     ensureGameLayerRuntimeDeps(server)
     if (node.disableConfigWatcher) {

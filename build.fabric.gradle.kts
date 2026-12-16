@@ -316,17 +316,6 @@ val node =
 
 java { toolchain { languageVersion.set(JavaLanguageVersion.of(node.toolchain)) } }
 
-if (node.runJava != null) {
-  val runJavaVersion =
-    providers.gradleProperty("minecheck.runJava").map(String::toInt).orElse(node.runJava)
-  tasks
-    .matching { it.name == "runClient" || it.name == "runServer" }
-    .configureEach {
-      (this as? xyz.wagyourtail.unimined.api.runs.RunConfig)?.javaVersion =
-        JavaVersion.toVersion(runJavaVersion.get())
-    }
-}
-
 // Release naming: MineCheck-<loader>-<mc>-<version>.jar, the order the 3.x releases used.
 base { archivesName.set("MineCheck-fabric-$fabric") }
 
@@ -384,6 +373,18 @@ unimined.minecraft {
 repositories {
   maven("https://api.modrinth.com/maven") { content { includeGroup("maven.modrinth") } }
   maven("https://maven.blamejared.com") { content { includeGroup("mezz.jei") } }
+}
+
+// Older Minecraft metadata pins dev runs to Java 8; this module and its mixins need Java 17.
+if (node.runJava != null) {
+  val runJavaVersion =
+    providers.gradleProperty("minecheck.runJava").map(String::toInt).orElse(node.runJava)
+  tasks
+    .matching { it.name == "runClient" || it.name == "runServer" }
+    .configureEach {
+      (this as? xyz.wagyourtail.unimined.api.runs.RunConfig)?.javaVersion =
+        JavaVersion.toVersion(runJavaVersion.get())
+    }
 }
 
 // fabric.mod.json is templated so the version range cannot drift from the node's Minecraft version;
