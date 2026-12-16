@@ -462,26 +462,25 @@ fun rewriteModClasses(key: String, value: String): String {
 }
 
 // The run JDK is pinned rather than taken from whichever Java 8 the machine or CI happens to have:
-// Forge 35 ships ModLauncher 8.0.9, which calls sun.security.util.ManifestEntryVerifier(Manifest);
-// later JDK 8 builds no longer have that constructor (8u512, 11 and 17 all fail the same way). Each
-// archive below is the same Zulu build where Azul published one, so every platform that has it runs
-// the same runtime; linux/aarch64 has no 8.0.292 build at all and is called out below.
+// This Forge line predates ModLauncher, so the pin is Eclipse Temurin's latest Java 8 (8u514).
 data class PinnedJdkArchive(val url: String, val sha256: String)
 
-val pinnedJdkVersion = "8.0.292"
+val pinnedJdkVersion = "8.0.514"
 
 val pinnedJdkArchives =
   mapOf(
     ("linux" to "x86_64") to
       PinnedJdkArchive(
-        "https://cdn.azul.com/zulu/bin/zulu8.54.0.21-ca-jdk8.0.292-linux_x64.tar.gz",
-        "1a15b84a4d9dfb44a22c0335b36e4c1d9c860a0fa3aaa92f023543deaca25c10",
+        "https://github.com/adoptium/temurin8-binaries/releases/download/jdk8u514-b01/OpenJDK8U-jdk_x64_linux_hotspot_8u514b01.tar.gz",
+        "27eda854481d20806d918b30cdd417c6bed4fd15882e24f3595dc8ae7fb5d095",
       ),
     ("macos" to "x86_64") to
       PinnedJdkArchive(
-        "https://cdn.azul.com/zulu/bin/zulu8.54.0.21-ca-jdk8.0.292-macosx_x64.tar.gz",
-        "369e0d0d76d73cb161978ff07d7020820bb3cd2465f6f91219bb6492e302f4dd",
+        "https://github.com/adoptium/temurin8-binaries/releases/download/jdk8u514-b01/OpenJDK8U-jdk_x64_mac_hotspot_8u514b01.tar.gz",
+        "c365dded7ceab54c69de6834ba59ff9405c21731770bd929c19b82106e72c7fd",
       ),
+    // Neither Temurin nor AdoptOpenJDK publishes a macOS/aarch64 Java 8 build; keep the
+    // Zulu 8u292 archive for this platform only.
     ("macos" to "aarch64") to
       PinnedJdkArchive(
         "https://cdn.azul.com/zulu/bin/zulu8.54.0.21-ca-jdk8.0.292-macosx_aarch64.tar.gz",
@@ -489,19 +488,14 @@ val pinnedJdkArchives =
       ),
     ("windows" to "x86_64") to
       PinnedJdkArchive(
-        "https://cdn.azul.com/zulu/bin/zulu8.54.0.21-ca-jdk8.0.292-win_x64.zip",
-        "35fc03994a65f62afa9510ff0044f52228208fddc7bbfa0cfd8e332b6e52c384",
+        "https://github.com/adoptium/temurin8-binaries/releases/download/jdk8u514-b01/OpenJDK8U-jdk_x64_windows_hotspot_8u514b01.zip",
+        "c26f8d03fdebd096851fd1affedf1bffea065073931caa898ea4af64d06e8a47",
       ),
-    // Azul published no 8.0.292 build for linux/aarch64 (both filename spellings answer 404), so
-    // this
-    // platform takes the nearest later Zulu 8. The ModLauncher 8.0.9 constructor this map exists
-    // for is
-    // a 1.15+ concern; 1.9's Forge predates ModLauncher, so any Java 8 runs its dev runs and its
-    // boot.
+    // This platform takes the same Temurin 8u514 build.
     ("linux" to "aarch64") to
       PinnedJdkArchive(
-        "https://cdn.azul.com/zulu/bin/zulu8.86.0.25-ca-jdk8.0.452-linux_aarch64.tar.gz",
-        "0abb44ad23b0bcc312a50bff9bf1cfbfd1a08caecd2bc6d7c7fa34471e4d207c",
+        "https://github.com/adoptium/temurin8-binaries/releases/download/jdk8u514-b01/OpenJDK8U-jdk_aarch64_linux_hotspot_8u514b01.tar.gz",
+        "41e3284f630ba8d3543e7f7395ae433406bedff926c23ce70a97373aa8930f92",
       ),
   )
 
@@ -522,9 +516,9 @@ fun pinnedJdkArch(): String =
     else -> throw GradleException("Minecheck: no pinned JDK $pinnedJdkVersion for $arch")
   }
 
-// Lazy: a host without this build (linux/aarch64 has no 8.0.292) must still be able to
-// configure the tree and run the nodes that do not need it; the failure belongs to the
-// run that actually wants this JDK, not to every build.
+// Lazy: a host without this build must still be able to configure the tree and run the
+// nodes that do not need it; the failure belongs to the run that actually wants this JDK,
+// not to every build.
 val pinnedJdkArchive: PinnedJdkArchive by lazy {
   pinnedJdkArchives[pinnedJdkOs() to pinnedJdkArch()]
     ?: throw GradleException(
@@ -542,6 +536,55 @@ val pinnedJdkJavaFile =
       if (org.gradle.internal.os.OperatingSystem.current().isWindows) "bin/java.exe" else "bin/java"
     )
     .asFile
+
+val localJdk8Override =
+  providers
+    .gradleProperty("minecheck.jdk8")
+    .orElse(providers.environmentVariable("MINECHECK_JDK8"))
+
+fun resolveJdk8Java(path: String): File {
+  val root = file(path)
+  val candidate =
+    if (root.isDirectory)
+      File(
+        root,
+        if (org.gradle.internal.os.OperatingSystem.current().isWindows) "bin/java.exe"
+        else "bin/java",
+      )
+    else root
+  if (!candidate.isFile) {
+    throw GradleException(
+      "Minecheck: JDK 8 override '$path' does not name a java executable (looked for $candidate)"
+    )
+  }
+  return candidate
+}
+
+val overrideJdk8JavaFile: File? =
+  localJdk8Override.orNull?.takeIf { it.isNotBlank() }?.let(::resolveJdk8Java)
+
+val runJdkJavaFile: File = overrideJdk8JavaFile ?: pinnedJdkJavaFile
+
+fun jdk8Version(java: File): String? {
+  val release = File(java.parentFile?.parentFile, "release")
+  if (release.isFile) {
+    Regex("JAVA_VERSION=\"([^\"]+)\"")
+      .find(release.readText())
+      ?.groupValues
+      ?.get(1)
+      ?.let {
+        return it
+      }
+  }
+  return try {
+    val process = ProcessBuilder(java.absolutePath, "-version").redirectErrorStream(true).start()
+    val output = process.inputStream.bufferedReader().use { it.readText() }
+    process.waitFor()
+    Regex("version \"([^\"]+)\"").find(output)?.groupValues?.get(1)
+  } catch (e: Exception) {
+    null
+  }
+}
 
 private val placeholderRegex = Regex("\\$\\{([^}]+)}")
 
@@ -562,7 +605,8 @@ private fun javaExecFields(task: JavaExec): Map<String, String> {
         (downgradedJarFor(entry)?.takeIf { it.isFile } ?: entry).absolutePath
       },
     "javaExecutable" to
-      (pinnedJdkJavaFile.takeIf { it.isFile }?.absolutePath
+      (overrideJdk8JavaFile?.absolutePath
+        ?: pinnedJdkJavaFile.takeIf { it.isFile }?.absolutePath
         ?: task.javaLauncher.get().executablePath.asFile.absolutePath),
     "mainClass" to task.mainClass.get(),
     "args" to join(task.args.orEmpty()),
@@ -823,15 +867,12 @@ if (downgradeTo != null) {
   }
 }
 
-// The run JDK is pinned rather than taken from whichever Java 8 the machine or CI happens to have.
-// Forge 35 ships ModLauncher 8.0.9, which calls sun.security.util.ManifestEntryVerifier(Manifest);
-// later JDK 8 builds no longer have that constructor (8u512, 11 and 17 all fail the same way, which
-// is what the --add-opens block removed from this file was chasing). One checksum-verified
-// download, reused by every later run.
+// The pinned JDK is downloaded once and checksum-verified; every later run reuses it.
 val installPinnedJdk by
   tasks.registering {
     group = "minecheck"
     description = "Downloads and verifies the JDK $pinnedJdkVersion the Forge runs launch with"
+    onlyIf { overrideJdk8JavaFile == null }
     outputs.dir(pinnedJdkDir)
     doLast {
       val dir = pinnedJdkDir.get().asFile
@@ -936,6 +977,7 @@ gradle.projectsEvaluated {
         // Forge classpath entry and one tweak class. Read here rather than while configuring:
         // unimined fills the run classpath later in the build, and this action runs when the task
         // is realised, by which point it is complete.
+        doFirst { setExecutable(runJdkJavaFile.absolutePath) }
         useStrippedForgeJar(this)
       }
     }
