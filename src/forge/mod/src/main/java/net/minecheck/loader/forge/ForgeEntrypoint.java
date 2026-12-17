@@ -235,6 +235,7 @@ public class ForgeEntrypoint {
           }
           if (types.contains(TickType.RENDER) && client != null) {
             client.pinRenderTickDelta();
+            LegacyForgeViewOnly.onRenderStart();
           }
         }
 
@@ -246,8 +247,11 @@ public class ForgeEntrypoint {
           if (types.contains(TickType.CLIENT)) {
             tickClientEnd();
           }
-          if (types.contains(TickType.RENDER) && client != null && engine != null) {
-            ForgeClientPlatform.notifyFrameDrawn();
+          if (types.contains(TickType.RENDER)) {
+            LegacyForgeViewOnly.onRenderEnd();
+            if (client != null && engine != null) {
+              ForgeClientPlatform.notifyFrameDrawn();
+            }
           }
         }
 
@@ -577,6 +581,7 @@ public class ForgeEntrypoint {
   public void onRenderTick(TickEvent.RenderTickEvent event) {
     if (event.phase == TickEvent.Phase.START && client != null) {
       client.pinRenderTickDelta();
+      LegacyForgeViewOnly.onRenderStart();
       return;
     }
     if (event.phase == TickEvent.Phase.END && client != null && engine != null) {
@@ -795,6 +800,7 @@ public class ForgeEntrypoint {
   public void onRenderTick(TickEvent.RenderTickEvent event) {
     if (event.phase == TickEvent.Phase.START && client != null) {
       client.pinRenderTickDelta();
+      LegacyForgeViewOnly.onRenderStart();
       return;
     }
     if (event.phase == TickEvent.Phase.END && client != null && engine != null) {
@@ -1011,6 +1017,7 @@ public class ForgeEntrypoint {
   public void onRenderTick(TickEvent.RenderTickEvent event) {
     if (event.phase == TickEvent.Phase.START && client != null) {
       client.pinRenderTickDelta();
+      LegacyForgeViewOnly.onRenderStart();
       return;
     }
     if (event.phase == TickEvent.Phase.END && client != null && engine != null) {
@@ -1211,6 +1218,7 @@ public class ForgeEntrypoint {
   public void onRenderTick(TickEvent.RenderTickEvent event) {
     if (event.phase == TickEvent.Phase.START && client != null) {
       client.pinRenderTickDelta();
+      LegacyForgeViewOnly.onRenderStart();
       return;
     }
     if (event.phase == TickEvent.Phase.END && client != null && engine != null) {
@@ -1222,6 +1230,7 @@ public class ForgeEntrypoint {
   public void onClientTick(TickEvent.ClientTickEvent event) {
     if (event.phase == TickEvent.Phase.START) {
       if (client != null) {
+        LegacyForgeViewOnly.onClientTickStart();
         client.applyPendingLeave();
         client.applyPendingWorldStart();
         ForgeSilentSound.shutDownDevice();
@@ -1403,6 +1412,7 @@ public class ForgeEntrypoint {
   public void onRenderTick(TickEvent.RenderTickEvent event) {
     if (event.phase == TickEvent.Phase.START && client != null) {
       client.pinRenderTickDelta();
+      LegacyForgeViewOnly.onRenderStart();
       return;
     }
     if (event.phase == TickEvent.Phase.END && client != null && engine != null) {
@@ -1414,6 +1424,7 @@ public class ForgeEntrypoint {
   public void onClientTick(TickEvent.ClientTickEvent event) {
     if (event.phase == TickEvent.Phase.START) {
       if (client != null) {
+        LegacyForgeViewOnly.onClientTickStart();
         client.applyPendingLeave();
         ForgeSilentSound.shutDownDevice();
       }

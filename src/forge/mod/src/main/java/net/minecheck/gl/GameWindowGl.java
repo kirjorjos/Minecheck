@@ -1,4 +1,4 @@
-//? if 1.14.4 || 1.15.2 || 1.16.4 || 1.16.5 || 1.18.1 || 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 || 26.1 || 26.1.1 || 26.1.2 || 26.2 || 26.3 {
+//? if 1.4.7 || 1.7.10 || 1.8 || 1.8.8 || 1.8.9 || 1.9 || 1.9.4 || 1.10.2 || 1.11 || 1.11.2 || 1.12 || 1.12.2 || 1.14.4 || 1.15.2 || 1.16.4 || 1.16.5 || 1.18.1 || 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21 || 1.21.1 || 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 || 26.1 || 26.1.1 || 26.1.2 || 26.2 || 26.3 {
 package net.minecheck.gl;
 
 import java.nio.ByteBuffer;
@@ -62,6 +62,7 @@ public final class GameWindowGl {
   private static final int GL_CONTEXT_PROFILE_MASK = 0x9126;
   private static final int GL_CONTEXT_CORE_PROFILE_BIT = 1;
 
+  private static final int FLOAT_BYTES = 4;
   private static final int FLOATS_PER_VERTEX = 8;
   private static final int FLOATS_PER_QUAD = FLOATS_PER_VERTEX * 6;
 
@@ -106,22 +107,22 @@ public final class GameWindowGl {
 
     int[] viewport = new int[4];
     int[] previousInt = new int[1];
-    GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
+    getIntegerv(GL11.GL_VIEWPORT, viewport);
     int previousFramebuffer = 0;
     if (framebufferBindable()) {
-      GL11.glGetIntegerv(GL_FRAMEBUFFER_BINDING, previousInt);
+      getIntegerv(GL_FRAMEBUFFER_BINDING, previousInt);
       previousFramebuffer = previousInt[0];
     }
-    GL11.glGetIntegerv(GL_CURRENT_PROGRAM, previousInt);
+    getIntegerv(GL_CURRENT_PROGRAM, previousInt);
     int previousProgram = previousInt[0];
     int previousVao = 0;
     if (!legacy) {
-      GL11.glGetIntegerv(GL_VERTEX_ARRAY_BINDING, previousInt);
+      getIntegerv(GL_VERTEX_ARRAY_BINDING, previousInt);
       previousVao = previousInt[0];
     }
-    GL11.glGetIntegerv(GL_ARRAY_BUFFER_BINDING, previousInt);
+    getIntegerv(GL_ARRAY_BUFFER_BINDING, previousInt);
     int previousArrayBuffer = previousInt[0];
-    GL11.glGetIntegerv(GL_ACTIVE_TEXTURE, previousInt);
+    getIntegerv(GL_ACTIVE_TEXTURE, previousInt);
     int previousActiveTexture = previousInt[0];
 
     boolean depthTest = GL11.glIsEnabled(GL_DEPTH_TEST);
@@ -130,25 +131,25 @@ public final class GameWindowGl {
     boolean cull = GL11.glIsEnabled(GL_CULL_FACE);
 
     int[] previousBlend = new int[4];
-    GL11.glGetIntegerv(GL_BLEND_SRC_RGB, previousInt);
+    getIntegerv(GL_BLEND_SRC_RGB, previousInt);
     previousBlend[0] = previousInt[0];
-    GL11.glGetIntegerv(GL_BLEND_DST_RGB, previousInt);
+    getIntegerv(GL_BLEND_DST_RGB, previousInt);
     previousBlend[1] = previousInt[0];
-    GL11.glGetIntegerv(GL_BLEND_SRC_ALPHA, previousInt);
+    getIntegerv(GL_BLEND_SRC_ALPHA, previousInt);
     previousBlend[2] = previousInt[0];
-    GL11.glGetIntegerv(GL_BLEND_DST_ALPHA, previousInt);
+    getIntegerv(GL_BLEND_DST_ALPHA, previousInt);
     previousBlend[3] = previousInt[0];
 
     ByteBuffer previousColorMask = BufferUtils.createByteBuffer(4);
-    GL11.glGetBooleanv(GL_COLOR_WRITEMASK, previousColorMask);
+    getBooleanv(GL_COLOR_WRITEMASK, previousColorMask);
     ByteBuffer previousDepthMask = BufferUtils.createByteBuffer(1);
-    GL11.glGetBooleanv(GL_DEPTH_WRITEMASK, previousDepthMask);
+    getBooleanv(GL_DEPTH_WRITEMASK, previousDepthMask);
 
     float[] previousClear = new float[4];
-    GL11.glGetFloatv(GL11.GL_COLOR_CLEAR_VALUE, previousClear);
+    getFloatv(GL11.GL_COLOR_CLEAR_VALUE, previousClear);
 
     GL13.glActiveTexture(GL_TEXTURE0);
-    GL11.glGetIntegerv(GL_TEXTURE_BINDING_2D, previousInt);
+    getIntegerv(GL_TEXTURE_BINDING_2D, previousInt);
     int previousTexture = previousInt[0];
     int[] previousMinFilter = new int[1];
     int[] previousMagFilter = new int[1];
@@ -185,10 +186,10 @@ public final class GameWindowGl {
 
       GL13.glActiveTexture(GL_TEXTURE0);
       GL11.glBindTexture(GL_TEXTURE_2D, textureId);
-      GL11.glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, previousMinFilter);
-      GL11.glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, previousMagFilter);
-      GL11.glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, previousWrapS);
-      GL11.glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, previousWrapT);
+      getTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, previousMinFilter);
+      getTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, previousMagFilter);
+      getTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, previousWrapS);
+      getTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, previousWrapT);
       textureParamsSaved = true;
       GL11.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
       GL11.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -200,14 +201,14 @@ public final class GameWindowGl {
       }
       GL15.glBindBuffer(GL_ARRAY_BUFFER, vbo);
       if (legacy) {
-        int stride = FLOATS_PER_VERTEX * Float.BYTES;
+        int stride = FLOATS_PER_VERTEX * FLOAT_BYTES;
         GL20.glEnableVertexAttribArray(0);
         GL20.glEnableVertexAttribArray(1);
         GL20.glEnableVertexAttribArray(2);
         attribsEnabled = true;
         GL20.glVertexAttribPointer(0, 2, GL_FLOAT, false, stride, 0L);
-        GL20.glVertexAttribPointer(1, 2, GL_FLOAT, false, stride, 2L * Float.BYTES);
-        GL20.glVertexAttribPointer(2, 4, GL_FLOAT, false, stride, 4L * Float.BYTES);
+        GL20.glVertexAttribPointer(1, 2, GL_FLOAT, false, stride, 2L * FLOAT_BYTES);
+        GL20.glVertexAttribPointer(2, 4, GL_FLOAT, false, stride, 4L * FLOAT_BYTES);
       }
 
       GL20.glUniform1i(useTextureUniform, 1);
@@ -220,7 +221,7 @@ public final class GameWindowGl {
       putVertex(quad, fitX, fitY + fitHeight, 0f, 0f, 1f, 1f, 1f, 1f);
       quad.flip();
       GL15.glBufferData(GL_ARRAY_BUFFER, quad, GL_DYNAMIC_DRAW);
-      GL20.glDrawArrays(GL_TRIANGLES, 0, 6);
+      GL11.glDrawArrays(GL_TRIANGLES, 0, 6);
 
       ProgressSnapshot snapshot = overlay ? ProgressState.current() : null;
       if (snapshot != null && snapshot.kind() != ProgressSnapshot.Kind.IDLE) {
@@ -237,7 +238,7 @@ public final class GameWindowGl {
           GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
           GL20.glUniform1i(useTextureUniform, 0);
           GL15.glBufferData(GL_ARRAY_BUFFER, buffer, GL_DYNAMIC_DRAW);
-          GL20.glDrawArrays(GL_TRIANGLES, 0, vertices.size());
+          GL11.glDrawArrays(GL_TRIANGLES, 0, vertices.size());
           GL11.glDisable(GL_BLEND);
         }
       }
@@ -296,6 +297,72 @@ public final class GameWindowGl {
     }
   }
 
+  private static boolean supportsCoreFramebuffer() {
+//? if 1.4.7 || 1.7.10 || 1.8 || 1.8.8 || 1.8.9 || 1.9 || 1.9.4 || 1.10.2 || 1.11 || 1.11.2 || 1.12 || 1.12.2 {
+    org.lwjgl.opengl.ContextCapabilities capabilities = org.lwjgl.opengl.GLContext.getCapabilities();
+//?} else {
+    org.lwjgl.opengl.GLCapabilities capabilities = org.lwjgl.opengl.GL.getCapabilities();
+//?}
+    return capabilities.OpenGL30 || capabilities.GL_ARB_framebuffer_object;
+  }
+
+  private static boolean supportsExtFramebuffer() {
+//? if 1.4.7 || 1.7.10 || 1.8 || 1.8.8 || 1.8.9 || 1.9 || 1.9.4 || 1.10.2 || 1.11 || 1.11.2 || 1.12 || 1.12.2 {
+    return org.lwjgl.opengl.GLContext.getCapabilities().GL_EXT_framebuffer_object;
+//?} else {
+    return org.lwjgl.opengl.GL.getCapabilities().GL_EXT_framebuffer_object;
+//?}
+  }
+
+  private static void getIntegerv(int pname, int[] values) {
+//? if 1.4.7 || 1.7.10 || 1.8 || 1.8.8 || 1.8.9 || 1.9 || 1.9.4 || 1.10.2 || 1.11 || 1.11.2 || 1.12 || 1.12.2 {
+    java.nio.IntBuffer buffer = BufferUtils.createIntBuffer(Math.max(16, values.length));
+    GL11.glGetInteger(pname, buffer);
+    for (int i = 0; i < values.length; i++) {
+      values[i] = buffer.get(i);
+    }
+//?} else {
+    GL11.glGetIntegerv(pname, values);
+//?}
+  }
+
+  private static void getBooleanv(int pname, ByteBuffer values) {
+//? if 1.4.7 || 1.7.10 || 1.8 || 1.8.8 || 1.8.9 || 1.9 || 1.9.4 || 1.10.2 || 1.11 || 1.11.2 || 1.12 || 1.12.2 {
+    int length = values.capacity();
+    ByteBuffer buffer = BufferUtils.createByteBuffer(Math.max(16, length));
+    GL11.glGetBoolean(pname, buffer);
+    for (int i = 0; i < length; i++) {
+      values.put(i, buffer.get(i));
+    }
+//?} else {
+    GL11.glGetBooleanv(pname, values);
+//?}
+  }
+
+  private static void getFloatv(int pname, float[] values) {
+//? if 1.4.7 || 1.7.10 || 1.8 || 1.8.8 || 1.8.9 || 1.9 || 1.9.4 || 1.10.2 || 1.11 || 1.11.2 || 1.12 || 1.12.2 {
+    FloatBuffer buffer = BufferUtils.createFloatBuffer(Math.max(16, values.length));
+    GL11.glGetFloat(pname, buffer);
+    for (int i = 0; i < values.length; i++) {
+      values[i] = buffer.get(i);
+    }
+//?} else {
+    GL11.glGetFloatv(pname, values);
+//?}
+  }
+
+  private static void getTexParameteriv(int target, int pname, int[] values) {
+//? if 1.4.7 || 1.7.10 || 1.8 || 1.8.8 || 1.8.9 || 1.9 || 1.9.4 || 1.10.2 || 1.11 || 1.11.2 || 1.12 || 1.12.2 {
+    java.nio.IntBuffer buffer = BufferUtils.createIntBuffer(Math.max(16, values.length));
+    GL11.glGetTexParameter(target, pname, buffer);
+    for (int i = 0; i < values.length; i++) {
+      values[i] = buffer.get(i);
+    }
+//?} else {
+    GL11.glGetTexParameteriv(target, pname, values);
+//?}
+  }
+
   /**
    * Whether the context exposes a framebuffer-bind entry point. OpenGL 2.1 contexts on macOS and
    * older Windows drivers have only the EXT variant or none at all; binding through GL 3.0 there is
@@ -304,10 +371,9 @@ public final class GameWindowGl {
   private static boolean framebufferBindable() {
     if (!framebufferChecked) {
       framebufferChecked = true;
-      org.lwjgl.opengl.GLCapabilities capabilities = org.lwjgl.opengl.GL.getCapabilities();
-      if (capabilities.OpenGL30 || capabilities.GL_ARB_framebuffer_object) {
+      if (supportsCoreFramebuffer()) {
         framebufferBindable = true;
-      } else if (capabilities.GL_EXT_framebuffer_object) {
+      } else if (supportsExtFramebuffer()) {
         framebufferBindable = true;
         framebufferExtBinding = true;
       }
@@ -437,13 +503,13 @@ public final class GameWindowGl {
       vao = GL30.glGenVertexArrays();
       GL30.glBindVertexArray(vao);
       GL15.glBindBuffer(GL_ARRAY_BUFFER, vbo);
-      int stride = FLOATS_PER_VERTEX * Float.BYTES;
+      int stride = FLOATS_PER_VERTEX * FLOAT_BYTES;
       GL20.glEnableVertexAttribArray(0);
       GL20.glVertexAttribPointer(0, 2, GL_FLOAT, false, stride, 0L);
       GL20.glEnableVertexAttribArray(1);
-      GL20.glVertexAttribPointer(1, 2, GL_FLOAT, false, stride, 2L * Float.BYTES);
+      GL20.glVertexAttribPointer(1, 2, GL_FLOAT, false, stride, 2L * FLOAT_BYTES);
       GL20.glEnableVertexAttribArray(2);
-      GL20.glVertexAttribPointer(2, 4, GL_FLOAT, false, stride, 4L * Float.BYTES);
+      GL20.glVertexAttribPointer(2, 4, GL_FLOAT, false, stride, 4L * FLOAT_BYTES);
     }
     return true;
   }

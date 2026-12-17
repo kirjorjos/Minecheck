@@ -1215,16 +1215,7 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
     if (reloadTicksRemaining > 0) {
       reloadTicksRemaining--;
     }
-    if (windowSettled) {
-      return;
-    }
-    windowSettled = true;
-    if (GameWindowPolicy.visible(configDir)) {
-      return;
-    }
-    LOG.warning(
-        "Minecheck: view-only game window is off, but 1.7.10's LWJGL 2 has no hidden window — the game"
-            + " window stays mapped (pause-on-focus-loss is still off)");
+    LegacyForgeViewOnly.ensureInstalled();
   }
 
   private static final Queue<Runnable> CLIENT_TASKS = new ConcurrentLinkedQueue<>();
@@ -1947,6 +1938,7 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
   private static int pendingReleaseTicks;
 
   static void applyPendingInput() {
+    LegacyForgeViewOnly.onClientTickStart();
     clientTicks++;
     if (pendingRelease == Keyboard.KEY_NONE || --pendingReleaseTicks > 0) {
       return;
@@ -2383,10 +2375,17 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
     if (client.thePlayer == null || client.playerController == null || client.theWorld == null) {
       throw new IllegalStateException("not in a world");
     }
-    MovingObjectPosition hit = client.objectMouseOver;
+    EntityPlayer player = client.thePlayer;
+    Vec3 start =
+        Vec3.createVectorHelper(player.posX, player.posY + player.getEyeHeight(), player.posZ);
+    Vec3 direction = directionOf(player);
+    Vec3 end =
+        start.addVector(direction.xCoord * 5.0, direction.yCoord * 5.0, direction.zCoord * 5.0);
+    MovingObjectPosition hit = client.theWorld.rayTraceBlocks(start, end);
     if (hit == null || hit.typeOfHit != net.minecraft.util.EnumMovingObjectType.TILE) {
       return;
     }
+    client.objectMouseOver = hit;
     client.playerController.onPlayerRightClick(
         client.thePlayer,
         client.theWorld,
@@ -2955,6 +2954,10 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
 
 
   private static int[] readFramebuffer() {
+    int[] target = LegacyForgeViewOnly.readArgb();
+    if (target != null) {
+      return target;
+    }
     int width = mc().displayWidth;
     int height = mc().displayHeight;
     ByteBuffer buffer = org.lwjgl.BufferUtils.createByteBuffer(width * height * 4);
@@ -3019,10 +3022,7 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
       return;
     }
 
-    int guiScale =
-        new net.minecraft.client.gui.ScaledResolution(
-                client.gameSettings, Display.getWidth(), Display.getHeight())
-            .getScaleFactor();
+    int guiScale = GameWindowPolicy.profile(configDir).guiScale();
     int x = 0;
     int y = 0;
     int cropWidth = frameWidth;
@@ -3279,16 +3279,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
     if (reloadTicksRemaining > 0) {
       reloadTicksRemaining--;
     }
-    if (windowSettled) {
-      return;
-    }
-    windowSettled = true;
-    if (GameWindowPolicy.visible(configDir)) {
-      return;
-    }
-    LOG.warning(
-        "Minecheck: view-only game window is off, but 1.7.10's LWJGL 2 has no hidden window — the game"
-            + " window stays mapped (pause-on-focus-loss is still off)");
+    LegacyForgeViewOnly.ensureInstalled();
   }
 
   private static void onClientThread(Runnable r) {
@@ -3913,6 +3904,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
   private static int pendingReleaseTicks;
 
   static void applyPendingInput() {
+    LegacyForgeViewOnly.onClientTickStart();
     clientTicks++;
     if (pendingRelease == Keyboard.KEY_NONE || --pendingReleaseTicks > 0) {
       return;
@@ -4922,10 +4914,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
       return;
     }
 
-    int guiScale =
-        new net.minecraft.client.gui.ScaledResolution(
-                client, Display.getWidth(), Display.getHeight())
-            .getScaleFactor();
+    int guiScale = GameWindowPolicy.profile(configDir).guiScale();
     int x = 0;
     int y = 0;
     int cropWidth = frameWidth;
@@ -5182,16 +5171,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
     if (reloadTicksRemaining > 0) {
       reloadTicksRemaining--;
     }
-    if (windowSettled) {
-      return;
-    }
-    windowSettled = true;
-    if (GameWindowPolicy.visible(configDir)) {
-      return;
-    }
-    LOG.warning(
-        "Minecheck: view-only game window is off, but this line's LWJGL 2 has no hidden window — the game"
-            + " window stays mapped (pause-on-focus-loss is still off)");
+    LegacyForgeViewOnly.ensureInstalled();
   }
 
   private static void onClientThread(Runnable r) {
@@ -5819,6 +5799,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
   private static int pendingReleaseTicks;
 
   static void applyPendingInput() {
+    LegacyForgeViewOnly.onClientTickStart();
     clientTicks++;
     if (pendingRelease == Keyboard.KEY_NONE || --pendingReleaseTicks > 0) {
       return;
@@ -6866,7 +6847,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
       return;
     }
 
-    int guiScale = guiScaleFactor(client, Display.getWidth(), Display.getHeight());
+    int guiScale = GameWindowPolicy.profile(configDir).guiScale();
     int x = 0;
     int y = 0;
     int cropWidth = frameWidth;
@@ -7123,16 +7104,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
     if (reloadTicksRemaining > 0) {
       reloadTicksRemaining--;
     }
-    if (windowSettled) {
-      return;
-    }
-    windowSettled = true;
-    if (GameWindowPolicy.visible(configDir)) {
-      return;
-    }
-    LOG.warning(
-        "Minecheck: view-only game window is off, but this line's LWJGL 2 has no hidden window — the game"
-            + " window stays mapped (pause-on-focus-loss is still off)");
+    LegacyForgeViewOnly.ensureInstalled();
   }
 
   private static void onClientThread(Runnable r) {
@@ -7760,6 +7732,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
   private static int pendingReleaseTicks;
 
   static void applyPendingInput() {
+    LegacyForgeViewOnly.onClientTickStart();
     clientTicks++;
     if (pendingRelease == Keyboard.KEY_NONE || --pendingReleaseTicks > 0) {
       return;
@@ -8784,7 +8757,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
       return;
     }
 
-    int guiScale = new net.minecraft.client.gui.ScaledResolution(client).getScaleFactor();
+    int guiScale = GameWindowPolicy.profile(configDir).guiScale();
     int x = 0;
     int y = 0;
     int cropWidth = frameWidth;
@@ -9039,16 +9012,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
     if (reloadTicksRemaining > 0) {
       reloadTicksRemaining--;
     }
-    if (windowSettled) {
-      return;
-    }
-    windowSettled = true;
-    if (GameWindowPolicy.visible(configDir)) {
-      return;
-    }
-    LOG.warning(
-        "Minecheck: view-only game window is off, but this line's LWJGL 2 has no hidden window — the game"
-            + " window stays mapped (pause-on-focus-loss is still off)");
+    LegacyForgeViewOnly.ensureInstalled();
   }
 
   private static void onClientThread(Runnable r) {
@@ -9434,6 +9398,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
   private static int pendingReleaseTicks;
 
   static void applyPendingInput() {
+    LegacyForgeViewOnly.onClientTickStart();
     clientTicks++;
     if (pendingRelease == Keyboard.KEY_NONE || --pendingReleaseTicks > 0) {
       return;
@@ -10719,7 +10684,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
       return;
     }
 
-    int guiScale = new net.minecraft.client.gui.ScaledResolution(client).getScaleFactor();
+    int guiScale = GameWindowPolicy.profile(configDir).guiScale();
     int x = 0;
     int y = 0;
     int cropWidth = frameWidth;
@@ -10974,16 +10939,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
     if (reloadTicksRemaining > 0) {
       reloadTicksRemaining--;
     }
-    if (windowSettled) {
-      return;
-    }
-    windowSettled = true;
-    if (GameWindowPolicy.visible(configDir)) {
-      return;
-    }
-    LOG.warning(
-        "Minecheck: view-only game window is off, but this line's LWJGL 2 has no hidden window — the game"
-            + " window stays mapped (pause-on-focus-loss is still off)");
+    LegacyForgeViewOnly.ensureInstalled();
   }
 
   private static void onClientThread(Runnable r) {
@@ -11374,6 +11330,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
   private static int pendingReleaseTicks;
 
   static void applyPendingInput() {
+    LegacyForgeViewOnly.onClientTickStart();
     clientTicks++;
     if (pendingRelease == Keyboard.KEY_NONE || --pendingReleaseTicks > 0) {
       return;
@@ -12659,7 +12616,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
       return;
     }
 
-    int guiScale = new net.minecraft.client.gui.ScaledResolution(client).getScaleFactor();
+    int guiScale = GameWindowPolicy.profile(configDir).guiScale();
     int x = 0;
     int y = 0;
     int cropWidth = frameWidth;
@@ -12914,16 +12871,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
     if (reloadTicksRemaining > 0) {
       reloadTicksRemaining--;
     }
-    if (windowSettled) {
-      return;
-    }
-    windowSettled = true;
-    if (GameWindowPolicy.visible(configDir)) {
-      return;
-    }
-    LOG.warning(
-        "Minecheck: view-only game window is off, but this line's LWJGL 2 has no hidden window — the game"
-            + " window stays mapped (pause-on-focus-loss is still off)");
+    LegacyForgeViewOnly.ensureInstalled();
   }
 
   private static void onClientThread(Runnable r) {
@@ -13311,6 +13259,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
   private static int pendingReleaseTicks;
 
   static void applyPendingInput() {
+    LegacyForgeViewOnly.onClientTickStart();
     clientTicks++;
     if (pendingRelease == Keyboard.KEY_NONE || --pendingReleaseTicks > 0) {
       return;
@@ -14595,7 +14544,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
       return;
     }
 
-    int guiScale = new net.minecraft.client.gui.ScaledResolution(client).getScaleFactor();
+    int guiScale = GameWindowPolicy.profile(configDir).guiScale();
     int x = 0;
     int y = 0;
     int cropWidth = frameWidth;
@@ -14850,16 +14799,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
     if (reloadTicksRemaining > 0) {
       reloadTicksRemaining--;
     }
-    if (windowSettled) {
-      return;
-    }
-    windowSettled = true;
-    if (GameWindowPolicy.visible(configDir)) {
-      return;
-    }
-    LOG.warning(
-        "Minecheck: view-only game window is off, but this line's LWJGL 2 has no hidden window — the game"
-            + " window stays mapped (pause-on-focus-loss is still off)");
+    LegacyForgeViewOnly.ensureInstalled();
   }
 
   private static void onClientThread(Runnable r) {
@@ -15246,6 +15186,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
   private static int pendingReleaseTicks;
 
   static void applyPendingInput() {
+    LegacyForgeViewOnly.onClientTickStart();
     clientTicks++;
     if (pendingRelease == Keyboard.KEY_NONE || --pendingReleaseTicks > 0) {
       return;
@@ -16521,7 +16462,7 @@ public final class ForgeClientPlatform implements ClientPlatform {
       return;
     }
 
-    int guiScale = new net.minecraft.client.gui.ScaledResolution(client).getScaleFactor();
+    int guiScale = GameWindowPolicy.profile(configDir).guiScale();
     int x = 0;
     int y = 0;
     int cropWidth = frameWidth;
@@ -16717,17 +16658,7 @@ public class ForgeClientPlatform implements ClientPlatform {
     if (reloadTicksRemaining > 0) {
       reloadTicksRemaining--;
     }
-    if (windowSettled) {
-      return;
-    }
-    windowSettled = true;
-    if (net.minecheck.common.config.GameWindowPolicy.visible(
-        Loader.instance().getConfigDir().toPath())) {
-      return;
-    }
-    LOG.warning(
-        "Minecheck: view-only game window is off, but 1.12.2's LWJGL 2 has no hidden window — the game"
-            + " window stays mapped (pause-on-focus-loss is still off)");
+    LegacyForgeViewOnly.ensureInstalled();
   }
 
   void allowUnfocusedPlay() {
@@ -16801,7 +16732,7 @@ public class ForgeClientPlatform implements ClientPlatform {
   private static int[] readFramebuffer() {
     Framebuffer framebuffer = Minecraft.getMinecraft().getFramebuffer();
     int width = framebuffer.framebufferTextureWidth;
-    int height = framebuffer.framebufferHeight;
+    int height = framebuffer.framebufferTextureHeight;
     ByteBuffer buffer = BufferUtils.createByteBuffer(width * height * 4);
     int previous = GL11.glGetInteger(GL30.GL_FRAMEBUFFER_BINDING);
     GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, framebuffer.framebufferObject);
@@ -16982,7 +16913,7 @@ public class ForgeClientPlatform implements ClientPlatform {
       return;
     }
 
-    int guiScale = new ScaledResolution(mc).getScaleFactor();
+    int guiScale = net.minecheck.common.config.GameWindowPolicy.profile(Loader.instance().getConfigDir().toPath()).guiScale();
     int x = 0;
     int y = 0;
     int cropWidth = frameWidth;
@@ -18428,17 +18359,7 @@ public class ForgeClientPlatform implements ClientPlatform {
     if (reloadTicksRemaining > 0) {
       reloadTicksRemaining--;
     }
-    if (windowSettled) {
-      return;
-    }
-    windowSettled = true;
-    if (net.minecheck.common.config.GameWindowPolicy.visible(
-        Loader.instance().getConfigDir().toPath())) {
-      return;
-    }
-    LOG.warning(
-        "Minecheck: view-only game window is off, but 1.12.2's LWJGL 2 has no hidden window — the game"
-            + " window stays mapped (pause-on-focus-loss is still off)");
+    LegacyForgeViewOnly.ensureInstalled();
   }
 
   void allowUnfocusedPlay() {
@@ -18512,7 +18433,7 @@ public class ForgeClientPlatform implements ClientPlatform {
   private static int[] readFramebuffer() {
     Framebuffer framebuffer = Minecraft.getMinecraft().getFramebuffer();
     int width = framebuffer.framebufferTextureWidth;
-    int height = framebuffer.framebufferHeight;
+    int height = framebuffer.framebufferTextureHeight;
     ByteBuffer buffer = BufferUtils.createByteBuffer(width * height * 4);
     int previous = GL11.glGetInteger(GL30.GL_FRAMEBUFFER_BINDING);
     GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, framebuffer.framebufferObject);
@@ -18693,7 +18614,7 @@ public class ForgeClientPlatform implements ClientPlatform {
       return;
     }
 
-    int guiScale = new ScaledResolution(mc).getScaleFactor();
+    int guiScale = net.minecheck.common.config.GameWindowPolicy.profile(Loader.instance().getConfigDir().toPath()).guiScale();
     int x = 0;
     int y = 0;
     int cropWidth = frameWidth;

@@ -14,6 +14,7 @@
     "LanguageCodeMixin",
     "ClientCustomPayloadMixin",
     "FrameDrawnMixin",
+    "RenderFrameMixin",
     "SoundSystemMixin"
   ],
   "injectors": {
@@ -35,6 +36,8 @@
     "ClientTickMixin",
     "ClientCustomPayloadMixin",
     "FrameDrawnMixin",
+    "FramebufferMixin",
+    "RenderFrameMixin",
     "SoundManagerMixin"
   ],
   "injectors": {
@@ -57,6 +60,8 @@
     "ClientTickMixin",
     "ClientCustomPayloadMixin",
     "FrameDrawnMixin",
+    "FramebufferMixin",
+    "RenderFrameMixin",
     "SoundManagerMixin"
   ],
   "injectors": {
@@ -79,6 +84,8 @@
     "ClientCustomPayloadMixin",
     "ClientPlayNetworkHandlerMixin",
     "FrameDrawnMixin",
+    "FramebufferMixin",
+    "RenderFrameMixin",
     "SoundManagerMixin"
   ],
   "injectors": {
