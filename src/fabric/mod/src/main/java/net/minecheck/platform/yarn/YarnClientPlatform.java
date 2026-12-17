@@ -303,139 +303,6 @@ public class YarnClientPlatform implements ClientPlatform {
   /** GL_RENDERER of the client, recorded in profile.json so renderer drift is diagnosable. */
   private static volatile String screenshotRenderer;
 
-  /** The run's window, or {@code null} (see {@link #pumpViewWindow()}). */
-  private volatile net.minecheck.platform.api.ViewWindow viewWindow;
-
-  /** Client ticks between frames pushed to the view window (~10 fps at 20 ticks a second). */
-  private static final int VIEW_WINDOW_TICK_INTERVAL = 2;
-
-  private int viewWindowTicks;
-
-
-  @Override
-  public void setViewWindow(net.minecheck.platform.api.ViewWindow window) {
-    viewWindow = window;
-  }
-
-  /**
-   * Pushes the client's latest frame to the view window, if the run opened one.
-   *
-   * <p>Read on every second tick rather than every tick: a {@code glReadPixels} is a pipeline
-   * stall, and a feed a human is watching does not need twenty frames a second. A run without a
-   * window never gets past the null check, so the option costs nothing when it is off.
-   */
-  /**
-   * Reads {@code fbo} into ARGB pixels, top row first.
-   *
-   * <p>Its own readback rather than {@code ScreenshotRecorder}: a capture has to be byte-exact and
-   * goes through the profile's own path, while a live frame only has to look right — and reading
-   * {@code GL_RGBA} here leaves no question about the channel order a {@code NativeImage} uses
-   * internally.
-   */
-//? if 1.14.4 || 1.15.2 || 1.16.4 || 1.16.5 || 1.18.1 || 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21 || 1.21.1 || 1.21.4 {
-  @Override
-  public void pumpViewWindow() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    if (window == null || !window.visible()) {
-      return;
-    }
-    if (viewWindowTicks++ % VIEW_WINDOW_TICK_INTERVAL != 0) {
-      return;
-    }
-    net.minecraft.client.gl.Framebuffer framebuffer = mc().getFramebuffer();
-    if (framebuffer == null || framebuffer.textureWidth <= 0 || framebuffer.textureHeight <= 0) {
-      return;
-    }
-    try {
-      window.offerFrame(
-          readViewFrame(framebuffer.fbo, framebuffer.textureWidth, framebuffer.textureHeight),
-          framebuffer.textureWidth,
-          framebuffer.textureHeight);
-    } catch (RuntimeException e) {
-      LOG.log(Level.WARNING, "Minecheck: could not read a frame for the view window", e);
-      window.close();
-      viewWindow = null;
-    }
-  }
-
-//?}
-//? if 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
-  @Override
-  public void pumpViewWindow() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    if (window == null || !window.visible()) {
-      return;
-    }
-    if (viewWindowTicks++ % VIEW_WINDOW_TICK_INTERVAL != 0) {
-      return;
-    }
-    net.minecraft.client.gl.Framebuffer framebuffer = mc().getFramebuffer();
-    if (framebuffer == null || framebuffer.textureWidth <= 0 || framebuffer.textureHeight <= 0) {
-      return;
-    }
-    try {
-      net.minecraft.client.util.ScreenshotRecorder.takeScreenshot(
-          framebuffer,
-          image -> {
-            if (image == null) {
-              return;
-            }
-            try {
-              window.offerFrame(
-                  image.makePixelArray(), framebuffer.textureWidth, framebuffer.textureHeight);
-            } finally {
-              image.close();
-            }
-          });
-    } catch (RuntimeException e) {
-      LOG.log(Level.WARNING, "Minecheck: could not read a frame for the view window", e);
-      window.close();
-      viewWindow = null;
-    }
-  }
-
-//?}
-  private static int[] readViewFrame(int fbo, int width, int height) {
-    java.nio.ByteBuffer buffer = org.lwjgl.BufferUtils.createByteBuffer(width * height * 4);
-    int previous = org.lwjgl.opengl.GL30.glGetInteger(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER_BINDING);
-    org.lwjgl.opengl.GL30.glBindFramebuffer(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER, fbo);
-    try {
-      org.lwjgl.opengl.GL11.glPixelStorei(org.lwjgl.opengl.GL11.GL_PACK_ALIGNMENT, 1);
-      org.lwjgl.opengl.GL11.glReadPixels(
-          0,
-          0,
-          width,
-          height,
-          org.lwjgl.opengl.GL11.GL_RGBA,
-          org.lwjgl.opengl.GL11.GL_UNSIGNED_BYTE,
-          buffer);
-    } finally {
-      org.lwjgl.opengl.GL30.glBindFramebuffer(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER, previous);
-    }
-    int[] argb = new int[width * height];
-    for (int row = 0; row < height; row++) {
-      int from = (height - 1 - row) * width * 4; // GL's origin is the bottom-left
-      int to = row * width;
-      for (int column = 0; column < width; column++) {
-        int pixel = from + column * 4;
-        argb[to + column] =
-            (buffer.get(pixel + 3) & 0xFF) << 24
-                | (buffer.get(pixel) & 0xFF) << 16
-                | (buffer.get(pixel + 1) & 0xFF) << 8
-                | (buffer.get(pixel + 2) & 0xFF);
-      }
-    }
-    return argb;
-  }
-
-  /**
-   * Dispatches a key typed into the view window through vanilla's keyboard handler — the same path
-   * the human's own keys take, because it is the human's key: the window is the run's single
-   * surface, and what it draws is what those keys drive (the player's view moves the player).
-   *
-   * <p>Deliberately <em>not</em> marked with {@link net.minecheck.platform.api.InjectedInput}: that
-   * marker is for Minecheck's own synthetic input.
-   */
   /**
    * Points the client's clock back at the integrated server's. See {@link
    * ClientPlatform#pinClientClock()} for why the drift is invisible live but not in a capture.
@@ -449,13 +316,6 @@ public class YarnClientPlatform implements ClientPlatform {
       // 1.21.2 replaced setTimeOfDay with one call that also carries the game time.
   /** Set once the pinned counter is installed, or once installation has been given up on. */
 //? if 1.14.4 {
-  @Override
-  public void virtualKey(int glfwKey, boolean down) {
-    onClientThread(
-        () ->
-            mc().keyboard
-                .onKey(mc().window.getHandle(), glfwKey, 0, down ? GLFW_PRESS : GLFW_RELEASE, 0));
-  }
 
   @Override
   public void pinClientClock() {
@@ -481,14 +341,6 @@ public class YarnClientPlatform implements ClientPlatform {
 
 //?}
 //? if 1.15.2 {
-  @Override
-  public void virtualKey(int glfwKey, boolean down) {
-    onClientThread(
-        () ->
-            mc().keyboard
-                .onKey(
-                    mc().getWindow().getHandle(), glfwKey, 0, down ? GLFW_PRESS : GLFW_RELEASE, 0));
-  }
 
   @Override
   public void pinClientClock() {
@@ -514,14 +366,6 @@ public class YarnClientPlatform implements ClientPlatform {
 
 //?}
 //? if 1.16.4 || 1.16.5 || 1.18.1 || 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21 || 1.21.1 {
-  @Override
-  public void virtualKey(int glfwKey, boolean down) {
-    onClientThread(
-        () ->
-            mc().keyboard
-                .onKey(
-                    mc().getWindow().getHandle(), glfwKey, 0, down ? GLFW_PRESS : GLFW_RELEASE, 0));
-  }
 
   @Override
   public void pinClientClock() {
@@ -546,14 +390,6 @@ public class YarnClientPlatform implements ClientPlatform {
 
 //?}
 //? if 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 {
-  @Override
-  public void virtualKey(int glfwKey, boolean down) {
-    onClientThread(
-        () ->
-            mc().keyboard
-                .onKey(
-                    mc().getWindow().getHandle(), glfwKey, 0, down ? GLFW_PRESS : GLFW_RELEASE, 0));
-  }
 
   @Override
   public void pinClientClock() {
@@ -578,13 +414,6 @@ public class YarnClientPlatform implements ClientPlatform {
 
 //?}
 //? if 1.21.10 || 1.21.11 {
-  @Override
-  public void virtualKey(int glfwKey, boolean down) {
-    onClientThread(
-        () ->
-            dispatchKeyboard(
-                mc().getWindow().getHandle(), down ? GLFW_PRESS : GLFW_RELEASE, glfwKey, 0));
-  }
 
   @Override
   public void pinClientClock() {
@@ -1179,12 +1008,6 @@ public class YarnClientPlatform implements ClientPlatform {
    * frame drawn <em>before</em> it, chat included. So the clear is followed by a wait for the frame
    * counter to move, not by a read on the next tick.
    */
-    // Outside a world the HUD is not drawn, so there is no chat to take out of the picture.
-      // The profile pins the window size; re-assert it when something changed it. The resize is
-      // reported back by GLFW over the next frames, so ask again on the next tick.
-  /** Records the capture's verdict once its pixels are in hand. */
-  /** Crops, downscales and digests the capture in memory — off the render thread. */
-  /** Encodes a frame captured in memory and writes it — off the render thread. */
   /**
    * The effective GUI scale: framebuffer pixels per GUI pixel, taken from the window the client
    * laid its HUD out with (so {@code unit = "gui"} regions line up with what a script sees).
@@ -1211,22 +1034,6 @@ public class YarnClientPlatform implements ClientPlatform {
       return;
     }
     net.minecraft.client.util.Window window = mc.window;
-    if (window.getFramebufferWidth() != request.frameWidth()
-        || window.getFramebufferHeight() != request.frameHeight()) {
-      org.lwjgl.glfw.GLFW.glfwSetWindowSize(
-          window.getHandle(), request.frameWidth(), request.frameHeight());
-      request.retry(
-          "the client window is "
-              + window.getFramebufferWidth()
-              + "x"
-              + window.getFramebufferHeight()
-              + ", not the "
-              + request.frameWidth()
-              + "x"
-              + request.frameHeight()
-              + " the screenshot profile pins it to");
-      return;
-    }
 
     int frameWidth = window.getFramebufferWidth();
     int frameHeight = window.getFramebufferHeight();
@@ -1443,22 +1250,6 @@ public class YarnClientPlatform implements ClientPlatform {
       return;
     }
     net.minecraft.client.util.Window window = mc.getWindow();
-    if (window.getFramebufferWidth() != request.frameWidth()
-        || window.getFramebufferHeight() != request.frameHeight()) {
-      org.lwjgl.glfw.GLFW.glfwSetWindowSize(
-          window.getHandle(), request.frameWidth(), request.frameHeight());
-      request.retry(
-          "the client window is "
-              + window.getFramebufferWidth()
-              + "x"
-              + window.getFramebufferHeight()
-              + ", not the "
-              + request.frameWidth()
-              + "x"
-              + request.frameHeight()
-              + " the screenshot profile pins it to");
-      return;
-    }
 
     int frameWidth = window.getFramebufferWidth();
     int frameHeight = window.getFramebufferHeight();
@@ -1642,22 +1433,6 @@ public class YarnClientPlatform implements ClientPlatform {
       return;
     }
     net.minecraft.client.util.Window window = mc.getWindow();
-    if (window.getFramebufferWidth() != request.frameWidth()
-        || window.getFramebufferHeight() != request.frameHeight()) {
-      org.lwjgl.glfw.GLFW.glfwSetWindowSize(
-          window.getHandle(), request.frameWidth(), request.frameHeight());
-      request.retry(
-          "the client window is "
-              + window.getFramebufferWidth()
-              + "x"
-              + window.getFramebufferHeight()
-              + ", not the "
-              + request.frameWidth()
-              + "x"
-              + request.frameHeight()
-              + " the screenshot profile pins it to");
-      return;
-    }
 
     int frameWidth = window.getFramebufferWidth();
     int frameHeight = window.getFramebufferHeight();
@@ -1841,21 +1616,6 @@ public class YarnClientPlatform implements ClientPlatform {
       return;
     }
     net.minecraft.client.util.Window window = mc.getWindow();
-    if (window.getFramebufferWidth() != request.frameWidth()
-        || window.getFramebufferHeight() != request.frameHeight()) {
-      window.setWindowedSize(request.frameWidth(), request.frameHeight());
-      request.retry(
-          "the client window is "
-              + window.getFramebufferWidth()
-              + "x"
-              + window.getFramebufferHeight()
-              + ", not the "
-              + request.frameWidth()
-              + "x"
-              + request.frameHeight()
-              + " the screenshot profile pins it to");
-      return;
-    }
 
     int frameWidth = window.getFramebufferWidth();
     int frameHeight = window.getFramebufferHeight();
@@ -2035,21 +1795,6 @@ public class YarnClientPlatform implements ClientPlatform {
       return;
     }
     net.minecraft.client.util.Window window = mc.getWindow();
-    if (window.getFramebufferWidth() != request.frameWidth()
-        || window.getFramebufferHeight() != request.frameHeight()) {
-      window.setWindowedSize(request.frameWidth(), request.frameHeight());
-      request.retry(
-          "the client window is "
-              + window.getFramebufferWidth()
-              + "x"
-              + window.getFramebufferHeight()
-              + ", not the "
-              + request.frameWidth()
-              + "x"
-              + request.frameHeight()
-              + " the screenshot profile pins it to");
-      return;
-    }
 
     int frameWidth = window.getFramebufferWidth();
     int frameHeight = window.getFramebufferHeight();
@@ -2229,21 +1974,6 @@ public class YarnClientPlatform implements ClientPlatform {
       return;
     }
     net.minecraft.client.util.Window window = mc.getWindow();
-    if (window.getFramebufferWidth() != request.frameWidth()
-        || window.getFramebufferHeight() != request.frameHeight()) {
-      window.setWindowedSize(request.frameWidth(), request.frameHeight());
-      request.retry(
-          "the client window is "
-              + window.getFramebufferWidth()
-              + "x"
-              + window.getFramebufferHeight()
-              + ", not the "
-              + request.frameWidth()
-              + "x"
-              + request.frameHeight()
-              + " the screenshot profile pins it to");
-      return;
-    }
 
     int frameWidth = window.getFramebufferWidth();
     int frameHeight = window.getFramebufferHeight();

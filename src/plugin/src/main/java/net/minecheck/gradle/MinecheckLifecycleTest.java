@@ -319,24 +319,24 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
   @Optional
   public abstract Property<Boolean> getScreenshotChatVisible();
 
-  /** Whether the run opens the view window (default {@code false}). */
+  /** Whether the run shows the game's own window in view-only mode (default {@code false}). */
   @Input
   @Optional
   public abstract Property<Boolean> getViewWindow();
 
-  /** Whether that window paints the progress bossbar (default {@code true}). */
+  /** Whether that window paints the progress overlay (default {@code true}). */
   @Input
   @Optional
   public abstract Property<Boolean> getProgressBar();
 
   /**
-   * Whether the run shows its frames on the machine's own display instead of a headless Xvfb one
-   * (default {@code false}). The Xvfb half is Linux-only: macOS and Windows draw on their own
-   * window server whether the run is watched or not.
+   * Explicit launch override for the view-only game window, or absent when the config decides.
    *
-   * <p>The frames go to Minecheck's own view window and the game's window is never mapped, so a run
-   * that is being watched cannot be focused and cannot take the mouse: the viewer draws what the
-   * client already produced and asks the desk for nothing.
+   * <p>When present it is forwarded to the client JVM as {@code MINECHECK_VISIBLE} (and as {@code
+   * -Pminecheck.visible} for wrapper launches), including an explicit {@code false}: the launch
+   * override wins over {@code viewWindow} in config. A visible run draws on the machine's own
+   * display instead of a headless Xvfb one; the Xvfb half is Linux-only (macOS and Windows draw on
+   * their own window server whether watched or not).
    */
   @Input
   @Optional
@@ -1601,11 +1601,6 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
       config.put("screenshotScale", screenshotScale());
       config.put("screenshotChatVisible", screenshotChatVisible());
     }
-    if (getVisible().getOrElse(false) && !getViewWindow().isPresent()) {
-      // The game's window stays unmapped, and this is the window the run is watched through
-      // instead; see the property's javadoc.
-      config.put("viewWindow", true);
-    }
     if (getViewWindow().isPresent()) {
       config.put("viewWindow", getViewWindow().get());
     }
@@ -1666,6 +1661,7 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
     systemProps = withPlayerName(systemProps);
     List<String> cmd = new ArrayList<>();
     if (client && !visible() && getXvfbRun().getOrElse(true) && needsX11()) {
+      // Hidden or explicitly invisible runs still need an X server for the GL context.
       // Xvfb is an X11 server, so a host without one has nothing to prepend: macOS and Windows have
       // a window server of their own and no `xvfb-run` to call, and asking for it there fails the
       // launch with a missing executable instead of running headless.
@@ -1682,9 +1678,12 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
       cmd.add("-p");
       cmd.add(".");
       cmd.addAll(systemProps);
+      if (getVisible().isPresent()) {
+        cmd.add("-Pminecheck.visible=" + getVisible().get());
+      }
       cmd.add(gradleTask);
       cmd.add("--console=plain");
-      return new ProcessBuilder(cmd);
+      return applyVisibleEnvironment(new ProcessBuilder(cmd));
     }
 
     Map<String, String> d = parseDescriptor(descriptorFile);
@@ -1732,18 +1731,29 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
     }
 
     pb.environment().putAll(LaunchDescriptor.parseEnvironment(d.get("environment")));
+    applyVisibleEnvironment(pb);
     if (client && visible() && needsX11()) {
-      // No Xvfb for a watched run: it draws on the display its watcher is using, through the view
-      // window the staged config asked for. macOS and Windows name their display to nobody, so
-      // there is no variable to hand over there.
+      // No Xvfb for a watched run: it draws on the display its watcher is using. macOS and Windows
+      // name their display to nobody, so there is no variable to hand over there.
       pb.environment().put("DISPLAY", visibleDisplay());
     }
     return pb;
   }
 
-  /** Whether this run was asked to show its frames on the machine's own display. */
+  /** Forwards an explicit launch override to the client JVM, including an explicit false. */
+  private ProcessBuilder applyVisibleEnvironment(ProcessBuilder pb) {
+    if (getVisible().isPresent()) {
+      pb.environment().put("MINECHECK_VISIBLE", String.valueOf(getVisible().get()));
+    }
+    return pb;
+  }
+
+  /**
+   * Whether this run is asked to show the game window on the machine's own display. An explicit
+   * launch override wins; otherwise {@code viewWindow=true} in the staged config asks for it.
+   */
   private boolean visible() {
-    return getVisible().getOrElse(false);
+    return getVisible().isPresent() ? getVisible().get() : getViewWindow().getOrElse(false);
   }
 
   /**
@@ -1777,7 +1787,7 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
     String display = System.getenv("DISPLAY");
     if (display == null || display.isBlank()) {
       throw new GradleException(
-          "Minecheck: this run was asked to show its window (MINECHECK_VISIBLE), but this build has"
+          "Minecheck: this run was asked to show the game window (MINECHECK_VISIBLE), but this build has"
               + " no DISPLAY to show it on. Start the Gradle daemon from a session that has one"
               + " (`./gradlew --stop`, then run this again), or drop the request to run headless.");
     }

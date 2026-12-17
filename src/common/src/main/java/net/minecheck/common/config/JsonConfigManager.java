@@ -69,7 +69,6 @@ public class JsonConfigManager implements ConfigManager {
           booleanField(obj, "screenshotChatVisible", ConfigData.DEFAULT_SCREENSHOT_CHAT_VISIBLE),
           booleanField(obj, "viewWindow", ConfigData.DEFAULT_VIEW_WINDOW),
           booleanField(obj, "progressBar", ConfigData.DEFAULT_PROGRESS_BAR),
-          booleanField(obj, "hideGameWindow", ConfigData.DEFAULT_HIDE_GAME_WINDOW),
           booleanField(obj, "muteAudio", ConfigData.DEFAULT_MUTE_AUDIO),
           booleanField(obj, "ownTickClock", ConfigData.DEFAULT_OWN_TICK_CLOCK));
     } catch (RuntimeException e) {

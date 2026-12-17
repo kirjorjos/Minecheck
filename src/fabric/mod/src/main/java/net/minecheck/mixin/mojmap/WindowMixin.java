@@ -1,92 +1,131 @@
 //? if 26.1 || 26.1.1 || 26.1.2 || 26.2 || 26.3 {
 package net.minecheck.mixin.mojmap;
+import net.minecheck.gl.WindowGlue;
 import com.mojang.blaze3d.platform.Window;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecheck.common.config.GameWindowPolicy;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 //? if 26.1 || 26.1.1 || 26.1.2 || 26.2 {
 import com.mojang.blaze3d.systems.GpuBackend;
 import org.lwjgl.glfw.GLFW;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 //?}
 //? if 26.3 {
+import com.mojang.renderpearl.api.device.GpuBackend;
 import org.lwjgl.sdl.SDLVideo;
+import org.spongepowered.asm.mixin.injection.Redirect;
 //?}
-/**
- * Creates the client's
- * window unmapped when {@code hideGameWindow} says so. The target is the same class in different
- * mappings, so the reasoning lives in the yarn mixin's javadoc.
- *
- * <p>26.1 moved window creation out of the constructor: {@code <init>} no longer touches GLFW's
- * hints, and {@code createGlfwWindow} asks the GPU backend for its hints before calling {@code
- * glfwCreateWindow}. The hint therefore has to be set between those two calls, and that call site
- * is inside an ordinary static method — which is what lets this be a callback injector, where the
- * older lines needed a redirect because their call sat in a constructor.
- *
- * <p>Registered through the {@code MixinConfigs} manifest attribute (see the module's build
- * script), client-only, because a dedicated server has no window to hide.
- */
-    // After the backend's own hints, so the window is created invisible rather than hidden a frame
-    // later; the hints Minecraft set are untouched, only this one is added.
-  /**
-   * Hides the window the moment its constructor returns.
-   *
-   * <p>What it protects against is the hint above being ignored: GLFW drops window hints set before
-   * the library is initialised, and nothing in Minecheck guarantees the game initialised it before
-   * this constructor's hint block. The constructor has not swapped a frame yet, so a window hidden
-   * here was never seen.
-   */
-//? if 26.1 || 26.1.1 || 26.1.2 || 26.2 {
+/** View-only visibility, close interception and fixed logical render profile for 26.x. */
 @Mixin(Window.class)
 public class WindowMixin {
 
+//? if 26.1 || 26.1.1 || 26.1.2 || 26.2 {
   @Inject(
       method = "createGlfwWindow",
       at =
           @At(
               value = "INVOKE",
               target = "Lorg/lwjgl/glfw/GLFW;glfwCreateWindow(IILjava/lang/CharSequence;JJ)J"))
-  private static void minecheck$hideBeforeCreation(
+  private static void minecheck$configureVisibility(
       int width,
       int height,
       String title,
       long monitor,
       GpuBackend backend,
       CallbackInfoReturnable<Long> callback) {
-    if (GameWindowPolicy.hide(FabricLoader.getInstance().getConfigDir())) {
+    if (!WindowGlue.viewOnly()) {
       GLFW.glfwWindowHint(GLFW.GLFW_VISIBLE, GLFW.GLFW_FALSE);
     }
   }
+//?}
 
   @Inject(method = "<init>", at = @At("TAIL"))
-  private void minecheck$hideWindowAfterCreation(CallbackInfo callback) {
-    if (!GameWindowPolicy.hide(FabricLoader.getInstance().getConfigDir())) {
+  private void minecheck$finishWindowCreation(CallbackInfo callback) {
+    if (!WindowGlue.viewOnly()) {
+      WindowGlue.hideWindow(((Window) (Object) this).handle());
+    }
+  }
+
+  @Inject(method = "shouldClose", at = @At("HEAD"), cancellable = true)
+  private void minecheck$interceptClose(CallbackInfoReturnable<Boolean> cir) {
+    if (!WindowGlue.viewOnly()) {
       return;
     }
     long handle = ((Window) (Object) this).handle();
-    if (handle != 0L) {
-      GLFW.glfwHideWindow(handle);
+    if (WindowGlue.closeRequested(handle)) {
+      WindowGlue.clearCloseRequest(handle);
+      WindowGlue.hideWindow(handle);
     }
+    cir.setReturnValue(false);
   }
-}
-//?}
+
 //? if 26.3 {
-@Mixin(Window.class)
-public class WindowMixin {
+  @Redirect(
+      method = "createWindow",
+      at =
+          @At(
+              value = "INVOKE",
+              target =
+                  "Lcom/mojang/renderpearl/api/device/GpuBackend;createWindow(Ljava/lang/String;IIJ)J"))
+  private long minecheck$createWindow(
+      GpuBackend backend, String title, int width, int height, long flags) {
+    if (!WindowGlue.viewOnly()) {
+      flags |= SDLVideo.SDL_WINDOW_HIDDEN;
+    }
+    return backend.createWindow(title, width, height, flags);
+  }
 
-  @Inject(method = "<init>", at = @At("TAIL"))
-  private void minecheck$hideWindowAfterCreation(CallbackInfo callback) {
-    if (!GameWindowPolicy.hide(FabricLoader.getInstance().getConfigDir())) {
+  @Inject(method = "requestClose", at = @At("HEAD"), cancellable = true)
+  private void minecheck$interceptRequestClose(CallbackInfo ci) {
+    if (!WindowGlue.viewOnly()) {
       return;
     }
-    long handle = ((Window) (Object) this).handle();
-    if (handle != 0L) {
-      SDLVideo.SDL_HideWindow(handle);
+    WindowGlue.hideWindow(((Window) (Object) this).handle());
+    ci.cancel();
+  }
+
+  @Inject(method = "onQuitRequested", at = @At("HEAD"), cancellable = true)
+  private void minecheck$interceptQuit(CallbackInfo ci) {
+    if (!WindowGlue.viewOnly()) {
+      return;
     }
+    WindowGlue.hideWindow(((Window) (Object) this).handle());
+    ci.cancel();
+  }
+//?}
+
+  @Inject(method = "getWidth", at = @At("HEAD"), cancellable = true)
+  private void minecheck$framebufferWidth(CallbackInfoReturnable<Integer> cir) {
+    cir.setReturnValue(WindowGlue.profile().width());
+  }
+
+  @Inject(method = "getHeight", at = @At("HEAD"), cancellable = true)
+  private void minecheck$framebufferHeight(CallbackInfoReturnable<Integer> cir) {
+    cir.setReturnValue(WindowGlue.profile().height());
+  }
+
+  @Inject(method = "getGuiScaledWidth", at = @At("HEAD"), cancellable = true)
+  private void minecheck$scaledWidth(CallbackInfoReturnable<Integer> cir) {
+    GameWindowPolicy.Profile profile = WindowGlue.profile();
+    cir.setReturnValue(WindowGlue.ceilDiv(profile.width(), profile.guiScale()));
+  }
+
+  @Inject(method = "getGuiScaledHeight", at = @At("HEAD"), cancellable = true)
+  private void minecheck$scaledHeight(CallbackInfoReturnable<Integer> cir) {
+    GameWindowPolicy.Profile profile = WindowGlue.profile();
+    cir.setReturnValue(WindowGlue.ceilDiv(profile.height(), profile.guiScale()));
+  }
+
+  @Inject(method = "calculateScale", at = @At("HEAD"), cancellable = true)
+  private void minecheck$guiScale(int desired, boolean fullscreen, CallbackInfoReturnable<Integer> cir) {
+    cir.setReturnValue(WindowGlue.profile().guiScale());
+  }
+
+  @Inject(method = "getGuiScale", at = @At("HEAD"), cancellable = true)
+  private void minecheck$currentGuiScale(CallbackInfoReturnable<Integer> cir) {
+    cir.setReturnValue(WindowGlue.profile().guiScale());
   }
 }
-//?}
 //?}

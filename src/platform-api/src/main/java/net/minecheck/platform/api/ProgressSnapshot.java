@@ -1,7 +1,7 @@
 package net.minecheck.platform.api;
 
 /**
- * One sample of a run's progress, handed to the view window and the progress log.
+ * One sample of a run's progress, handed to the game-window progress overlay and the progress log.
  *
  * <p>The fill is computed at paint time rather than baked in: a phase declares how long it expects
  * to take, so the bar moves continuously between two events without the engine having to tick it. A

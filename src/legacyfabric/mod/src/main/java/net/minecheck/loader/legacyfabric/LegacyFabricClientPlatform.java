@@ -21,7 +21,6 @@ import net.minecheck.platform.api.InjectedInput;
 import net.minecheck.platform.api.PlayerInfo;
 import net.minecheck.platform.api.ScreenshotRequest;
 import net.minecheck.platform.api.SlotInfo;
-import net.minecheck.platform.api.ViewWindow;
 import net.minecraft.block.Block;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.entity.SignBlockEntity;
@@ -184,7 +183,6 @@ import net.minecraft.world.GameMode;
  * client-setup event. Every user-visible behaviour — world entry, input, commands, screens, slots,
  * captures — is the same, which is what the shared suites check.
  */
-  /** Client ticks between frames pushed to the view window (~10 fps at 20 ticks a second). */
   /**
    * How long a scripted rotation stays authoritative.
    *
@@ -465,15 +463,13 @@ import net.minecraft.world.GameMode;
   /** Crops, downscales, PNG-encodes and writes the capture — all off the client thread. */
   /** Encodes packed ARGB pixels as a PNG and reports the file through {@code request}. */
   /**
-   * Translates a GLFW key code (what {@link ViewWindow} hands over) into the LWJGL 2 key name
-   * {@link Keyboard} indexes by.
+   * Translates a GLFW key code into the LWJGL 2 key name {@link Keyboard} indexes by.
    */
 //? if 1.4.7 {
 public final class LegacyFabricClientPlatform extends ClientPlatformBase {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
-  private static final int VIEW_WINDOW_TICK_INTERVAL = 2;
 
   private static final int SCRIPTED_LOOK_TICKS = 40;
 
@@ -496,9 +492,7 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
   private volatile int reloadTicksRemaining = -1;
 
 
-  private volatile ViewWindow viewWindow;
 
-  private int viewWindowTicks;
 
   private static final java.util.concurrent.atomic.AtomicLong DRAWN_FRAMES =
       new java.util.concurrent.atomic.AtomicLong();
@@ -553,15 +547,18 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
   }
 
   void hideWindowIfConfigured() {
+    if (reloadTicksRemaining > 0) {
+      reloadTicksRemaining--;
+    }
     if (windowSettled) {
       return;
     }
     windowSettled = true;
-    if (!GameWindowPolicy.hide(configDir)) {
+    if (GameWindowPolicy.visible(configDir)) {
       return;
     }
     LOG.warning(
-        "Minecheck: hideGameWindow is on, but 1.7.10's LWJGL 2 has no hidden window — the game"
+        "Minecheck: view-only game window is off, but 1.7.10's LWJGL 2 has no hidden window — the game"
             + " window stays mapped (pause-on-focus-loss is still off)");
   }
 
@@ -2202,49 +2199,8 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
   }
 
 
-  @Override
-  public void setViewWindow(ViewWindow window) {
-    viewWindow = window;
-  }
 
-  @Override
-  public void pumpViewWindow() {
-    if (reloadTicksRemaining > 0) {
-      reloadTicksRemaining--;
-    }
-    ViewWindow window = viewWindow;
-    if (window == null || !window.visible()) {
-      return;
-    }
-    if (viewWindowTicks++ % VIEW_WINDOW_TICK_INTERVAL != 0) {
-      return;
-    }
-    try {
-      int width = Display.getWidth();
-      int height = Display.getHeight();
-      if (width <= 0 || height <= 0) {
-        return;
-      }
-      window.offerFrame(readFramebuffer(), width, height);
-    } catch (RuntimeException e) {
-      LOG.log(Level.WARNING, "Minecheck: could not read a frame for the view window", e);
-      window.close();
-      viewWindow = null;
-    }
-  }
 
-  @Override
-  public void virtualKey(int glfwKey, boolean down) {
-    String name = glfwKeyName(glfwKey);
-    if (name == null) {
-      return;
-    }
-    int code = Keyboard.getKeyIndex(name);
-    if (code == Keyboard.KEY_NONE) {
-      return;
-    }
-    onClientThread(() -> pressKeyCode(code, down));
-  }
 
 
   private static int[] readFramebuffer() {
@@ -2314,25 +2270,6 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
     int frameHeight = Display.getHeight();
     if (frameWidth <= 0 || frameHeight <= 0) {
       request.fail("no client framebuffer — is the client in a world?");
-      return;
-    }
-    if (frameWidth != request.frameWidth() || frameHeight != request.frameHeight()) {
-      try {
-        Display.setDisplayMode(new DisplayMode(request.frameWidth(), request.frameHeight()));
-      } catch (org.lwjgl.LWJGLException e) {
-        request.fail("could not resize the client window: " + e.getMessage());
-        return;
-      }
-      request.retry(
-          "the client window is "
-              + frameWidth
-              + "x"
-              + frameHeight
-              + ", not the "
-              + request.frameWidth()
-              + "x"
-              + request.frameHeight()
-              + " the screenshot profile pins it to");
       return;
     }
 
@@ -2514,49 +2451,6 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
     request.succeed(target, width, height, bytes.length, Digests.sha256(bytes));
   }
 
-  private static String glfwKeyName(int key) {
-    if (key >= 'A' && key <= 'Z') {
-      return String.valueOf((char) key);
-    }
-    if (key >= '0' && key <= '9') {
-      return String.valueOf((char) key);
-    }
-    if (key >= 290 && key <= 301) {
-      return "F" + (key - 289);
-    }
-    switch (key) {
-      case 32:
-        return "SPACE";
-      case 256:
-        return "ESCAPE";
-      case 257:
-        return "RETURN";
-      case 258:
-        return "TAB";
-      case 259:
-        return "BACK";
-      case 261:
-        return "DELETE";
-      case 262:
-        return "RIGHT";
-      case 263:
-        return "LEFT";
-      case 264:
-        return "DOWN";
-      case 265:
-        return "UP";
-      case 340:
-        return "LSHIFT";
-      case 344:
-        return "RSHIFT";
-      case 341:
-        return "LCONTROL";
-      case 345:
-        return "RCONTROL";
-      default:
-        return null;
-    }
-  }
 
   @Override
   public boolean isIntegratedServer() {
@@ -2570,7 +2464,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
-  private static final int VIEW_WINDOW_TICK_INTERVAL = 2;
 
   private final Path configDir;
 
@@ -2585,9 +2478,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   private volatile int reloadTicksRemaining = -1;
 
 
-  private volatile ViewWindow viewWindow;
 
-  private int viewWindowTicks;
 
   private static final java.util.concurrent.atomic.AtomicLong DRAWN_FRAMES =
       new java.util.concurrent.atomic.AtomicLong();
@@ -2642,15 +2533,18 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   }
 
   void hideWindowIfConfigured() {
+    if (reloadTicksRemaining > 0) {
+      reloadTicksRemaining--;
+    }
     if (windowSettled) {
       return;
     }
     windowSettled = true;
-    if (!GameWindowPolicy.hide(configDir)) {
+    if (GameWindowPolicy.visible(configDir)) {
       return;
     }
     LOG.warning(
-        "Minecheck: hideGameWindow is on, but 1.7.10's LWJGL 2 has no hidden window — the game"
+        "Minecheck: view-only game window is off, but 1.7.10's LWJGL 2 has no hidden window — the game"
             + " window stays mapped (pause-on-focus-loss is still off)");
   }
 
@@ -4060,50 +3954,8 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   }
 
 
-  @Override
-  public void setViewWindow(ViewWindow window) {
-    viewWindow = window;
-  }
 
-  @Override
-  public void pumpViewWindow() {
-    if (reloadTicksRemaining > 0) {
-      reloadTicksRemaining--;
-    }
-    ViewWindow window = viewWindow;
-    if (window == null || !window.visible()) {
-      return;
-    }
-    if (viewWindowTicks++ % VIEW_WINDOW_TICK_INTERVAL != 0) {
-      return;
-    }
-    try {
-      Framebuffer framebuffer = mc().getFramebuffer();
-      int width = framebuffer.textureWidth;
-      int height = framebuffer.textureHeight;
-      if (width <= 0 || height <= 0) {
-        return;
-      }
-      window.offerFrame(readFramebuffer(), width, height);
-    } catch (RuntimeException e) {
-      LOG.log(Level.WARNING, "Minecheck: could not read a frame for the view window", e);
-      window.close();
-      viewWindow = null;
-    }
-  }
 
-  @Override
-  public void virtualKey(int glfwKey, boolean down) {
-    String name = glfwKeyName(glfwKey);
-    if (name == null) {
-      return;
-    }
-    int code = Keyboard.getKeyIndex(name);
-    if (code == Keyboard.KEY_NONE) {
-      return;
-    }
-    onClientThread(() -> pressKeyCode(code, down));
-  }
 
 
   private static int[] readFramebuffer() {
@@ -4175,25 +4027,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     int frameHeight = framebuffer.textureHeight;
     if (frameWidth <= 0 || frameHeight <= 0) {
       request.fail("no client framebuffer — is the client in a world?");
-      return;
-    }
-    if (frameWidth != request.frameWidth() || frameHeight != request.frameHeight()) {
-      try {
-        Display.setDisplayMode(new DisplayMode(request.frameWidth(), request.frameHeight()));
-      } catch (org.lwjgl.LWJGLException e) {
-        request.fail("could not resize the client window: " + e.getMessage());
-        return;
-      }
-      request.retry(
-          "the client window is "
-              + frameWidth
-              + "x"
-              + frameHeight
-              + ", not the "
-              + request.frameWidth()
-              + "x"
-              + request.frameHeight()
-              + " the screenshot profile pins it to");
       return;
     }
 
@@ -4367,49 +4200,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     request.succeed(target, width, height, bytes.length, Digests.sha256(bytes));
   }
 
-  private static String glfwKeyName(int key) {
-    if (key >= 'A' && key <= 'Z') {
-      return String.valueOf((char) key);
-    }
-    if (key >= '0' && key <= '9') {
-      return String.valueOf((char) key);
-    }
-    if (key >= 290 && key <= 301) {
-      return "F" + (key - 289);
-    }
-    switch (key) {
-      case 32:
-        return "SPACE";
-      case 256:
-        return "ESCAPE";
-      case 257:
-        return "RETURN";
-      case 258:
-        return "TAB";
-      case 259:
-        return "BACK";
-      case 261:
-        return "DELETE";
-      case 262:
-        return "RIGHT";
-      case 263:
-        return "LEFT";
-      case 264:
-        return "DOWN";
-      case 265:
-        return "UP";
-      case 340:
-        return "LSHIFT";
-      case 344:
-        return "RSHIFT";
-      case 341:
-        return "LCONTROL";
-      case 345:
-        return "RCONTROL";
-      default:
-        return null;
-    }
-  }
 
   @Override
   public boolean isIntegratedServer() {
@@ -4423,7 +4213,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
-  private static final int VIEW_WINDOW_TICK_INTERVAL = 2;
 
   private final Path configDir;
 
@@ -4438,9 +4227,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   private volatile int reloadTicksRemaining = -1;
 
 
-  private volatile ViewWindow viewWindow;
 
-  private int viewWindowTicks;
 
   private static final java.util.concurrent.atomic.AtomicLong DRAWN_FRAMES =
       new java.util.concurrent.atomic.AtomicLong();
@@ -4495,15 +4282,18 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   }
 
   void hideWindowIfConfigured() {
+    if (reloadTicksRemaining > 0) {
+      reloadTicksRemaining--;
+    }
     if (windowSettled) {
       return;
     }
     windowSettled = true;
-    if (!GameWindowPolicy.hide(configDir)) {
+    if (GameWindowPolicy.visible(configDir)) {
       return;
     }
     LOG.warning(
-        "Minecheck: hideGameWindow is on, but this line's LWJGL 2 has no hidden window — the game"
+        "Minecheck: view-only game window is off, but this line's LWJGL 2 has no hidden window — the game"
             + " window stays mapped (pause-on-focus-loss is still off)");
   }
 
@@ -5962,50 +5752,8 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   }
 
 
-  @Override
-  public void setViewWindow(ViewWindow window) {
-    viewWindow = window;
-  }
 
-  @Override
-  public void pumpViewWindow() {
-    if (reloadTicksRemaining > 0) {
-      reloadTicksRemaining--;
-    }
-    ViewWindow window = viewWindow;
-    if (window == null || !window.visible()) {
-      return;
-    }
-    if (viewWindowTicks++ % VIEW_WINDOW_TICK_INTERVAL != 0) {
-      return;
-    }
-    try {
-      Framebuffer framebuffer = mc().getFramebuffer();
-      int width = framebuffer.textureWidth;
-      int height = framebuffer.textureHeight;
-      if (width <= 0 || height <= 0) {
-        return;
-      }
-      window.offerFrame(readFramebuffer(), width, height);
-    } catch (RuntimeException e) {
-      LOG.log(Level.WARNING, "Minecheck: could not read a frame for the view window", e);
-      window.close();
-      viewWindow = null;
-    }
-  }
 
-  @Override
-  public void virtualKey(int glfwKey, boolean down) {
-    String name = glfwKeyName(glfwKey);
-    if (name == null) {
-      return;
-    }
-    int code = Keyboard.getKeyIndex(name);
-    if (code == Keyboard.KEY_NONE) {
-      return;
-    }
-    onClientThread(() -> pressKeyCode(code, down));
-  }
 
 
   private static int[] readFramebuffer() {
@@ -6077,25 +5825,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     int frameHeight = framebuffer.textureHeight;
     if (frameWidth <= 0 || frameHeight <= 0) {
       request.fail("no client framebuffer — is the client in a world?");
-      return;
-    }
-    if (frameWidth != request.frameWidth() || frameHeight != request.frameHeight()) {
-      try {
-        Display.setDisplayMode(new DisplayMode(request.frameWidth(), request.frameHeight()));
-      } catch (org.lwjgl.LWJGLException e) {
-        request.fail("could not resize the client window: " + e.getMessage());
-        return;
-      }
-      request.retry(
-          "the client window is "
-              + frameWidth
-              + "x"
-              + frameHeight
-              + ", not the "
-              + request.frameWidth()
-              + "x"
-              + request.frameHeight()
-              + " the screenshot profile pins it to");
       return;
     }
 
@@ -6269,49 +5998,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     request.succeed(target, width, height, bytes.length, Digests.sha256(bytes));
   }
 
-  private static String glfwKeyName(int key) {
-    if (key >= 'A' && key <= 'Z') {
-      return String.valueOf((char) key);
-    }
-    if (key >= '0' && key <= '9') {
-      return String.valueOf((char) key);
-    }
-    if (key >= 290 && key <= 301) {
-      return "F" + (key - 289);
-    }
-    switch (key) {
-      case 32:
-        return "SPACE";
-      case 256:
-        return "ESCAPE";
-      case 257:
-        return "RETURN";
-      case 258:
-        return "TAB";
-      case 259:
-        return "BACK";
-      case 261:
-        return "DELETE";
-      case 262:
-        return "RIGHT";
-      case 263:
-        return "LEFT";
-      case 264:
-        return "DOWN";
-      case 265:
-        return "UP";
-      case 340:
-        return "LSHIFT";
-      case 344:
-        return "RSHIFT";
-      case 341:
-        return "LCONTROL";
-      case 345:
-        return "RCONTROL";
-      default:
-        return null;
-    }
-  }
 
   @Override
   public boolean isIntegratedServer() {
@@ -6325,7 +6011,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
-  private static final int VIEW_WINDOW_TICK_INTERVAL = 2;
 
   private final Path configDir;
 
@@ -6340,9 +6025,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   private volatile int reloadTicksRemaining = -1;
 
 
-  private volatile ViewWindow viewWindow;
 
-  private int viewWindowTicks;
 
   private static final java.util.concurrent.atomic.AtomicLong DRAWN_FRAMES =
       new java.util.concurrent.atomic.AtomicLong();
@@ -6397,15 +6080,18 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   }
 
   void hideWindowIfConfigured() {
+    if (reloadTicksRemaining > 0) {
+      reloadTicksRemaining--;
+    }
     if (windowSettled) {
       return;
     }
     windowSettled = true;
-    if (!GameWindowPolicy.hide(configDir)) {
+    if (GameWindowPolicy.visible(configDir)) {
       return;
     }
     LOG.warning(
-        "Minecheck: hideGameWindow is on, but this line's LWJGL 2 has no hidden window — the game"
+        "Minecheck: view-only game window is off, but this line's LWJGL 2 has no hidden window — the game"
             + " window stays mapped (pause-on-focus-loss is still off)");
   }
 
@@ -7868,50 +7554,8 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   }
 
 
-  @Override
-  public void setViewWindow(ViewWindow window) {
-    viewWindow = window;
-  }
 
-  @Override
-  public void pumpViewWindow() {
-    if (reloadTicksRemaining > 0) {
-      reloadTicksRemaining--;
-    }
-    ViewWindow window = viewWindow;
-    if (window == null || !window.visible()) {
-      return;
-    }
-    if (viewWindowTicks++ % VIEW_WINDOW_TICK_INTERVAL != 0) {
-      return;
-    }
-    try {
-      Framebuffer framebuffer = mc().getFramebuffer();
-      int width = framebuffer.textureWidth;
-      int height = framebuffer.textureHeight;
-      if (width <= 0 || height <= 0) {
-        return;
-      }
-      window.offerFrame(readFramebuffer(), width, height);
-    } catch (RuntimeException e) {
-      LOG.log(Level.WARNING, "Minecheck: could not read a frame for the view window", e);
-      window.close();
-      viewWindow = null;
-    }
-  }
 
-  @Override
-  public void virtualKey(int glfwKey, boolean down) {
-    String name = glfwKeyName(glfwKey);
-    if (name == null) {
-      return;
-    }
-    int code = Keyboard.getKeyIndex(name);
-    if (code == Keyboard.KEY_NONE) {
-      return;
-    }
-    onClientThread(() -> pressKeyCode(code, down));
-  }
 
 
   private static int[] readFramebuffer() {
@@ -7983,25 +7627,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     int frameHeight = framebuffer.textureHeight;
     if (frameWidth <= 0 || frameHeight <= 0) {
       request.fail("no client framebuffer — is the client in a world?");
-      return;
-    }
-    if (frameWidth != request.frameWidth() || frameHeight != request.frameHeight()) {
-      try {
-        Display.setDisplayMode(new DisplayMode(request.frameWidth(), request.frameHeight()));
-      } catch (org.lwjgl.LWJGLException e) {
-        request.fail("could not resize the client window: " + e.getMessage());
-        return;
-      }
-      request.retry(
-          "the client window is "
-              + frameWidth
-              + "x"
-              + frameHeight
-              + ", not the "
-              + request.frameWidth()
-              + "x"
-              + request.frameHeight()
-              + " the screenshot profile pins it to");
       return;
     }
 
@@ -8175,49 +7800,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     request.succeed(target, width, height, bytes.length, Digests.sha256(bytes));
   }
 
-  private static String glfwKeyName(int key) {
-    if (key >= 'A' && key <= 'Z') {
-      return String.valueOf((char) key);
-    }
-    if (key >= '0' && key <= '9') {
-      return String.valueOf((char) key);
-    }
-    if (key >= 290 && key <= 301) {
-      return "F" + (key - 289);
-    }
-    switch (key) {
-      case 32:
-        return "SPACE";
-      case 256:
-        return "ESCAPE";
-      case 257:
-        return "RETURN";
-      case 258:
-        return "TAB";
-      case 259:
-        return "BACK";
-      case 261:
-        return "DELETE";
-      case 262:
-        return "RIGHT";
-      case 263:
-        return "LEFT";
-      case 264:
-        return "DOWN";
-      case 265:
-        return "UP";
-      case 340:
-        return "LSHIFT";
-      case 344:
-        return "RSHIFT";
-      case 341:
-        return "LCONTROL";
-      case 345:
-        return "RCONTROL";
-      default:
-        return null;
-    }
-  }
 
   @Override
   public boolean isIntegratedServer() {
@@ -8231,7 +7813,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
-  private static final int VIEW_WINDOW_TICK_INTERVAL = 2;
 
   private final Path configDir;
 
@@ -8246,9 +7827,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   private volatile int reloadTicksRemaining = -1;
 
 
-  private volatile ViewWindow viewWindow;
 
-  private int viewWindowTicks;
 
   private static final java.util.concurrent.atomic.AtomicLong DRAWN_FRAMES =
       new java.util.concurrent.atomic.AtomicLong();
@@ -8303,15 +7882,18 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   }
 
   void hideWindowIfConfigured() {
+    if (reloadTicksRemaining > 0) {
+      reloadTicksRemaining--;
+    }
     if (windowSettled) {
       return;
     }
     windowSettled = true;
-    if (!GameWindowPolicy.hide(configDir)) {
+    if (GameWindowPolicy.visible(configDir)) {
       return;
     }
     LOG.warning(
-        "Minecheck: hideGameWindow is on, but this line's LWJGL 2 has no hidden window — the game"
+        "Minecheck: view-only game window is off, but this line's LWJGL 2 has no hidden window — the game"
             + " window stays mapped (pause-on-focus-loss is still off)");
   }
 
@@ -9742,50 +9324,8 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   }
 
 
-  @Override
-  public void setViewWindow(ViewWindow window) {
-    viewWindow = window;
-  }
 
-  @Override
-  public void pumpViewWindow() {
-    if (reloadTicksRemaining > 0) {
-      reloadTicksRemaining--;
-    }
-    ViewWindow window = viewWindow;
-    if (window == null || !window.visible()) {
-      return;
-    }
-    if (viewWindowTicks++ % VIEW_WINDOW_TICK_INTERVAL != 0) {
-      return;
-    }
-    try {
-      Framebuffer framebuffer = mc().getFramebuffer();
-      int width = framebuffer.textureWidth;
-      int height = framebuffer.textureHeight;
-      if (width <= 0 || height <= 0) {
-        return;
-      }
-      window.offerFrame(readFramebuffer(), width, height);
-    } catch (RuntimeException e) {
-      LOG.log(Level.WARNING, "Minecheck: could not read a frame for the view window", e);
-      window.close();
-      viewWindow = null;
-    }
-  }
 
-  @Override
-  public void virtualKey(int glfwKey, boolean down) {
-    String name = glfwKeyName(glfwKey);
-    if (name == null) {
-      return;
-    }
-    int code = Keyboard.getKeyIndex(name);
-    if (code == Keyboard.KEY_NONE) {
-      return;
-    }
-    onClientThread(() -> pressKeyCode(code, down));
-  }
 
 
   private static int[] readFramebuffer() {
@@ -9857,25 +9397,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     int frameHeight = framebuffer.textureHeight;
     if (frameWidth <= 0 || frameHeight <= 0) {
       request.fail("no client framebuffer — is the client in a world?");
-      return;
-    }
-    if (frameWidth != request.frameWidth() || frameHeight != request.frameHeight()) {
-      try {
-        Display.setDisplayMode(new DisplayMode(request.frameWidth(), request.frameHeight()));
-      } catch (org.lwjgl.LWJGLException e) {
-        request.fail("could not resize the client window: " + e.getMessage());
-        return;
-      }
-      request.retry(
-          "the client window is "
-              + frameWidth
-              + "x"
-              + frameHeight
-              + ", not the "
-              + request.frameWidth()
-              + "x"
-              + request.frameHeight()
-              + " the screenshot profile pins it to");
       return;
     }
 
@@ -10049,49 +9570,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     request.succeed(target, width, height, bytes.length, Digests.sha256(bytes));
   }
 
-  private static String glfwKeyName(int key) {
-    if (key >= 'A' && key <= 'Z') {
-      return String.valueOf((char) key);
-    }
-    if (key >= '0' && key <= '9') {
-      return String.valueOf((char) key);
-    }
-    if (key >= 290 && key <= 301) {
-      return "F" + (key - 289);
-    }
-    switch (key) {
-      case 32:
-        return "SPACE";
-      case 256:
-        return "ESCAPE";
-      case 257:
-        return "RETURN";
-      case 258:
-        return "TAB";
-      case 259:
-        return "BACK";
-      case 261:
-        return "DELETE";
-      case 262:
-        return "RIGHT";
-      case 263:
-        return "LEFT";
-      case 264:
-        return "DOWN";
-      case 265:
-        return "UP";
-      case 340:
-        return "LSHIFT";
-      case 344:
-        return "RSHIFT";
-      case 341:
-        return "LCONTROL";
-      case 345:
-        return "RCONTROL";
-      default:
-        return null;
-    }
-  }
 
   @Override
   public boolean isIntegratedServer() {
@@ -10105,7 +9583,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
-  private static final int VIEW_WINDOW_TICK_INTERVAL = 2;
 
   private final Path configDir;
 
@@ -10120,9 +9597,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   private volatile int reloadTicksRemaining = -1;
 
 
-  private volatile ViewWindow viewWindow;
 
-  private int viewWindowTicks;
 
   private static final java.util.concurrent.atomic.AtomicLong DRAWN_FRAMES =
       new java.util.concurrent.atomic.AtomicLong();
@@ -10177,15 +9652,18 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   }
 
   void hideWindowIfConfigured() {
+    if (reloadTicksRemaining > 0) {
+      reloadTicksRemaining--;
+    }
     if (windowSettled) {
       return;
     }
     windowSettled = true;
-    if (!GameWindowPolicy.hide(configDir)) {
+    if (GameWindowPolicy.visible(configDir)) {
       return;
     }
     LOG.warning(
-        "Minecheck: hideGameWindow is on, but this line's LWJGL 2 has no hidden window — the game"
+        "Minecheck: view-only game window is off, but this line's LWJGL 2 has no hidden window — the game"
             + " window stays mapped (pause-on-focus-loss is still off)");
   }
 
@@ -11646,50 +11124,8 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   }
 
 
-  @Override
-  public void setViewWindow(ViewWindow window) {
-    viewWindow = window;
-  }
 
-  @Override
-  public void pumpViewWindow() {
-    if (reloadTicksRemaining > 0) {
-      reloadTicksRemaining--;
-    }
-    ViewWindow window = viewWindow;
-    if (window == null || !window.visible()) {
-      return;
-    }
-    if (viewWindowTicks++ % VIEW_WINDOW_TICK_INTERVAL != 0) {
-      return;
-    }
-    try {
-      Framebuffer framebuffer = mc().getFramebuffer();
-      int width = framebuffer.textureWidth;
-      int height = framebuffer.textureHeight;
-      if (width <= 0 || height <= 0) {
-        return;
-      }
-      window.offerFrame(readFramebuffer(), width, height);
-    } catch (RuntimeException e) {
-      LOG.log(Level.WARNING, "Minecheck: could not read a frame for the view window", e);
-      window.close();
-      viewWindow = null;
-    }
-  }
 
-  @Override
-  public void virtualKey(int glfwKey, boolean down) {
-    String name = glfwKeyName(glfwKey);
-    if (name == null) {
-      return;
-    }
-    int code = Keyboard.getKeyIndex(name);
-    if (code == Keyboard.KEY_NONE) {
-      return;
-    }
-    onClientThread(() -> pressKeyCode(code, down));
-  }
 
 
   private static int[] readFramebuffer() {
@@ -11761,25 +11197,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     int frameHeight = framebuffer.textureHeight;
     if (frameWidth <= 0 || frameHeight <= 0) {
       request.fail("no client framebuffer — is the client in a world?");
-      return;
-    }
-    if (frameWidth != request.frameWidth() || frameHeight != request.frameHeight()) {
-      try {
-        Display.setDisplayMode(new DisplayMode(request.frameWidth(), request.frameHeight()));
-      } catch (org.lwjgl.LWJGLException e) {
-        request.fail("could not resize the client window: " + e.getMessage());
-        return;
-      }
-      request.retry(
-          "the client window is "
-              + frameWidth
-              + "x"
-              + frameHeight
-              + ", not the "
-              + request.frameWidth()
-              + "x"
-              + request.frameHeight()
-              + " the screenshot profile pins it to");
       return;
     }
 
@@ -11953,49 +11370,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     request.succeed(target, width, height, bytes.length, Digests.sha256(bytes));
   }
 
-  private static String glfwKeyName(int key) {
-    if (key >= 'A' && key <= 'Z') {
-      return String.valueOf((char) key);
-    }
-    if (key >= '0' && key <= '9') {
-      return String.valueOf((char) key);
-    }
-    if (key >= 290 && key <= 301) {
-      return "F" + (key - 289);
-    }
-    switch (key) {
-      case 32:
-        return "SPACE";
-      case 256:
-        return "ESCAPE";
-      case 257:
-        return "RETURN";
-      case 258:
-        return "TAB";
-      case 259:
-        return "BACK";
-      case 261:
-        return "DELETE";
-      case 262:
-        return "RIGHT";
-      case 263:
-        return "LEFT";
-      case 264:
-        return "DOWN";
-      case 265:
-        return "UP";
-      case 340:
-        return "LSHIFT";
-      case 344:
-        return "RSHIFT";
-      case 341:
-        return "LCONTROL";
-      case 345:
-        return "RCONTROL";
-      default:
-        return null;
-    }
-  }
 
   @Override
   public boolean isIntegratedServer() {
@@ -12009,7 +11383,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
-  private static final int VIEW_WINDOW_TICK_INTERVAL = 2;
 
   private final Path configDir;
 
@@ -12024,9 +11397,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   private volatile int reloadTicksRemaining = -1;
 
 
-  private volatile ViewWindow viewWindow;
 
-  private int viewWindowTicks;
 
   private static final java.util.concurrent.atomic.AtomicLong DRAWN_FRAMES =
       new java.util.concurrent.atomic.AtomicLong();
@@ -12081,15 +11452,18 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   }
 
   void hideWindowIfConfigured() {
+    if (reloadTicksRemaining > 0) {
+      reloadTicksRemaining--;
+    }
     if (windowSettled) {
       return;
     }
     windowSettled = true;
-    if (!GameWindowPolicy.hide(configDir)) {
+    if (GameWindowPolicy.visible(configDir)) {
       return;
     }
     LOG.warning(
-        "Minecheck: hideGameWindow is on, but this line's LWJGL 2 has no hidden window — the game"
+        "Minecheck: view-only game window is off, but this line's LWJGL 2 has no hidden window — the game"
             + " window stays mapped (pause-on-focus-loss is still off)");
   }
 
@@ -13549,50 +12923,8 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   }
 
 
-  @Override
-  public void setViewWindow(ViewWindow window) {
-    viewWindow = window;
-  }
 
-  @Override
-  public void pumpViewWindow() {
-    if (reloadTicksRemaining > 0) {
-      reloadTicksRemaining--;
-    }
-    ViewWindow window = viewWindow;
-    if (window == null || !window.visible()) {
-      return;
-    }
-    if (viewWindowTicks++ % VIEW_WINDOW_TICK_INTERVAL != 0) {
-      return;
-    }
-    try {
-      Framebuffer framebuffer = mc().getFramebuffer();
-      int width = framebuffer.textureWidth;
-      int height = framebuffer.textureHeight;
-      if (width <= 0 || height <= 0) {
-        return;
-      }
-      window.offerFrame(readFramebuffer(), width, height);
-    } catch (RuntimeException e) {
-      LOG.log(Level.WARNING, "Minecheck: could not read a frame for the view window", e);
-      window.close();
-      viewWindow = null;
-    }
-  }
 
-  @Override
-  public void virtualKey(int glfwKey, boolean down) {
-    String name = glfwKeyName(glfwKey);
-    if (name == null) {
-      return;
-    }
-    int code = Keyboard.getKeyIndex(name);
-    if (code == Keyboard.KEY_NONE) {
-      return;
-    }
-    onClientThread(() -> pressKeyCode(code, down));
-  }
 
 
   private static int[] readFramebuffer() {
@@ -13664,25 +12996,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     int frameHeight = framebuffer.textureHeight;
     if (frameWidth <= 0 || frameHeight <= 0) {
       request.fail("no client framebuffer — is the client in a world?");
-      return;
-    }
-    if (frameWidth != request.frameWidth() || frameHeight != request.frameHeight()) {
-      try {
-        Display.setDisplayMode(new DisplayMode(request.frameWidth(), request.frameHeight()));
-      } catch (org.lwjgl.LWJGLException e) {
-        request.fail("could not resize the client window: " + e.getMessage());
-        return;
-      }
-      request.retry(
-          "the client window is "
-              + frameWidth
-              + "x"
-              + frameHeight
-              + ", not the "
-              + request.frameWidth()
-              + "x"
-              + request.frameHeight()
-              + " the screenshot profile pins it to");
       return;
     }
 
@@ -13856,49 +13169,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     request.succeed(target, width, height, bytes.length, Digests.sha256(bytes));
   }
 
-  private static String glfwKeyName(int key) {
-    if (key >= 'A' && key <= 'Z') {
-      return String.valueOf((char) key);
-    }
-    if (key >= '0' && key <= '9') {
-      return String.valueOf((char) key);
-    }
-    if (key >= 290 && key <= 301) {
-      return "F" + (key - 289);
-    }
-    switch (key) {
-      case 32:
-        return "SPACE";
-      case 256:
-        return "ESCAPE";
-      case 257:
-        return "RETURN";
-      case 258:
-        return "TAB";
-      case 259:
-        return "BACK";
-      case 261:
-        return "DELETE";
-      case 262:
-        return "RIGHT";
-      case 263:
-        return "LEFT";
-      case 264:
-        return "DOWN";
-      case 265:
-        return "UP";
-      case 340:
-        return "LSHIFT";
-      case 344:
-        return "RSHIFT";
-      case 341:
-        return "LCONTROL";
-      case 345:
-        return "RCONTROL";
-      default:
-        return null;
-    }
-  }
 
   @Override
   public boolean isIntegratedServer() {
@@ -13912,7 +13182,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
-  private static final int VIEW_WINDOW_TICK_INTERVAL = 2;
 
   private final Path configDir;
 
@@ -13927,9 +13196,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   private volatile int reloadTicksRemaining = -1;
 
 
-  private volatile ViewWindow viewWindow;
 
-  private int viewWindowTicks;
 
   private static final java.util.concurrent.atomic.AtomicLong DRAWN_FRAMES =
       new java.util.concurrent.atomic.AtomicLong();
@@ -13973,15 +13240,18 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   }
 
   void hideWindowIfConfigured() {
+    if (reloadTicksRemaining > 0) {
+      reloadTicksRemaining--;
+    }
     if (windowSettled) {
       return;
     }
     windowSettled = true;
-    if (!GameWindowPolicy.hide(configDir)) {
+    if (GameWindowPolicy.visible(configDir)) {
       return;
     }
     LOG.warning(
-        "Minecheck: hideGameWindow is on, but 1.12.2's LWJGL 2 has no hidden window — the game"
+        "Minecheck: view-only game window is off, but 1.12.2's LWJGL 2 has no hidden window — the game"
             + " window stays mapped (pause-on-focus-loss is still off)");
   }
 
@@ -15355,50 +14625,8 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   }
 
 
-  @Override
-  public void setViewWindow(ViewWindow window) {
-    viewWindow = window;
-  }
 
-  @Override
-  public void pumpViewWindow() {
-    if (reloadTicksRemaining > 0) {
-      reloadTicksRemaining--;
-    }
-    ViewWindow window = viewWindow;
-    if (window == null || !window.visible()) {
-      return;
-    }
-    if (viewWindowTicks++ % VIEW_WINDOW_TICK_INTERVAL != 0) {
-      return;
-    }
-    try {
-      Framebuffer framebuffer = mc().getFramebuffer();
-      int width = framebuffer.textureWidth;
-      int height = framebuffer.textureHeight;
-      if (width <= 0 || height <= 0) {
-        return;
-      }
-      window.offerFrame(readFramebuffer(), width, height);
-    } catch (RuntimeException e) {
-      LOG.log(Level.WARNING, "Minecheck: could not read a frame for the view window", e);
-      window.close();
-      viewWindow = null;
-    }
-  }
 
-  @Override
-  public void virtualKey(int glfwKey, boolean down) {
-    String name = glfwKeyName(glfwKey);
-    if (name == null) {
-      return;
-    }
-    int code = Keyboard.getKeyIndex(name);
-    if (code == Keyboard.KEY_NONE) {
-      return;
-    }
-    onClientThread(() -> pressKeyCode(code, down));
-  }
 
 
   private static int[] readFramebuffer() {
@@ -15470,25 +14698,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     int frameHeight = framebuffer.textureHeight;
     if (frameWidth <= 0 || frameHeight <= 0) {
       request.fail("no client framebuffer — is the client in a world?");
-      return;
-    }
-    if (frameWidth != request.frameWidth() || frameHeight != request.frameHeight()) {
-      try {
-        Display.setDisplayMode(new DisplayMode(request.frameWidth(), request.frameHeight()));
-      } catch (org.lwjgl.LWJGLException e) {
-        request.fail("could not resize the client window: " + e.getMessage());
-        return;
-      }
-      request.retry(
-          "the client window is "
-              + frameWidth
-              + "x"
-              + frameHeight
-              + ", not the "
-              + request.frameWidth()
-              + "x"
-              + request.frameHeight()
-              + " the screenshot profile pins it to");
       return;
     }
 
@@ -15662,49 +14871,6 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     request.succeed(target, width, height, bytes.length, Digests.sha256(bytes));
   }
 
-  private static String glfwKeyName(int key) {
-    if (key >= 'A' && key <= 'Z') {
-      return String.valueOf((char) key);
-    }
-    if (key >= '0' && key <= '9') {
-      return String.valueOf((char) key);
-    }
-    if (key >= 290 && key <= 301) {
-      return "F" + (key - 289);
-    }
-    switch (key) {
-      case 32:
-        return "SPACE";
-      case 256:
-        return "ESCAPE";
-      case 257:
-        return "RETURN";
-      case 258:
-        return "TAB";
-      case 259:
-        return "BACK";
-      case 261:
-        return "DELETE";
-      case 262:
-        return "RIGHT";
-      case 263:
-        return "LEFT";
-      case 264:
-        return "DOWN";
-      case 265:
-        return "UP";
-      case 340:
-        return "LSHIFT";
-      case 344:
-        return "RSHIFT";
-      case 341:
-        return "LCONTROL";
-      case 345:
-        return "RCONTROL";
-      default:
-        return null;
-    }
-  }
 
   @Override
   public boolean isIntegratedServer() {

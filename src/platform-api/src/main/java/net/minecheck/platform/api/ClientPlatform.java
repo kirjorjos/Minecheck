@@ -393,33 +393,13 @@ public interface ClientPlatform {
   default void pinRenderTickDelta() {}
 
   /**
-   * Attach the run's window (see {@link ViewWindow}) — {@code viewWindow} was on and one was
-   * opened, so this is the run's single surface. The platform pushes frames to it from {@link
-   * #pumpViewWindow()} and routes its keys to {@link #virtualKey(int, boolean)}; a window is never
-   * required for a run to work.
+   * Publish a progress sample for the game-window overlay. Called from the script's coroutine
+   * thread; the overlay reads the newest sample on the render thread, so this is cheap and never
+   * blocks. The default stores it in the shared {@link ProgressState}.
    */
-  default void setViewWindow(ViewWindow window) {}
-
-  /**
-   * Push the client's latest frame to the attached view window, if there is one. Called once per
-   * client tick from the loader entrypoint, next to {@link #pinRenderTickDelta()}.
-   *
-   * <p>Must be cheap when nothing is attached (a field read) and must never throw: a frame for a
-   * human to watch cannot be allowed to fail a run. Implementations read at a reduced rate and
-   * simply skip ticks — the window shows the newest frame it was given.
-   */
-  default void pumpViewWindow() {}
-
-  /**
-   * Dispatch a key typed into the view window, as {@link ViewWindow.KeySink} defines it: {@code
-   * glfwKey} is a GLFW key code, {@code down} a press or a release.
-   *
-   * <p>The platform sends it through its own virtual keyboard — the same handler a real keypress
-   * reaches — but does <em>not</em> mark it with {@link InjectedInput}: this is the human typing at
-   * the run's one window, so it drives whatever view that window is drawing, exactly as the
-   * keyboard would. Called from the AWT event thread.
-   */
-  default void virtualKey(int glfwKey, boolean down) {}
+  default void setProgress(ProgressSnapshot snapshot) {
+    ProgressState.set(snapshot);
+  }
 
   /**
    * Queue a capture of the client's next rendered frame. The platform schedules the GL readback on
@@ -429,9 +409,10 @@ public interface ClientPlatform {
    *
    * <p>Never blocks and never captures on the calling thread: this is called once per tick by the
    * {@code captureScreenshot} action while it yields, so a platform that needs another tick (for
-   * example to let a window resize apply) simply leaves the request queued and is asked again. A
-   * change that has to be in the picture — chat emptied out of the HUD — needs a rendered frame
-   * rather than a tick, since the client ticks more than once per frame when it falls behind.
+   * example to let a chat clear wait for the next drawn frame) simply leaves the request queued and
+   * is asked again. A change that has to be in the picture — chat emptied out of the HUD — needs a
+   * rendered frame rather than a tick, since the client ticks more than once per frame when it
+   * falls behind.
    *
    * <p>The default fails the request rather than doing nothing, so a platform without a screenshot
    * implementation surfaces as a clear Lua error instead of a file that never appears.

@@ -175,17 +175,32 @@ val nodeProfileChat =
   providers.gradleProperty("minecheck.screenshot.chat").map(String::toBoolean).orElse(false)
 
 /**
- * Whether a run shows its frames on the machine's own display. The frames go to Minecheck's view
- * window and the game's own window stays unmapped, so a watched run cannot be focused and cannot
- * take the mouse. `MINECHECK_VISIBLE=true` is the local switch; `-Pminecheck.visible` is the same
- * answer for a caller that already passes properties.
+ * The launch override for the view-only game window, or null when this run has none.
+ *
+ * `MINECHECK_VISIBLE=true|false` is the local switch; `-Pminecheck.visible=true|false` is the same
+ * answer for a caller that already passes properties. Kept as text so an explicit `false` is
+ * forwarded to the client JVM and can turn off a config that said `viewWindow: true`.
  */
-val nodeVisible =
+val nodeVisible: String? =
   providers
     .gradleProperty("minecheck.visible")
     .orElse(providers.environmentVariable("MINECHECK_VISIBLE"))
-    .map { it.trim().toBoolean() }
-    .orElse(false)
+    .orNull
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+
+// A launch override has to reach the client JVM itself, not only this Gradle configuration:
+// direct `runClient` launches inherit this environment, and the lifecycle launcher forwards the
+// same value through its launch descriptor.
+nodeVisible?.let { value ->
+  subprojects {
+    tasks.matching { it.name == "runClient" }.configureEach {
+      if (this is org.gradle.api.tasks.JavaExec) {
+        environment("MINECHECK_VISIBLE", value)
+      }
+    }
+  }
+}
 
 /** The in-script tests a run keeps (`MINECHECK_TESTS=a,b`); absent means the script's own plan. */
 val nodeTests =
@@ -237,9 +252,12 @@ fun nodeLifecycle(
     providers.gradleProperty("minecheck.progressBar").orNull?.let { value ->
       getProgressBar().set(value.trim().toBoolean())
     }
-    if (nodeVisible.get()) {
-      getVisible().set(true)
-    }
+    nodeVisible
+      ?.trim()
+      ?.lowercase()
+      ?.takeIf { it == "true" || it == "false" }
+      ?.toBoolean()
+      ?.let { getVisible().set(it) }
     nodeTests.orNull?.let { value -> getTests().set(value) }
     clientLaunchFile.set(layout.projectDirectory.file("$runRoot/build/minecheck/client-launch.txt"))
 

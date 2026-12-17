@@ -171,7 +171,6 @@ public class FabricEntrypoint implements ModInitializer {
 //?}
             client.pinClientClock();
             client.pinRenderTickDelta();
-            client.pumpViewWindow();
             if (client.isBootComplete()) {
               e.tick();
             }

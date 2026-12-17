@@ -14,6 +14,7 @@ import net.minecheck.common.checkpoint.CheckpointException;
 import net.minecheck.common.checkpoint.CheckpointOps;
 import net.minecheck.common.checkpoint.Region;
 import net.minecheck.common.config.ConfigData;
+import net.minecheck.common.config.GameWindowPolicy;
 import net.minecheck.common.live.LiveConnection;
 import net.minecheck.common.live.LiveException;
 import net.minecheck.common.live.LiveListener;
@@ -3555,8 +3556,8 @@ public final class LuaMinecheck {
               config.screenshotHeight());
       try {
         while (true) {
-          // Re-asked every tick while queued: a platform that has to resize the window first leaves
-          // the request queued and captures on the next tick, when the new size has been applied.
+          // Re-asked every tick while queued: a capture waiting for the chat to clear or for the
+          // next drawn frame leaves the request queued and is asked again on the next tick.
           if (request.state() == net.minecheck.platform.api.ScreenshotRequest.State.QUEUED) {
             client.requestScreenshot(request);
           }
@@ -5264,7 +5265,12 @@ public final class LuaMinecheck {
       t.set("screenshotGuiScale", config.screenshotGuiScale());
       t.set("screenshotScale", config.screenshotScale());
       t.set("screenshotChatVisible", LuaValue.valueOf(config.screenshotChatVisible()));
-      t.set("viewWindow", LuaValue.valueOf(config.viewWindow()));
+      t.set(
+          "viewWindow",
+          LuaValue.valueOf(
+              services.client() != null
+                  ? GameWindowPolicy.visible(services.configDir().getConfigDirectory())
+                  : config.viewWindow()));
       return t;
     }
   }

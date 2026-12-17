@@ -112,14 +112,13 @@ Each run reads `config/minecheck/config.json` from the game's run directory. All
 | `script` | string | `""` | Single-phase entry script (used when `coordinator` is absent). |
 | `failMode` | string | `"exit"` | `"exit"`: quit/stop on script failure. `"continue"`: log and keep going. |
 | `defaultTimeout` | int | `30` | Default timeout in seconds for all wait actions (joins, waits, sleeps). A world-entry wait is a ceiling: it ends early only when the load has stopped advancing. |
-| `screenshotWidth` | int | `854` | Captured frame width in pixels (the window the client is pinned to), 320–7680. |
-| `screenshotHeight` | int | `480` | Captured frame height in pixels, 240–4320. |
+| `screenshotWidth` | int | `854` | Fixed logical render and captured frame width in pixels, 320–7680. The physical window may be any size; the preview scales to fit it. |
+| `screenshotHeight` | int | `480` | Fixed logical render and captured frame height in pixels, 240–4320. |
 | `screenshotGuiScale` | int | `2` | GUI scale the HUD is laid out at, 1–4. Pinned rather than auto, so HUD geometry does not depend on the window. |
 | `screenshotScale` | number | `1.0` | Encode-time downscale for smaller artifacts, `0.25`–`1.0`. Part of a baseline's identity. |
 | `screenshotChatVisible` | boolean | `false` | Whether chat may appear in a capture. See [the capture profile](#the-capture-profile-why-a-shot-is-reproducible). |
-| `viewWindow` | boolean | `false` | Show the client in a view window when the game's own window is hidden — the run's one window, never a second. Its keys are the human's and drive whatever it is drawing. Never required, and never fatal: a headless JVM logs why and runs without it. |
+| `viewWindow` | boolean | `false` | Show the game's own window in view-only mode — the run's one window, never a second. Human keyboard and mouse input is ignored and the cursor is never captured; scripted input and captures are unchanged. Never required: a machine with no display logs why and runs hidden. |
 | `ownTickClock` | boolean | `false` | Let the script hold, step and hand back the tick loop of the server this process runs (`pauseTicks` / `stepTicks` / `resumeTicks`). Off by default: owning the clock stops the world between captures, and a run that never asked for it should keep twenty ticks a second. |
-| `hideGameWindow` | boolean | `true` | Keep the client's own window from ever appearing: it is created visible never, not hidden afterwards. Set `false` for the ordinary window. |
 | `muteAudio` | boolean | `true` | Never open an audio device: no ALC context, source set or mixer thread is created. Set `false` to give the run sound back. |
 
 The mod also accepts a JVM system property `-Dminecheck.script=<name>` to override the entry script at launch time. It wins over whatever the file names — `script` or `coordinator` — and it works on a config that names neither, so a one-off run needs no edit to `config.json`. The name is resolved against the same `minecheck/scripts` directory; a name with no matching file starts nothing.
@@ -130,13 +129,6 @@ A `defaultTimeout` the field cannot hold is reported the same way rather than be
 
 Three fields are about the client the run drives rather than about a script:
 
-- **`hideGameWindow`** keeps the game's own window from ever appearing — the hook runs inside the
-  client's window constructor, immediately after it resets the GLFW hints and before it creates the
-  window, so nothing is ever mapped on screen: there is nothing that flashes up and nothing to hide
-  afterwards. The window still exists and still carries the GL context, so rendering, input,
-  commands and captures are all unaffected. It defaults to **on**; set it to `false` to get the
-  ordinary client window back, and pair `viewWindow` with it when a run should be watchable at all.
-  A config that cannot be read leaves the window visible rather than hiding it.
 - **`muteAudio`** keeps the sound engine from ever opening an audio device. The hook runs inside the
   device open itself and refuses the handle, which is the path a machine with no sound card takes:
   `SoundSystem` already catches it, and vanilla's existing no-audio state is what the rest of the
@@ -147,15 +139,17 @@ Three fields are about the client the run drives rather than about a script:
   reports the refused device once at startup as `Error starting SoundSystem. Turning off sounds &
   music`; that line is this setting doing its job, not a fault, and Minecheck logs the same decision
   as `muteAudio is on — no audio device will be opened` just above it.
-- **`viewWindow`** opens a window that shows the client's frames when the game's own window is
-  hidden. It is the run's **one** window: paired with `hideGameWindow=false` it opens nothing,
-  because a client never has two windows at once. It installs no mouse listener and never grabs the
-  pointer, so clicking it does nothing — but the keys typed into it are the human's, not scripted
-  input, and they drive whatever the window is drawing: the player's view moves the player. `F2`
-  there writes a screenshot and `F3` opens the debug screen exactly like pressing them in the game.
-  A headless JVM, or a machine with no display at all, logs why and runs without it: turning it on
-  can never break a headless run. Headless also means there is no human input at all — no window,
-  nobody to type into it — so a headless run is driven by Lua alone.
+- **`viewWindow`** shows the game's own window in view-only mode. The client renders at the fixed
+  screenshot profile size and scales that frame into whatever physical window exists, letterboxed
+  when the aspect ratios differ; the physical window can be resized by the user or a tiling
+  compositor without changing the render resolution or captures. Human keyboard, text and mouse
+  input are ignored and the cursor is never captured or hidden, while Minecheck's scripted input
+  still works. Closing the window hides it and lets the run finish. When `progressBar` is on the
+  progress overlay is painted over the scaled preview only, never in captured pixels. The default
+  is **off** (the window is created hidden). `MINECHECK_VISIBLE=true|false` or
+  `-Pminecheck.visible=true|false` overrides `viewWindow` for one launch, including an explicit
+  `false`. A machine with no display logs why and runs hidden. Old configs with `hideGameWindow`
+  still load; that field is ignored.
 
 ---
 
