@@ -79,13 +79,13 @@ public class WindowMixin {
 
 //? if 26.3 {
   @Redirect(
-      method = "createWindow",
+      method = "createWindowStatic",
       at =
           @At(
               value = "INVOKE",
               target =
                   "Lcom/mojang/renderpearl/api/device/GpuBackend;createWindow(Ljava/lang/String;IIJ)J"))
-  private long minecheck$createWindow(
+  private static long minecheck$createWindow(
       GpuBackend backend, String title, int width, int height, long flags) {
     if (!WindowGlue.viewOnly()) {
       flags |= SDLVideo.SDL_WINDOW_HIDDEN;
