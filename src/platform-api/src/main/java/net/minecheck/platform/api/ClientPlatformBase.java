@@ -75,15 +75,6 @@ public abstract class ClientPlatformBase implements ClientPlatform {
   public void pinRenderTickDelta() {}
 
   @Override
-  public void setViewWindow(ViewWindow window) {}
-
-  @Override
-  public void pumpViewWindow() {}
-
-  @Override
-  public void virtualKey(int glfwKey, boolean down) {}
-
-  @Override
   public void requestScreenshot(ScreenshotRequest request) {
     request.fail("screenshots are not supported by this platform");
   }

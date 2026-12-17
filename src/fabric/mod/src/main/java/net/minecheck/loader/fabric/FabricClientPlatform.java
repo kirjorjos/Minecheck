@@ -123,40 +123,6 @@ public class FabricClientPlatform implements ClientPlatform {
   /** GL_RENDERER of the client, recorded in profile.json so renderer drift is diagnosable. */
   private static volatile String screenshotRenderer;
 
-  private volatile net.minecheck.platform.api.ViewWindow viewWindow;
-
-  /** Client ticks between frames pushed to the view window (~10 fps at 20 ticks a second). */
-  private static final int VIEW_WINDOW_TICK_INTERVAL = 2;
-
-  private int viewWindowTicks;
-
-
-  @Override
-  public void setViewWindow(net.minecheck.platform.api.ViewWindow window) {
-    viewWindow = window;
-  }
-
-  /**
-   * Pushes the client's latest frame to the view window, if the run opened one.
-   *
-   * <p>Read on every second tick rather than every tick: a {@code glReadPixels} is a pipeline
-   * stall, and a feed a human is watching does not need twenty frames a second. A run without a
-   * window never gets past the null check, so the option costs nothing when it is off.
-   */
-      // 1.21.6 reads a frame through the screenshot callback: the render target no longer exposes a
-      // raw framebuffer id, and the callback is handed the pixels already top-row first.
-  /**
-   * Dispatches a key typed into the view window through vanilla's keyboard handler — the same path
-   * the human's own keys take, because it is the human's key: the window is the run's single
-   * surface, and what it draws is what those keys drive (the player's view moves the player).
-   *
-   * <p>Deliberately <em>not</em> marked with {@link net.minecheck.platform.api.InjectedInput}: that
-   * marker is for Minecheck's own synthetic input.
-   */
-  /**
-   * 1.21.10 keeps the keyboard's GLFW callback private: the public entry point only forwards real
-   * window events, so synthetic input has to reach the callback itself.
-   */
   /**
    * Points the client's clock back at the integrated server's. See {@link
    * net.minecheck.platform.api.ClientPlatform#pinClientClock()} for why the drift is invisible live
@@ -172,55 +138,7 @@ public class FabricClientPlatform implements ClientPlatform {
    * property the capture needs.
    */
 //? if 26.1 || 26.1.1 || 26.1.2 {
-  @Override
-  public void pumpViewWindow() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    if (window == null || !window.visible()) {
-      return;
-    }
-    if (viewWindowTicks++ % VIEW_WINDOW_TICK_INTERVAL != 0) {
-      return;
-    }
-    com.mojang.blaze3d.pipeline.RenderTarget target = mc().getMainRenderTarget();
-    if (target == null || target.width <= 0 || target.height <= 0) {
-      return;
-    }
-    try {
-      net.minecraft.client.Screenshot.takeScreenshot(
-          target,
-          image -> {
-            if (image == null) {
-              return;
-            }
-            try {
-              window.offerFrame(image.makePixelArray(), target.width, target.height);
-            } finally {
-              image.close();
-            }
-          });
-    } catch (RuntimeException e) {
-      LOG.log(Level.WARNING, "Minecheck: could not read a frame for the view window", e);
-      window.close();
-      viewWindow = null;
-    }
-  }
 
-  @Override
-  public void virtualKey(int glfwKey, boolean down) {
-    onClientThread(
-        () -> {
-          try {
-            Method m = keyPressMethod();
-            m.invoke(
-                mc().keyboardHandler,
-                mc().getWindow().handle(),
-                down ? GLFW_PRESS : GLFW_RELEASE,
-                new net.minecraft.client.input.KeyEvent(glfwKey, 0, 0));
-          } catch (ReflectiveOperationException e) {
-            LOG.log(Level.SEVERE, String.format("keyboard: failed to dispatch %s", glfwKey), e);
-          }
-        });
-  }
 
   private static Method keyPressMethod() throws NoSuchMethodException {
     Method m =
@@ -232,55 +150,7 @@ public class FabricClientPlatform implements ClientPlatform {
 
 //?}
 //? if 26.2 {
-  @Override
-  public void pumpViewWindow() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    if (window == null || !window.visible()) {
-      return;
-    }
-    if (viewWindowTicks++ % VIEW_WINDOW_TICK_INTERVAL != 0) {
-      return;
-    }
-    com.mojang.blaze3d.pipeline.RenderTarget target = mc().gameRenderer.mainRenderTarget();
-    if (target == null || target.width <= 0 || target.height <= 0) {
-      return;
-    }
-    try {
-      net.minecraft.client.Screenshot.takeScreenshot(
-          target,
-          image -> {
-            if (image == null) {
-              return;
-            }
-            try {
-              window.offerFrame(image.makePixelArray(), target.width, target.height);
-            } finally {
-              image.close();
-            }
-          });
-    } catch (RuntimeException e) {
-      LOG.log(Level.WARNING, "Minecheck: could not read a frame for the view window", e);
-      window.close();
-      viewWindow = null;
-    }
-  }
 
-  @Override
-  public void virtualKey(int glfwKey, boolean down) {
-    onClientThread(
-        () -> {
-          try {
-            Method m = keyPressMethod();
-            m.invoke(
-                mc().keyboardHandler,
-                mc().getWindow().handle(),
-                down ? GLFW_PRESS : GLFW_RELEASE,
-                new net.minecraft.client.input.KeyEvent(glfwKey, 0, 0));
-          } catch (ReflectiveOperationException e) {
-            LOG.log(Level.SEVERE, String.format("keyboard: failed to dispatch %s", glfwKey), e);
-          }
-        });
-  }
 
   private static Method keyPressMethod() throws NoSuchMethodException {
     Method m =
@@ -292,55 +162,7 @@ public class FabricClientPlatform implements ClientPlatform {
 
 //?}
 //? if 26.3 {
-  @Override
-  public void pumpViewWindow() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    if (window == null || !window.visible()) {
-      return;
-    }
-    if (viewWindowTicks++ % VIEW_WINDOW_TICK_INTERVAL != 0) {
-      return;
-    }
-    com.mojang.blaze3d.pipeline.RenderTarget target = mc().gameRenderer.mainRenderTarget();
-    if (target == null || target.width <= 0 || target.height <= 0) {
-      return;
-    }
-    try {
-      net.minecraft.client.Screenshot.takeScreenshot(
-          target,
-          image -> {
-            if (image == null) {
-              return;
-            }
-            try {
-              window.offerFrame(image.makePixelArray(), target.width, target.height);
-            } finally {
-              image.close();
-            }
-          });
-    } catch (RuntimeException e) {
-      LOG.log(Level.WARNING, "Minecheck: could not read a frame for the view window", e);
-      window.close();
-      viewWindow = null;
-    }
-  }
 
-  @Override
-  public void virtualKey(int glfwKey, boolean down) {
-    int scancode = scancodeOf(glfwKey);
-    if (scancode < 0) {
-      LOG.warning(String.format("keyboard: no scan code for key %s", glfwKey));
-      return;
-    }
-    KeyboardHandler keyboard = mc().keyboardHandler;
-    long handle = mc().getWindow().handle();
-    onClientThread(
-        () ->
-            keyboard.keyPress(
-                handle,
-                down ? SDL_PRESSED : SDL_RELEASED,
-                new net.minecraft.client.input.KeyEvent(scancode, keycodeOf(scancode), 0)));
-  }
 
   private static int scancodeOf(int glfwKey) {
     if (glfwKey >= 65 && glfwKey <= 90) { // GLFW_KEY_A..Z, SDL_SCANCODE_A..Z (4...29)
@@ -587,20 +409,6 @@ public class FabricClientPlatform implements ClientPlatform {
       return;
     }
     com.mojang.blaze3d.platform.Window window = mc.getWindow();
-    if (window.getWidth() != request.frameWidth() || window.getHeight() != request.frameHeight()) {
-      window.setWindowed(request.frameWidth(), request.frameHeight());
-      request.retry(
-          "the client window is "
-              + window.getWidth()
-              + "x"
-              + window.getHeight()
-              + ", not the "
-              + request.frameWidth()
-              + "x"
-              + request.frameHeight()
-              + " the screenshot profile pins it to");
-      return;
-    }
 
     int frameWidth = window.getWidth();
     int frameHeight = window.getHeight();
@@ -699,20 +507,6 @@ public class FabricClientPlatform implements ClientPlatform {
       return;
     }
     com.mojang.blaze3d.platform.Window window = mc.getWindow();
-    if (window.getWidth() != request.frameWidth() || window.getHeight() != request.frameHeight()) {
-      window.setWindowed(request.frameWidth(), request.frameHeight());
-      request.retry(
-          "the client window is "
-              + window.getWidth()
-              + "x"
-              + window.getHeight()
-              + ", not the "
-              + request.frameWidth()
-              + "x"
-              + request.frameHeight()
-              + " the screenshot profile pins it to");
-      return;
-    }
 
     int frameWidth = window.getWidth();
     int frameHeight = window.getHeight();

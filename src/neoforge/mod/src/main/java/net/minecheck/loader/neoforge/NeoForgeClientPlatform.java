@@ -156,37 +156,6 @@ public class NeoForgeClientPlatform implements ClientPlatform {
   /** GL_RENDERER of the client, recorded in profile.json so renderer drift is diagnosable. */
   private static volatile String screenshotRenderer;
 
-  /** The run's window, or {@code null} (see {@link #pumpViewWindow()}). */
-  private volatile net.minecheck.platform.api.ViewWindow viewWindow;
-
-  /** Client ticks between frames pushed to the view window (~10 fps at 20 ticks a second). */
-  private static final int VIEW_WINDOW_TICK_INTERVAL = 2;
-
-  private int viewWindowTicks;
-
-
-  @Override
-  public void setViewWindow(net.minecheck.platform.api.ViewWindow window) {
-    viewWindow = window;
-  }
-
-  /**
-   * Pushes the client's latest frame to the view window, if the run opened one.
-   *
-   * <p>Read on every second tick rather than every tick: a {@code glReadPixels} is a pipeline
-   * stall, and a feed a human is watching does not need twenty frames a second. A run without a
-   * window never gets past the null check, so the option costs nothing when it is off.
-   */
-      // 1.21.6 reads a frame through the screenshot callback: the render target no longer exposes a
-      // raw framebuffer id, and the callback is handed the pixels already top-row first.
-  /**
-   * Dispatches a key typed into the view window through vanilla's keyboard handler — the same path
-   * the human's own keys take, because it is the human's key: the window is the run's single
-   * surface, and what it draws is what those keys drive (the player's view moves the player).
-   *
-   * <p>Deliberately <em>not</em> marked with {@link net.minecheck.platform.api.InjectedInput}: that
-   * marker is for Minecheck's own synthetic input.
-   */
   /**
    * Points the client's clock back at the integrated server's. See {@link
    * net.minecheck.platform.api.ClientPlatform#pinClientClock()} for why the drift is invisible live
@@ -201,72 +170,8 @@ public class NeoForgeClientPlatform implements ClientPlatform {
       // 1.21.2 replaced setDayTime with the packet handler's own entry point.
   /** Set once the pinned timer is installed, or once installation has been given up on. */
 //? if 1.20.1 || 1.20.4 || 1.21 || 1.21.1 {
-  @Override
-  public void pumpViewWindow() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    if (window == null || !window.visible()) {
-      return;
-    }
-    if (viewWindowTicks++ % VIEW_WINDOW_TICK_INTERVAL != 0) {
-      return;
-    }
-    com.mojang.blaze3d.pipeline.RenderTarget target = mc().getMainRenderTarget();
-    if (target == null || target.width <= 0 || target.height <= 0) {
-      return;
-    }
-    try {
-      window.offerFrame(
-          readViewFrame(target.frameBufferId, target.width, target.height),
-          target.width,
-          target.height);
-    } catch (RuntimeException e) {
-      LOG.log(Level.WARNING, "Minecheck: could not read a frame for the view window", e);
-      window.close();
-      viewWindow = null;
-    }
-  }
 
-  private static int[] readViewFrame(int fbo, int width, int height) {
-    java.nio.ByteBuffer buffer = org.lwjgl.BufferUtils.createByteBuffer(width * height * 4);
-    int previous = org.lwjgl.opengl.GL30.glGetInteger(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER_BINDING);
-    org.lwjgl.opengl.GL30.glBindFramebuffer(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER, fbo);
-    try {
-      org.lwjgl.opengl.GL11.glPixelStorei(org.lwjgl.opengl.GL11.GL_PACK_ALIGNMENT, 1);
-      org.lwjgl.opengl.GL11.glReadPixels(
-          0,
-          0,
-          width,
-          height,
-          org.lwjgl.opengl.GL11.GL_RGBA,
-          org.lwjgl.opengl.GL11.GL_UNSIGNED_BYTE,
-          buffer);
-    } finally {
-      org.lwjgl.opengl.GL30.glBindFramebuffer(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER, previous);
-    }
-    int[] argb = new int[width * height];
-    for (int row = 0; row < height; row++) {
-      int from = (height - 1 - row) * width * 4; // GL's origin is the bottom-left
-      int to = row * width;
-      for (int column = 0; column < width; column++) {
-        int pixel = from + column * 4;
-        argb[to + column] =
-            (buffer.get(pixel + 3) & 0xFF) << 24
-                | (buffer.get(pixel) & 0xFF) << 16
-                | (buffer.get(pixel + 1) & 0xFF) << 8
-                | (buffer.get(pixel + 2) & 0xFF);
-      }
-    }
-    return argb;
-  }
 
-  @Override
-  public void virtualKey(int glfwKey, boolean down) {
-    onClientThread(
-        () ->
-            mc().keyboardHandler
-                .keyPress(
-                    mc().getWindow().getWindow(), glfwKey, 0, down ? GLFW_PRESS : GLFW_RELEASE, 0));
-  }
 
   @Override
   public void pinClientClock() {
@@ -291,72 +196,8 @@ public class NeoForgeClientPlatform implements ClientPlatform {
 
 //?}
 //? if 1.21.4 {
-  @Override
-  public void pumpViewWindow() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    if (window == null || !window.visible()) {
-      return;
-    }
-    if (viewWindowTicks++ % VIEW_WINDOW_TICK_INTERVAL != 0) {
-      return;
-    }
-    com.mojang.blaze3d.pipeline.RenderTarget target = mc().getMainRenderTarget();
-    if (target == null || target.width <= 0 || target.height <= 0) {
-      return;
-    }
-    try {
-      window.offerFrame(
-          readViewFrame(target.frameBufferId, target.width, target.height),
-          target.width,
-          target.height);
-    } catch (RuntimeException e) {
-      LOG.log(Level.WARNING, "Minecheck: could not read a frame for the view window", e);
-      window.close();
-      viewWindow = null;
-    }
-  }
 
-  private static int[] readViewFrame(int fbo, int width, int height) {
-    java.nio.ByteBuffer buffer = org.lwjgl.BufferUtils.createByteBuffer(width * height * 4);
-    int previous = org.lwjgl.opengl.GL30.glGetInteger(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER_BINDING);
-    org.lwjgl.opengl.GL30.glBindFramebuffer(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER, fbo);
-    try {
-      org.lwjgl.opengl.GL11.glPixelStorei(org.lwjgl.opengl.GL11.GL_PACK_ALIGNMENT, 1);
-      org.lwjgl.opengl.GL11.glReadPixels(
-          0,
-          0,
-          width,
-          height,
-          org.lwjgl.opengl.GL11.GL_RGBA,
-          org.lwjgl.opengl.GL11.GL_UNSIGNED_BYTE,
-          buffer);
-    } finally {
-      org.lwjgl.opengl.GL30.glBindFramebuffer(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER, previous);
-    }
-    int[] argb = new int[width * height];
-    for (int row = 0; row < height; row++) {
-      int from = (height - 1 - row) * width * 4; // GL's origin is the bottom-left
-      int to = row * width;
-      for (int column = 0; column < width; column++) {
-        int pixel = from + column * 4;
-        argb[to + column] =
-            (buffer.get(pixel + 3) & 0xFF) << 24
-                | (buffer.get(pixel) & 0xFF) << 16
-                | (buffer.get(pixel + 1) & 0xFF) << 8
-                | (buffer.get(pixel + 2) & 0xFF);
-      }
-    }
-    return argb;
-  }
 
-  @Override
-  public void virtualKey(int glfwKey, boolean down) {
-    onClientThread(
-        () ->
-            mc().keyboardHandler
-                .keyPress(
-                    mc().getWindow().getWindow(), glfwKey, 0, down ? GLFW_PRESS : GLFW_RELEASE, 0));
-  }
 
   @Override
   public void pinClientClock() {
@@ -381,47 +222,7 @@ public class NeoForgeClientPlatform implements ClientPlatform {
 
 //?}
 //? if 1.21.6 || 1.21.7 || 1.21.8 {
-  @Override
-  public void pumpViewWindow() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    if (window == null || !window.visible()) {
-      return;
-    }
-    if (viewWindowTicks++ % VIEW_WINDOW_TICK_INTERVAL != 0) {
-      return;
-    }
-    com.mojang.blaze3d.pipeline.RenderTarget target = mc().getMainRenderTarget();
-    if (target == null || target.width <= 0 || target.height <= 0) {
-      return;
-    }
-    try {
-      net.minecraft.client.Screenshot.takeScreenshot(
-          target,
-          image -> {
-            if (image == null) {
-              return;
-            }
-            try {
-              window.offerFrame(image.makePixelArray(), target.width, target.height);
-            } finally {
-              image.close();
-            }
-          });
-    } catch (RuntimeException e) {
-      LOG.log(Level.WARNING, "Minecheck: could not read a frame for the view window", e);
-      window.close();
-      viewWindow = null;
-    }
-  }
 
-  @Override
-  public void virtualKey(int glfwKey, boolean down) {
-    onClientThread(
-        () ->
-            mc().keyboardHandler
-                .keyPress(
-                    mc().getWindow().getWindow(), glfwKey, 0, down ? GLFW_PRESS : GLFW_RELEASE, 0));
-  }
 
   @Override
   public void pinClientClock() {
@@ -446,55 +247,7 @@ public class NeoForgeClientPlatform implements ClientPlatform {
 
 //?}
 //? if 1.21.10 {
-  @Override
-  public void pumpViewWindow() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    if (window == null || !window.visible()) {
-      return;
-    }
-    if (viewWindowTicks++ % VIEW_WINDOW_TICK_INTERVAL != 0) {
-      return;
-    }
-    com.mojang.blaze3d.pipeline.RenderTarget target = mc().getMainRenderTarget();
-    if (target == null || target.width <= 0 || target.height <= 0) {
-      return;
-    }
-    try {
-      net.minecraft.client.Screenshot.takeScreenshot(
-          target,
-          image -> {
-            if (image == null) {
-              return;
-            }
-            try {
-              window.offerFrame(image.makePixelArray(), target.width, target.height);
-            } finally {
-              image.close();
-            }
-          });
-    } catch (RuntimeException e) {
-      LOG.log(Level.WARNING, "Minecheck: could not read a frame for the view window", e);
-      window.close();
-      viewWindow = null;
-    }
-  }
 
-  @Override
-  public void virtualKey(int glfwKey, boolean down) {
-    onClientThread(
-        () -> {
-          try {
-            Method m = keyPressMethod();
-            m.invoke(
-                mc().keyboardHandler,
-                mc().getWindow().handle(),
-                down ? GLFW_PRESS : GLFW_RELEASE,
-                new net.minecraft.client.input.KeyEvent(glfwKey, 0, 0));
-          } catch (ReflectiveOperationException e) {
-            LOG.log(Level.SEVERE, String.format("keyboard: failed to dispatch %s", glfwKey), e);
-          }
-        });
-  }
 
   private static Method keyPressMethod() throws NoSuchMethodException {
     Method m =
@@ -527,55 +280,7 @@ public class NeoForgeClientPlatform implements ClientPlatform {
 
 //?}
 //? if 1.21.11 {
-  @Override
-  public void pumpViewWindow() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    if (window == null || !window.visible()) {
-      return;
-    }
-    if (viewWindowTicks++ % VIEW_WINDOW_TICK_INTERVAL != 0) {
-      return;
-    }
-    com.mojang.blaze3d.pipeline.RenderTarget target = mc().getMainRenderTarget();
-    if (target == null || target.width <= 0 || target.height <= 0) {
-      return;
-    }
-    try {
-      net.minecraft.client.Screenshot.takeScreenshot(
-          target,
-          image -> {
-            if (image == null) {
-              return;
-            }
-            try {
-              window.offerFrame(image.makePixelArray(), target.width, target.height);
-            } finally {
-              image.close();
-            }
-          });
-    } catch (RuntimeException e) {
-      LOG.log(Level.WARNING, "Minecheck: could not read a frame for the view window", e);
-      window.close();
-      viewWindow = null;
-    }
-  }
 
-  @Override
-  public void virtualKey(int glfwKey, boolean down) {
-    onClientThread(
-        () -> {
-          try {
-            Method m = keyPressMethod();
-            m.invoke(
-                mc().keyboardHandler,
-                mc().getWindow().handle(),
-                down ? GLFW_PRESS : GLFW_RELEASE,
-                new net.minecraft.client.input.KeyEvent(glfwKey, 0, 0));
-          } catch (ReflectiveOperationException e) {
-            LOG.log(Level.SEVERE, String.format("keyboard: failed to dispatch %s", glfwKey), e);
-          }
-        });
-  }
 
   private static Method keyPressMethod() throws NoSuchMethodException {
     Method m =
@@ -609,55 +314,7 @@ public class NeoForgeClientPlatform implements ClientPlatform {
 
 //?}
 //? if 26.1.2 {
-  @Override
-  public void pumpViewWindow() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    if (window == null || !window.visible()) {
-      return;
-    }
-    if (viewWindowTicks++ % VIEW_WINDOW_TICK_INTERVAL != 0) {
-      return;
-    }
-    com.mojang.blaze3d.pipeline.RenderTarget target = mc().getMainRenderTarget();
-    if (target == null || target.width <= 0 || target.height <= 0) {
-      return;
-    }
-    try {
-      net.minecraft.client.Screenshot.takeScreenshot(
-          target,
-          image -> {
-            if (image == null) {
-              return;
-            }
-            try {
-              window.offerFrame(image.makePixelArray(), target.width, target.height);
-            } finally {
-              image.close();
-            }
-          });
-    } catch (RuntimeException e) {
-      LOG.log(Level.WARNING, "Minecheck: could not read a frame for the view window", e);
-      window.close();
-      viewWindow = null;
-    }
-  }
 
-  @Override
-  public void virtualKey(int glfwKey, boolean down) {
-    onClientThread(
-        () -> {
-          try {
-            Method m = keyPressMethod();
-            m.invoke(
-                mc().keyboardHandler,
-                mc().getWindow().handle(),
-                down ? GLFW_PRESS : GLFW_RELEASE,
-                new net.minecraft.client.input.KeyEvent(glfwKey, 0, 0));
-          } catch (ReflectiveOperationException e) {
-            LOG.log(Level.SEVERE, String.format("keyboard: failed to dispatch %s", glfwKey), e);
-          }
-        });
-  }
 
   private static Method keyPressMethod() throws NoSuchMethodException {
     Method m =
@@ -690,55 +347,7 @@ public class NeoForgeClientPlatform implements ClientPlatform {
 
 //?}
 //? if 26.2 {
-  @Override
-  public void pumpViewWindow() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    if (window == null || !window.visible()) {
-      return;
-    }
-    if (viewWindowTicks++ % VIEW_WINDOW_TICK_INTERVAL != 0) {
-      return;
-    }
-    com.mojang.blaze3d.pipeline.RenderTarget target = mc().gameRenderer.mainRenderTarget();
-    if (target == null || target.width <= 0 || target.height <= 0) {
-      return;
-    }
-    try {
-      net.minecraft.client.Screenshot.takeScreenshot(
-          target,
-          image -> {
-            if (image == null) {
-              return;
-            }
-            try {
-              window.offerFrame(image.makePixelArray(), target.width, target.height);
-            } finally {
-              image.close();
-            }
-          });
-    } catch (RuntimeException e) {
-      LOG.log(Level.WARNING, "Minecheck: could not read a frame for the view window", e);
-      window.close();
-      viewWindow = null;
-    }
-  }
 
-  @Override
-  public void virtualKey(int glfwKey, boolean down) {
-    onClientThread(
-        () -> {
-          try {
-            Method m = keyPressMethod();
-            m.invoke(
-                mc().keyboardHandler,
-                mc().getWindow().handle(),
-                down ? GLFW_PRESS : GLFW_RELEASE,
-                new net.minecraft.client.input.KeyEvent(glfwKey, 0, 0));
-          } catch (ReflectiveOperationException e) {
-            LOG.log(Level.SEVERE, String.format("keyboard: failed to dispatch %s", glfwKey), e);
-          }
-        });
-  }
 
   private static Method keyPressMethod() throws NoSuchMethodException {
     Method m =
@@ -771,55 +380,7 @@ public class NeoForgeClientPlatform implements ClientPlatform {
 
 //?}
 //? if 26.3 {
-  @Override
-  public void pumpViewWindow() {
-    net.minecheck.platform.api.ViewWindow window = viewWindow;
-    if (window == null || !window.visible()) {
-      return;
-    }
-    if (viewWindowTicks++ % VIEW_WINDOW_TICK_INTERVAL != 0) {
-      return;
-    }
-    com.mojang.blaze3d.pipeline.RenderTarget target = mc().gameRenderer.mainRenderTarget();
-    if (target == null || target.width <= 0 || target.height <= 0) {
-      return;
-    }
-    try {
-      net.minecraft.client.Screenshot.takeScreenshot(
-          target,
-          image -> {
-            if (image == null) {
-              return;
-            }
-            try {
-              window.offerFrame(image.makePixelArray(), target.width, target.height);
-            } finally {
-              image.close();
-            }
-          });
-    } catch (RuntimeException e) {
-      LOG.log(Level.WARNING, "Minecheck: could not read a frame for the view window", e);
-      window.close();
-      viewWindow = null;
-    }
-  }
 
-  @Override
-  public void virtualKey(int glfwKey, boolean down) {
-    int scancode = scancodeOf(glfwKey);
-    if (scancode < 0) {
-      LOG.warning(String.format("keyboard: no scan code for key %s", glfwKey));
-      return;
-    }
-    KeyboardHandler keyboard = mc().keyboardHandler;
-    long handle = mc().getWindow().handle();
-    onClientThread(
-        () ->
-            keyboard.keyPress(
-                handle,
-                down ? SDL_PRESSED : SDL_RELEASED,
-                new net.minecraft.client.input.KeyEvent(scancode, keycodeOf(scancode), 0)));
-  }
 
   private static int scancodeOf(int glfwKey) {
     if (glfwKey >= 65 && glfwKey <= 90) { // GLFW_KEY_A..Z, SDL_SCANCODE_A..Z (4...29)
@@ -1215,17 +776,7 @@ public class NeoForgeClientPlatform implements ClientPlatform {
   private static final java.util.concurrent.atomic.AtomicLong DRAWN_FRAMES =
       new java.util.concurrent.atomic.AtomicLong();
 
-  private static volatile int drawnFrameWidth;
-
-  private static volatile int drawnFrameHeight;
-
   public static void notifyFrameDrawn() {
-    com.mojang.blaze3d.pipeline.RenderTarget target =
-        net.minecraft.client.Minecraft.getInstance().getMainRenderTarget();
-    if (target != null) {
-      drawnFrameWidth = target.width;
-      drawnFrameHeight = target.height;
-    }
     DRAWN_FRAMES.incrementAndGet();
   }
 
@@ -1288,24 +839,6 @@ public class NeoForgeClientPlatform implements ClientPlatform {
       return;
     }
     com.mojang.blaze3d.platform.Window window = mc.getWindow();
-    if (window.getWidth() != request.frameWidth() || window.getHeight() != request.frameHeight()) {
-      window.setWindowed(request.frameWidth(), request.frameHeight());
-      request.retry(
-          "the client window is "
-              + window.getWidth()
-              + "x"
-              + window.getHeight()
-              + ", not the "
-              + request.frameWidth()
-              + "x"
-              + request.frameHeight()
-              + " the screenshot profile pins it to");
-      return;
-    }
-    if (drawnFrameWidth != request.frameWidth() || drawnFrameHeight != request.frameHeight()) {
-      request.retry("waiting for a frame drawn at the profile's window size");
-      return;
-    }
 
     int frameWidth = window.getWidth();
     int frameHeight = window.getHeight();
@@ -1485,20 +1018,6 @@ public class NeoForgeClientPlatform implements ClientPlatform {
       return;
     }
     com.mojang.blaze3d.platform.Window window = mc.getWindow();
-    if (window.getWidth() != request.frameWidth() || window.getHeight() != request.frameHeight()) {
-      window.setWindowed(request.frameWidth(), request.frameHeight());
-      request.retry(
-          "the client window is "
-              + window.getWidth()
-              + "x"
-              + window.getHeight()
-              + ", not the "
-              + request.frameWidth()
-              + "x"
-              + request.frameHeight()
-              + " the screenshot profile pins it to");
-      return;
-    }
 
     int frameWidth = window.getWidth();
     int frameHeight = window.getHeight();
@@ -1678,20 +1197,6 @@ public class NeoForgeClientPlatform implements ClientPlatform {
       return;
     }
     com.mojang.blaze3d.platform.Window window = mc.getWindow();
-    if (window.getWidth() != request.frameWidth() || window.getHeight() != request.frameHeight()) {
-      window.setWindowed(request.frameWidth(), request.frameHeight());
-      request.retry(
-          "the client window is "
-              + window.getWidth()
-              + "x"
-              + window.getHeight()
-              + ", not the "
-              + request.frameWidth()
-              + "x"
-              + request.frameHeight()
-              + " the screenshot profile pins it to");
-      return;
-    }
 
     int frameWidth = window.getWidth();
     int frameHeight = window.getHeight();
@@ -1871,20 +1376,6 @@ public class NeoForgeClientPlatform implements ClientPlatform {
       return;
     }
     com.mojang.blaze3d.platform.Window window = mc.getWindow();
-    if (window.getWidth() != request.frameWidth() || window.getHeight() != request.frameHeight()) {
-      window.setWindowed(request.frameWidth(), request.frameHeight());
-      request.retry(
-          "the client window is "
-              + window.getWidth()
-              + "x"
-              + window.getHeight()
-              + ", not the "
-              + request.frameWidth()
-              + "x"
-              + request.frameHeight()
-              + " the screenshot profile pins it to");
-      return;
-    }
 
     int frameWidth = window.getWidth();
     int frameHeight = window.getHeight();
@@ -2097,20 +1588,6 @@ public class NeoForgeClientPlatform implements ClientPlatform {
       return;
     }
     com.mojang.blaze3d.platform.Window window = mc.getWindow();
-    if (window.getWidth() != request.frameWidth() || window.getHeight() != request.frameHeight()) {
-      window.setWindowed(request.frameWidth(), request.frameHeight());
-      request.retry(
-          "the client window is "
-              + window.getWidth()
-              + "x"
-              + window.getHeight()
-              + ", not the "
-              + request.frameWidth()
-              + "x"
-              + request.frameHeight()
-              + " the screenshot profile pins it to");
-      return;
-    }
 
     int frameWidth = window.getWidth();
     int frameHeight = window.getHeight();

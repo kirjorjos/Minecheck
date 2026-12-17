@@ -164,8 +164,8 @@ public final class ScreenshotRequest {
   }
 
   /**
-   * Counts how many ticks the platform has asked for before it can capture (e.g. while a window
-   * resize is still being applied) and answers whether it may keep waiting.
+   * Counts how many ticks the platform has asked for before it can capture (e.g. while the chat
+   * clear is waiting for the next drawn frame) and answers whether it may keep waiting.
    */
   public boolean retry(String reason) {
     if (++retries > MAX_RETRIES) {
@@ -286,8 +286,8 @@ public final class ScreenshotRequest {
 
   /**
    * Put the request back in the queue. The platform uses this when it cannot capture yet — most
-   * often because it just resized the window and the new framebuffer size has not been applied — so
-   * the action's next tick asks again instead of capturing the wrong geometry.
+   * often while waiting for a frame drawn after the chat was cleared — so the action's next tick
+   * asks again instead of capturing the wrong frame.
    */
   public void requeue() {
     state = State.QUEUED;

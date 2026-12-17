@@ -181,7 +181,6 @@ public class NeoForgeEntrypoint {
     }
     client.pinClientClock();
     client.pinRenderTickDelta();
-    client.pumpViewWindow();
     if (client.isBootComplete()) {
       e.tick();
     }
@@ -334,7 +333,6 @@ public class NeoForgeEntrypoint {
     }
     client.pinClientClock();
     client.pinRenderTickDelta();
-    client.pumpViewWindow();
     if (client.isBootComplete()) {
       e.tick();
     }
@@ -488,7 +486,6 @@ public class NeoForgeEntrypoint {
     }
     client.pinClientClock();
     client.pinRenderTickDelta();
-    client.pumpViewWindow();
     if (client.isBootComplete()) {
       e.tick();
     }
@@ -637,7 +634,6 @@ public class NeoForgeEntrypoint {
     }
     client.pinClientClock();
     client.pinRenderTickDelta();
-    client.pumpViewWindow();
     if (client.isBootComplete()) {
       e.tick();
     }
@@ -780,7 +776,6 @@ public class NeoForgeEntrypoint {
     }
     client.pinClientClock();
     client.pinRenderTickDelta();
-    client.pumpViewWindow();
     if (client.isBootComplete()) {
       e.tick();
     }
@@ -926,7 +921,6 @@ public class NeoForgeEntrypoint {
     }
     client.pinClientClock();
     client.pinRenderTickDelta();
-    client.pumpViewWindow();
     if (client.isBootComplete()) {
       e.tick();
     }
@@ -1072,7 +1066,6 @@ public class NeoForgeEntrypoint {
     }
     client.pinClientClock();
     client.pinRenderTickDelta();
-    client.pumpViewWindow();
     if (client.isBootComplete()) {
       e.tick();
     }
@@ -1219,7 +1212,6 @@ public class NeoForgeEntrypoint {
     client.applyPendingWorldRules();
     client.pinClientClock();
     client.pinRenderTickDelta();
-    client.pumpViewWindow();
     if (client.isBootComplete()) {
       e.tick();
     }

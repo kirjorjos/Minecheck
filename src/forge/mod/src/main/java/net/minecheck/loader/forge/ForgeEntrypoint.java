@@ -391,7 +391,6 @@ public class ForgeEntrypoint {
       return;
     }
     client.pinClientClock();
-    client.pumpViewWindow();
     if (client.isBootComplete()) {
       client.allowUnfocusedPlay();
       if (clientTickRunning.compareAndSet(false, true)) {
@@ -605,7 +604,6 @@ public class ForgeEntrypoint {
       return;
     }
     client.pinClientClock();
-    client.pumpViewWindow();
     if (client.isBootComplete()) {
       client.allowUnfocusedPlay();
       if (clientTickRunning.compareAndSet(false, true)) {
@@ -824,7 +822,6 @@ public class ForgeEntrypoint {
       return;
     }
     client.pinClientClock();
-    client.pumpViewWindow();
     if (client.isBootComplete()) {
       client.allowUnfocusedPlay();
       if (clientTickRunning.compareAndSet(false, true)) {
@@ -1041,7 +1038,6 @@ public class ForgeEntrypoint {
       return;
     }
     client.pinClientClock();
-    client.pumpViewWindow();
     if (client.isBootComplete()) {
       client.allowUnfocusedPlay();
       if (clientTickRunning.compareAndSet(false, true)) {
@@ -1241,7 +1237,6 @@ public class ForgeEntrypoint {
       return;
     }
     client.pinClientClock();
-    client.pumpViewWindow();
     if (client.isBootComplete()) {
       client.allowUnfocusedPlay();
       if (clientTickRunning.compareAndSet(false, true)) {
@@ -1433,7 +1428,6 @@ public class ForgeEntrypoint {
       return;
     }
     client.pinClientClock();
-    client.pumpViewWindow();
     if (client.isBootComplete()) {
       client.allowUnfocusedPlay();
       if (clientTickRunning.compareAndSet(false, true)) {
@@ -1617,7 +1611,6 @@ public class ForgeEntrypoint {
     }
     client.pinClientClock();
     client.pinRenderTickDelta();
-    client.pumpViewWindow();
     if (client.isBootComplete()) {
       client.allowUnfocusedPlay();
       e.tick();
@@ -1773,7 +1766,6 @@ public class ForgeEntrypoint {
     }
     client.pinClientClock();
     client.pinRenderTickDelta();
-    client.pumpViewWindow();
     if (client.isBootComplete()) {
       client.allowUnfocusedPlay();
       e.tick();
@@ -1929,7 +1921,6 @@ public class ForgeEntrypoint {
     }
     client.pinClientClock();
     client.pinRenderTickDelta();
-    client.pumpViewWindow();
     if (client.isBootComplete()) {
       client.allowUnfocusedPlay();
       e.tick();
@@ -2108,7 +2099,6 @@ public class ForgeEntrypoint {
     }
     client.pinClientClock();
     client.pinRenderTickDelta();
-    client.pumpViewWindow();
     if (client.isBootComplete()) {
       e.tick();
     }
@@ -2289,7 +2279,6 @@ public class ForgeEntrypoint {
     }
     client.pinClientClock();
     client.pinRenderTickDelta();
-    client.pumpViewWindow();
     if (client.isBootComplete()) {
       e.tick();
     }
@@ -2470,7 +2459,6 @@ public class ForgeEntrypoint {
     }
     client.pinClientClock();
     client.pinRenderTickDelta();
-    client.pumpViewWindow();
     if (client.isBootComplete()) {
       e.tick();
     }
@@ -2654,7 +2642,6 @@ public class ForgeEntrypoint {
     }
     client.pinClientClock();
     client.pinRenderTickDelta();
-    client.pumpViewWindow();
     if (client.isBootComplete()) {
       e.tick();
     }
@@ -2818,7 +2805,6 @@ public class ForgeEntrypoint {
     }
     client.pinClientClock();
     client.pinRenderTickDelta();
-    client.pumpViewWindow();
     if (client.isBootComplete()) {
       e.tick();
     }
@@ -2979,7 +2965,6 @@ public class ForgeEntrypoint {
     }
     client.pinClientClock();
     client.pinRenderTickDelta();
-    client.pumpViewWindow();
     if (client.isBootComplete()) {
       e.tick();
     }
@@ -3137,7 +3122,6 @@ public class ForgeEntrypoint {
     }
     client.pinClientClock();
     client.pinRenderTickDelta();
-    client.pumpViewWindow();
     if (client.isBootComplete()) {
       e.tick();
     }
@@ -3292,7 +3276,6 @@ public class ForgeEntrypoint {
     }
     client.pinClientClock();
     client.pinRenderTickDelta();
-    client.pumpViewWindow();
     if (client.isBootComplete()) {
       e.tick();
     }
@@ -3449,7 +3432,6 @@ public class ForgeEntrypoint {
     }
     client.pinClientClock();
     client.pinRenderTickDelta();
-    client.pumpViewWindow();
     if (client.isBootComplete()) {
       e.tick();
     }
@@ -3606,7 +3588,6 @@ public class ForgeEntrypoint {
     }
     client.pinClientClock();
     client.pinRenderTickDelta();
-    client.pumpViewWindow();
     if (client.isBootComplete()) {
       e.tick();
     }
@@ -3760,7 +3741,6 @@ public class ForgeEntrypoint {
     client.applyPendingWorldRules();
     client.pinClientClock();
     client.pinRenderTickDelta();
-    client.pumpViewWindow();
     if (client.isBootComplete()) {
       e.tick();
     }

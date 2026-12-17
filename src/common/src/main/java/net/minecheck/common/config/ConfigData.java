@@ -10,9 +10,10 @@ package net.minecheck.common.config;
  * compare against.
  *
  * <p>Three more fields are about the client the run drives rather than about a script: {@code
- * hideGameWindow} keeps the game's own window from ever appearing (the default), {@code muteAudio}
- * keeps the sound engine from ever opening an audio device (also the default), and {@code
- * viewWindow} shows the instance's frames in a window of Minecheck's own instead.
+ * viewWindow} shows the game's own window in view-only mode (default: hidden), {@code muteAudio}
+ * keeps the sound engine from ever opening an audio device (default: on), and {@code progressBar}
+ * paints the progress overlay on the visible window. Older configs that still carry {@code
+ * hideGameWindow} keep loading; the extra key is ignored.
  *
  * @param script single-phase boot script file name; empty = passive
  * @param coordinator optional coordinator file that declares the order of phases (long-lived
@@ -24,11 +25,10 @@ package net.minecheck.common.config;
  * @param screenshotGuiScale pinned GUI scale, 1–4 (never auto, so HUD geometry is stable)
  * @param screenshotScale encode-time downscale, 0.25–1.0
  * @param screenshotChatVisible whether chat may appear in a capture (default: hidden)
- * @param viewWindow whether to open the run's window onto the client's frames, used when the game's
- *     own window is hidden (default: off)
- * @param progressBar whether the view window also paints the progress bossbar (default: on; no
+ * @param viewWindow whether to show the game's own window in view-only mode (default: off; the
+ *     client's window stays hidden)
+ * @param progressBar whether the visible game window paints the progress overlay (default: on; no
  *     effect when {@code viewWindow} is off)
- * @param hideGameWindow whether to keep the game's own window from appearing at all (default: on)
  * @param muteAudio whether the sound engine may open an audio device at all (default: no)
  * @param ownTickClock whether scripts may hold, step and hand back the server's tick loop (default:
  *     no — a run that does not ask for it keeps vanilla's twenty ticks a second)
@@ -45,7 +45,6 @@ public record ConfigData(
     boolean screenshotChatVisible,
     boolean viewWindow,
     boolean progressBar,
-    boolean hideGameWindow,
     boolean muteAudio,
     boolean ownTickClock) {
 
@@ -62,8 +61,6 @@ public record ConfigData(
   public static final boolean DEFAULT_VIEW_WINDOW = false;
 
   public static final boolean DEFAULT_PROGRESS_BAR = true;
-
-  public static final boolean DEFAULT_HIDE_GAME_WINDOW = true;
 
   public static final boolean DEFAULT_MUTE_AUDIO = true;
 
@@ -88,7 +85,6 @@ public record ConfigData(
         DEFAULT_SCREENSHOT_CHAT_VISIBLE,
         DEFAULT_VIEW_WINDOW,
         DEFAULT_PROGRESS_BAR,
-        DEFAULT_HIDE_GAME_WINDOW,
         DEFAULT_MUTE_AUDIO,
         DEFAULT_OWN_TICK_CLOCK);
   }

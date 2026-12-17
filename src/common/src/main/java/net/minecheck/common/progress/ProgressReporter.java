@@ -1,30 +1,30 @@
 package net.minecheck.common.progress;
 
 import java.util.logging.Logger;
+import net.minecheck.platform.api.ClientPlatform;
 import net.minecheck.platform.api.ProgressSnapshot;
-import net.minecheck.platform.api.ViewWindow;
 
 /**
- * Fans a progress sample out to the view window and the log.
+ * Fans a progress sample out to the game-window overlay and the log.
  *
- * <p>Log lines exist even when a window is open: a CI transcript is the only record a later reader
- * has, and the window is a convenience. The reporter keeps the last logged event so a repaint never
- * duplicates a line.
+ * <p>Log lines exist even when the window is visible: a CI transcript is the only record a later
+ * reader has, and the window is a convenience. The reporter keeps the last logged event so a repaint
+ * never duplicates a line.
  */
 public final class ProgressReporter implements ProgressListener {
 
   private static final Logger LOG = Logger.getLogger("Minecheck");
 
-  private final ViewWindow window;
+  private final ClientPlatform client;
   private String lastKey;
 
-  public ProgressReporter(ViewWindow window) {
-    this.window = window;
+  public ProgressReporter(ClientPlatform client) {
+    this.client = client;
   }
 
   @Override
   public void onProgress(ProgressSnapshot snapshot) {
-    ViewWindow current = window;
+    ClientPlatform current = client;
     if (current != null) {
       current.setProgress(snapshot);
     }

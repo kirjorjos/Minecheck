@@ -27,9 +27,8 @@ import java.util.function.Supplier;
  * mod sees. Input dispatched straight at a screen or widget ({@code clickGui}, {@code typeText})
  * does not pass through it and is not wrapped.
  *
- * <p><b>Not marked.</b> Keys typed by the human at the run's view window go through the same
- * handler but are not wrapped: that window is the human's surface, so what it is drawing is what
- * those keys drive — the player.
+ * <p><b>Not marked.</b> OS input from a human is ignored at the window callback layer in view-only
+ * mode and never reaches this handler; only Minecheck's own synthetic input is wrapped.
  */
 public final class InjectedInput {
 

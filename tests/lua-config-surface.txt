@@ -1,7 +1,6 @@
 coordinator
 defaultTimeout
 failMode
-hideGameWindow
 muteAudio
 ownTickClock
 screenshotChatVisible

@@ -8,8 +8,10 @@
     "ServerPacingMixin"
   ],
   "client": [
-    "ClientMainMixin",
     "WindowMixin",
+    "MouseMixin",
+    "KeyboardMixin",
+    "FramebufferMixin",
     "SoundEngineMixin"
   ],
   "injectors": {
