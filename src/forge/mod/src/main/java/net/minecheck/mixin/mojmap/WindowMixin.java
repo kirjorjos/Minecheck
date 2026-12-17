@@ -77,6 +77,20 @@ public class WindowMixin {
     cir.setReturnValue(false);
   }
 
+//? if 1.21.4 || 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 || 26.1 || 26.1.1 || 26.1.2 || 26.2 {
+  /**
+   * Vanilla's close callback starts the shutdown watchdog in the background; with the callback left
+   * unset the close button still sets GLFW's shouldClose flag, which {@link #minecheck$interceptClose}
+   * consumes to hide the window without aborting the run.
+   */
+  @Inject(method = "setWindowCloseCallback", at = @At("HEAD"), cancellable = true)
+  private void minecheck$suppressCloseCallback(Runnable callback, CallbackInfo ci) {
+    if (WindowGlue.viewOnly()) {
+      ci.cancel();
+    }
+  }
+//?}
+
 //? if 26.3 {
   @Redirect(
       method = "createWindowStatic",
