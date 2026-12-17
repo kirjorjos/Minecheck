@@ -15,14 +15,7 @@
       "tier": 0
     }
   ],
-  "holder": {
-    "granted_at": "2026-12-17T12:51:43Z",
-    "id": "e-182",
-    "kind": "chore",
-    "lease_until": "2026-12-17T14:21:43Z",
-    "pr": "",
-    "sha": "77efbad07fc62cc45ea4c794311c326f24457395"
-  },
+  "holder": null,
   "last_runs": {
     "403": {
       "at": "2026-12-05T21:43:48Z",
