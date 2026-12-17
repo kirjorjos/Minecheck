@@ -85,7 +85,17 @@ public class WindowMixin {
                   "Lcom/mojang/renderpearl/api/device/GpuBackend;createWindow(Ljava/lang/String;IIJ)J"))
   private long minecheck$createWindow(
       GpuBackend backend, String title, int width, int height, long flags) {
-    if (!WindowGlue.viewOnly()) {
+    boolean viewOnly = WindowGlue.viewOnly();
+    boolean presenter = backend instanceof com.mojang.renderpearl.backend.opengl.GlBackend;
+    if (!viewOnly || !presenter) {
+      if (viewOnly) {
+        java.util.logging.Logger.getLogger("Minecheck")
+            .warning(
+                "Minecheck: the view-only presenter only supports the OpenGL backend on 26.3 —"
+                    + " creating the "
+                    + backend.getName()
+                    + " window hidden");
+      }
       flags |= SDLVideo.SDL_WINDOW_HIDDEN;
     }
     return backend.createWindow(title, width, height, flags);
