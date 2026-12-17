@@ -7,6 +7,7 @@ import java.util.List;
 import net.minecheck.platform.api.ProgressSnapshot;
 import net.minecheck.platform.api.ProgressState;
 import org.lwjgl.BufferUtils;
+import org.lwjgl.opengl.EXTFramebufferObject;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL14;
@@ -71,6 +72,9 @@ public final class GameWindowGl {
   private static FloatBuffer vertexBuffer;
   private static boolean shaderFailed;
   private static int contextProfile;
+  private static boolean framebufferChecked;
+  private static boolean framebufferBindable;
+  private static boolean framebufferExtBinding;
 
   private GameWindowGl() {}
 
@@ -102,8 +106,11 @@ public final class GameWindowGl {
     int[] viewport = new int[4];
     int[] previousInt = new int[1];
     GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
-    GL11.glGetIntegerv(GL_FRAMEBUFFER_BINDING, previousInt);
-    int previousFramebuffer = previousInt[0];
+    int previousFramebuffer = 0;
+    if (framebufferBindable()) {
+      GL11.glGetIntegerv(GL_FRAMEBUFFER_BINDING, previousInt);
+      previousFramebuffer = previousInt[0];
+    }
     GL11.glGetIntegerv(GL_CURRENT_PROGRAM, previousInt);
     int previousProgram = previousInt[0];
     int previousVao = 0;
@@ -154,7 +161,7 @@ public final class GameWindowGl {
         return false;
       }
 
-      GL30.glBindFramebuffer(GL_FRAMEBUFFER, 0);
+      bindFramebuffer(GL_FRAMEBUFFER, 0);
       GL11.glViewport(0, 0, windowWidth, windowHeight);
       GL11.glDisable(GL_DEPTH_TEST);
       GL11.glDisable(GL_SCISSOR_TEST);
@@ -254,7 +261,7 @@ public final class GameWindowGl {
       }
       GL11.glBindTexture(GL_TEXTURE_2D, previousTexture);
       GL13.glActiveTexture(previousActiveTexture);
-      GL30.glBindFramebuffer(GL_FRAMEBUFFER, previousFramebuffer);
+      bindFramebuffer(GL_FRAMEBUFFER, previousFramebuffer);
       GL11.glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
       if (depthTest) {
         GL11.glEnable(GL_DEPTH_TEST);
@@ -285,6 +292,36 @@ public final class GameWindowGl {
           previousColorMask.get(3) != 0);
       GL11.glDepthMask(previousDepthMask.get(0) != 0);
       GL11.glClearColor(previousClear[0], previousClear[1], previousClear[2], previousClear[3]);
+    }
+  }
+
+  /**
+   * Whether the context exposes a framebuffer-bind entry point. OpenGL 2.1 contexts on macOS and
+   * older Windows drivers have only the EXT variant or none at all; binding through GL 3.0 there is
+   * a no-op that raises GL_INVALID_OPERATION.
+   */
+  private static boolean framebufferBindable() {
+    if (!framebufferChecked) {
+      framebufferChecked = true;
+      org.lwjgl.opengl.GLCapabilities capabilities = org.lwjgl.opengl.GL.getCapabilities();
+      if (capabilities.OpenGL30 || capabilities.GL_ARB_framebuffer_object) {
+        framebufferBindable = true;
+      } else if (capabilities.GL_EXT_framebuffer_object) {
+        framebufferBindable = true;
+        framebufferExtBinding = true;
+      }
+    }
+    return framebufferBindable;
+  }
+
+  private static void bindFramebuffer(int target, int framebuffer) {
+    if (!framebufferBindable()) {
+      return;
+    }
+    if (framebufferExtBinding) {
+      EXTFramebufferObject.glBindFramebufferEXT(target, framebuffer);
+    } else {
+      GL30.glBindFramebuffer(target, framebuffer);
     }
   }
 
