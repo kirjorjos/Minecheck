@@ -96,6 +96,7 @@
   ],
   "client": [
     "WindowMixin",
+    "PreferredGraphicsApiMixin",
     "MouseHandlerMixin",
     "KeyboardHandlerMixin",
     "GlSurfaceMixin",
