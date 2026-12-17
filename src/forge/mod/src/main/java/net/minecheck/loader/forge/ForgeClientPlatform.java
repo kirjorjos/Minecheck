@@ -20100,66 +20100,12 @@ public class ForgeClientPlatform implements ClientPlatform {
 
   private boolean unfocusedPlayAllowed;
 
-  private boolean windowSettled;
-  private org.lwjgl.glfw.GLFWKeyCallback keyCallback;
-  private org.lwjgl.glfw.GLFWCharCallback charCallback;
-  private org.lwjgl.glfw.GLFWMouseButtonCallback mouseButtonCallback;
-  private org.lwjgl.glfw.GLFWCursorPosCallback cursorPosCallback;
-  private org.lwjgl.glfw.GLFWScrollCallback scrollCallback;
-  private org.lwjgl.glfw.GLFWWindowCloseCallback closeCallback;
+  void installViewOnly() {
+    Forge114ViewOnly.install();
+  }
 
   void hideWindowIfConfigured() {
-    long handle = mc().window.getWindow();
-    if (handle == 0L) {
-      return;
-    }
-    boolean visible =
-        net.minecheck.common.config.GameWindowPolicy.visible(FMLPaths.CONFIGDIR.get());
-    if (!windowSettled) {
-      windowSettled = true;
-      // This line predates Mixin in Forge: detach vanilla's OS callbacks here so human input
-      // never reaches the handlers, and keep the callbacks alive for the registry's lifetime.
-      org.lwjgl.glfw.GLFW.glfwSetKeyCallback(
-          handle,
-          keyCallback =
-              org.lwjgl.glfw.GLFWKeyCallback.create(
-                  (window, key, scancode, action, mods) -> {}));
-      org.lwjgl.glfw.GLFW.glfwSetCharCallback(
-          handle,
-          charCallback =
-              org.lwjgl.glfw.GLFWCharCallback.create((window, codepoint) -> {}));
-      org.lwjgl.glfw.GLFW.glfwSetMouseButtonCallback(
-          handle,
-          mouseButtonCallback =
-              org.lwjgl.glfw.GLFWMouseButtonCallback.create(
-                  (window, button, action, mods) -> {}));
-      org.lwjgl.glfw.GLFW.glfwSetCursorPosCallback(
-          handle,
-          cursorPosCallback =
-              org.lwjgl.glfw.GLFWCursorPosCallback.create((window, xpos, ypos) -> {}));
-      org.lwjgl.glfw.GLFW.glfwSetScrollCallback(
-          handle,
-          scrollCallback =
-              org.lwjgl.glfw.GLFWScrollCallback.create((window, xoffset, yoffset) -> {}));
-      org.lwjgl.glfw.GLFW.glfwSetWindowCloseCallback(
-          handle,
-          closeCallback =
-              org.lwjgl.glfw.GLFWWindowCloseCallback.create(
-                  window -> {
-                    org.lwjgl.glfw.GLFW.glfwSetWindowShouldClose(window, false);
-                    if (net.minecheck.common.config.GameWindowPolicy.visible(
-                        FMLPaths.CONFIGDIR.get())) {
-                      org.lwjgl.glfw.GLFW.glfwHideWindow(window);
-                    }
-                  }));
-      if (!visible) {
-        org.lwjgl.glfw.GLFW.glfwHideWindow(handle);
-      }
-    }
-    if (visible) {
-      org.lwjgl.glfw.GLFW.glfwSetInputMode(
-          handle, org.lwjgl.glfw.GLFW.GLFW_CURSOR, org.lwjgl.glfw.GLFW.GLFW_CURSOR_NORMAL);
-    }
+    Forge114ViewOnly.pinForTick();
   }
 
   void allowUnfocusedPlay() {

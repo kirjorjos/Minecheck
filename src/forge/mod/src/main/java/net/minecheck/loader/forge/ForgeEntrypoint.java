@@ -1582,14 +1582,21 @@ public class ForgeEntrypoint {
     MinecraftForge.EVENT_BUS.register(this);
     if (!dedicated) {
       MinecraftForge.EVENT_BUS.register(clientHooks);
+      if (client != null) {
+        client.installViewOnly();
+      }
     }
   }
 
 
   @SubscribeEvent
   public void onRenderTick(TickEvent.RenderTickEvent event) {
-    if (event.phase == TickEvent.Phase.END && client != null && engine != null) {
-      ForgeClientPlatform.notifyFrameDrawn();
+    if (client != null) {
+      if (event.phase == TickEvent.Phase.START) {
+        Forge114ViewOnly.pinForRender();
+      } else if (engine != null) {
+        ForgeClientPlatform.notifyFrameDrawn();
+      }
     }
   }
 

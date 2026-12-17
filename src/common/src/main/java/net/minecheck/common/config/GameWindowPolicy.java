@@ -82,7 +82,7 @@ public final class GameWindowPolicy {
                   + (displayCheckAvailable()
                       ? ""
                       : " (display availability is not checked before window creation on this platform)")
-              : "Minecheck: view-only game window off — creating the client's window hidden");
+              : "Minecheck: view-only game window off — client window hidden");
       decidedVisible = visible;
       return visible;
     }

@@ -149,8 +149,9 @@ Three fields are about the client the run drives rather than about a script:
   is **off** (the window is created hidden). `MINECHECK_VISIBLE=true|false` or
   `-Pminecheck.visible=true|false` overrides `viewWindow` for one launch, including an explicit
   `false`. On Linux a machine with no display logs why and runs hidden; macOS and Windows have no
-  pre-creation display check, so window creation reports a missing display itself. Old configs with
-  `hideGameWindow` still load; that field is ignored.
+  pre-creation display check, so window creation reports a missing display itself. Forge 1.14.4 has
+  no pre-creation window hook, so its window is hidden in mod construction before the first frame
+  rather than created hidden. Old configs with `hideGameWindow` still load; that field is ignored.
 
 ---
 
