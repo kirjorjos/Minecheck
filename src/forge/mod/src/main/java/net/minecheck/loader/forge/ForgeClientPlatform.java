@@ -2375,10 +2375,17 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
     if (client.thePlayer == null || client.playerController == null || client.theWorld == null) {
       throw new IllegalStateException("not in a world");
     }
-    MovingObjectPosition hit = client.objectMouseOver;
+    EntityPlayer player = client.thePlayer;
+    Vec3 start =
+        Vec3.createVectorHelper(player.posX, player.posY + player.getEyeHeight(), player.posZ);
+    Vec3 direction = directionOf(player);
+    Vec3 end =
+        start.addVector(direction.xCoord * 5.0, direction.yCoord * 5.0, direction.zCoord * 5.0);
+    MovingObjectPosition hit = client.theWorld.rayTraceBlocks(start, end);
     if (hit == null || hit.typeOfHit != net.minecraft.util.EnumMovingObjectType.TILE) {
       return;
     }
+    client.objectMouseOver = hit;
     client.playerController.onPlayerRightClick(
         client.thePlayer,
         client.theWorld,

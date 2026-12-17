@@ -1599,7 +1599,11 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
     if (client.playerEntity == null || client.interactionManager == null || client.world == null) {
       throw new IllegalStateException("not in a world");
     }
-    BlockHitResult hit = client.result;
+    ControllablePlayerEntity player = client.playerEntity;
+    Vec3d start = Vec3d.fromXYZ(player.x, LegacyEntitySpace.eyeY(player), player.z);
+    Vec3d direction = directionOf(player);
+    Vec3d end = start.offset(direction.x * 5.0, direction.y * 5.0, direction.z * 5.0);
+    BlockHitResult hit = client.world.rayTrace(start, end);
     if (hit == null || hit.hitResult != HitResultType.TILE) {
       return;
     }
