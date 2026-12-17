@@ -550,16 +550,7 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
     if (reloadTicksRemaining > 0) {
       reloadTicksRemaining--;
     }
-    if (windowSettled) {
-      return;
-    }
-    windowSettled = true;
-    if (GameWindowPolicy.visible(configDir)) {
-      return;
-    }
-    LOG.warning(
-        "Minecheck: view-only game window is off, but 1.7.10's LWJGL 2 has no hidden window — the game"
-            + " window stays mapped (pause-on-focus-loss is still off)");
+    LegacyFabricViewOnly.ensureInstalled();
   }
 
   private static final java.util.Queue<Runnable> CLIENT_TASKS =
@@ -2204,6 +2195,10 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
 
 
   private static int[] readFramebuffer() {
+    int[] target = LegacyFabricViewOnly.readArgb();
+    if (target != null) {
+      return target;
+    }
     int width = Display.getWidth();
     int height = Display.getHeight();
     ByteBuffer buffer = org.lwjgl.BufferUtils.createByteBuffer(width * height * 4);
@@ -2266,22 +2261,14 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
       request.retry("waiting for the first frame drawn after the chat was cleared");
       return;
     }
-    int frameWidth = Display.getWidth();
-    int frameHeight = Display.getHeight();
+    int frameWidth = client.width;
+    int frameHeight = client.height;
     if (frameWidth <= 0 || frameHeight <= 0) {
       request.fail("no client framebuffer — is the client in a world?");
       return;
     }
 
-    int guiScale = client.options.guiScale;
-    if (guiScale == 0) {
-      guiScale = 1;
-      while (guiScale < 4
-          && client.width / (guiScale + 1) >= 320
-          && client.height / (guiScale + 1) >= 240) {
-        guiScale++;
-      }
-    }
+    int guiScale = GameWindowPolicy.profile(configDir).guiScale();
     int x = 0;
     int y = 0;
     int cropWidth = frameWidth;
@@ -2536,16 +2523,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     if (reloadTicksRemaining > 0) {
       reloadTicksRemaining--;
     }
-    if (windowSettled) {
-      return;
-    }
-    windowSettled = true;
-    if (GameWindowPolicy.visible(configDir)) {
-      return;
-    }
-    LOG.warning(
-        "Minecheck: view-only game window is off, but 1.7.10's LWJGL 2 has no hidden window — the game"
-            + " window stays mapped (pause-on-focus-loss is still off)");
+    LegacyFabricViewOnly.ensureInstalled();
   }
 
   private static void onClientThread(Runnable r) {
@@ -4030,7 +4008,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
       return;
     }
 
-    int guiScale = new Window(client, Display.getWidth(), Display.getHeight()).getScaleFactor();
+    int guiScale = GameWindowPolicy.profile(configDir).guiScale();
     int x = 0;
     int y = 0;
     int cropWidth = frameWidth;
@@ -4285,16 +4263,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     if (reloadTicksRemaining > 0) {
       reloadTicksRemaining--;
     }
-    if (windowSettled) {
-      return;
-    }
-    windowSettled = true;
-    if (GameWindowPolicy.visible(configDir)) {
-      return;
-    }
-    LOG.warning(
-        "Minecheck: view-only game window is off, but this line's LWJGL 2 has no hidden window — the game"
-            + " window stays mapped (pause-on-focus-loss is still off)");
+    LegacyFabricViewOnly.ensureInstalled();
   }
 
   private static void onClientThread(Runnable r) {
@@ -5828,7 +5797,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
       return;
     }
 
-    int guiScale = new Window(client, Display.getWidth(), Display.getHeight()).getScaleFactor();
+    int guiScale = GameWindowPolicy.profile(configDir).guiScale();
     int x = 0;
     int y = 0;
     int cropWidth = frameWidth;
@@ -6083,16 +6052,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     if (reloadTicksRemaining > 0) {
       reloadTicksRemaining--;
     }
-    if (windowSettled) {
-      return;
-    }
-    windowSettled = true;
-    if (GameWindowPolicy.visible(configDir)) {
-      return;
-    }
-    LOG.warning(
-        "Minecheck: view-only game window is off, but this line's LWJGL 2 has no hidden window — the game"
-            + " window stays mapped (pause-on-focus-loss is still off)");
+    LegacyFabricViewOnly.ensureInstalled();
   }
 
   private static void onClientThread(Runnable r) {
@@ -7630,7 +7590,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
       return;
     }
 
-    int guiScale = new Window(client).getScaleFactor();
+    int guiScale = GameWindowPolicy.profile(configDir).guiScale();
     int x = 0;
     int y = 0;
     int cropWidth = frameWidth;
@@ -7885,16 +7845,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     if (reloadTicksRemaining > 0) {
       reloadTicksRemaining--;
     }
-    if (windowSettled) {
-      return;
-    }
-    windowSettled = true;
-    if (GameWindowPolicy.visible(configDir)) {
-      return;
-    }
-    LOG.warning(
-        "Minecheck: view-only game window is off, but this line's LWJGL 2 has no hidden window — the game"
-            + " window stays mapped (pause-on-focus-loss is still off)");
+    LegacyFabricViewOnly.ensureInstalled();
   }
 
   private static void onClientThread(Runnable r) {
@@ -9400,7 +9351,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
       return;
     }
 
-    int guiScale = new Window(client).getScaleFactor();
+    int guiScale = GameWindowPolicy.profile(configDir).guiScale();
     int x = 0;
     int y = 0;
     int cropWidth = frameWidth;
@@ -9655,16 +9606,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     if (reloadTicksRemaining > 0) {
       reloadTicksRemaining--;
     }
-    if (windowSettled) {
-      return;
-    }
-    windowSettled = true;
-    if (GameWindowPolicy.visible(configDir)) {
-      return;
-    }
-    LOG.warning(
-        "Minecheck: view-only game window is off, but this line's LWJGL 2 has no hidden window — the game"
-            + " window stays mapped (pause-on-focus-loss is still off)");
+    LegacyFabricViewOnly.ensureInstalled();
   }
 
   private static void onClientThread(Runnable r) {
@@ -11200,7 +11142,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
       return;
     }
 
-    int guiScale = new Window(client).getScaleFactor();
+    int guiScale = GameWindowPolicy.profile(configDir).guiScale();
     int x = 0;
     int y = 0;
     int cropWidth = frameWidth;
@@ -11455,16 +11397,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     if (reloadTicksRemaining > 0) {
       reloadTicksRemaining--;
     }
-    if (windowSettled) {
-      return;
-    }
-    windowSettled = true;
-    if (GameWindowPolicy.visible(configDir)) {
-      return;
-    }
-    LOG.warning(
-        "Minecheck: view-only game window is off, but this line's LWJGL 2 has no hidden window — the game"
-            + " window stays mapped (pause-on-focus-loss is still off)");
+    LegacyFabricViewOnly.ensureInstalled();
   }
 
   private static void onClientThread(Runnable r) {
@@ -12999,7 +12932,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
       return;
     }
 
-    int guiScale = new Window(client).getScaleFactor();
+    int guiScale = GameWindowPolicy.profile(configDir).guiScale();
     int x = 0;
     int y = 0;
     int cropWidth = frameWidth;
@@ -13243,16 +13176,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     if (reloadTicksRemaining > 0) {
       reloadTicksRemaining--;
     }
-    if (windowSettled) {
-      return;
-    }
-    windowSettled = true;
-    if (GameWindowPolicy.visible(configDir)) {
-      return;
-    }
-    LOG.warning(
-        "Minecheck: view-only game window is off, but 1.12.2's LWJGL 2 has no hidden window — the game"
-            + " window stays mapped (pause-on-focus-loss is still off)");
+    LegacyFabricViewOnly.ensureInstalled();
   }
 
   private static void onClientThread(Runnable r) {
@@ -14701,7 +14625,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
       return;
     }
 
-    int guiScale = new Window(client).getScaleFactor();
+    int guiScale = GameWindowPolicy.profile(configDir).guiScale();
     int x = 0;
     int y = 0;
     int cropWidth = frameWidth;

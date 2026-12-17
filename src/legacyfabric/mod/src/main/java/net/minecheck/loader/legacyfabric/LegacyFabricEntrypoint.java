@@ -401,11 +401,11 @@ public final class LegacyFabricEntrypoint implements ModInitializer {
       return;
     }
     LegacyFabricClientPlatform.drainClientTasks();
+    LegacyFabricViewOnly.onClientTickStart();
     entrypoint.client.applyPendingLeave();
     entrypoint.client.applyPendingQuit();
     LegacyFabricClientPlatform.markClientThread();
-    LegacySilentSound.shutDownDevice();
-  }
+    LegacySilentSound.shutDownDevice();  }
 
   public static void onClientTickEnd() {
     LegacyFabricEntrypoint entrypoint = instance;
@@ -499,11 +499,11 @@ public final class LegacyFabricEntrypoint implements ModInitializer {
     if (entrypoint == null || entrypoint.dedicated || entrypoint.client == null) {
       return;
     }
+    LegacyFabricViewOnly.onClientTickStart();
     entrypoint.client.applyPendingLeave();
     entrypoint.client.applyPendingQuit();
     LegacyFabricClientPlatform.markClientThread();
-    LegacySilentSound.shutDownDevice();
-  }
+    LegacySilentSound.shutDownDevice();  }
 
   public static void onClientTickEnd() {
     LegacyFabricEntrypoint entrypoint = instance;
@@ -580,10 +580,10 @@ public final class LegacyFabricEntrypoint implements ModInitializer {
     if (entrypoint == null || entrypoint.dedicated || entrypoint.client == null) {
       return;
     }
+    LegacyFabricViewOnly.onClientTickStart();
     entrypoint.client.applyPendingLeave();
     entrypoint.client.applyPendingQuit();
-    LegacySilentSound.shutDownDevice();
-  }
+    LegacySilentSound.shutDownDevice();  }
 
   public static void onClientTickEnd() {
     LegacyFabricEntrypoint entrypoint = instance;
