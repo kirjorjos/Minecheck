@@ -17,15 +17,15 @@ import java.util.logging.Logger;
  * answer, and the decision cannot change between the window being created and the bootstrap
  * running.
  *
- * <p><b>Visibility.</b> {@code viewWindow} in the config is the default. A launch override
- * ({@code MINECHECK_VISIBLE}, or the {@code minecheck.visible} system property) wins over the file
- * for that launch, including an explicit {@code false} that turns a config's {@code true} off.
- * Without either the window is hidden. A file that cannot be read leaves the window hidden: the
- * default is headless, and a broken config should not surprise someone with a window.
+ * <p><b>Visibility.</b> {@code viewWindow} in the config is the default. A launch override ({@code
+ * MINECHECK_VISIBLE}, or the {@code minecheck.visible} system property) wins over the file for that
+ * launch, including an explicit {@code false} that turns a config's {@code true} off. Without
+ * either the window is hidden. A file that cannot be read leaves the window hidden: the default is
+ * headless, and a broken config should not surprise someone with a window.
  *
  * <p><b>Profile.</b> The screenshot profile ({@code screenshotWidth}, {@code screenshotHeight},
- * {@code screenshotGuiScale}) is the fixed logical size of the client's render target on every
- * run, visible or hidden, so a capture never depends on the physical window size.
+ * {@code screenshotGuiScale}) is the fixed logical size of the client's render target on every run,
+ * visible or hidden, so a capture never depends on the physical window size.
  */
 public final class GameWindowPolicy {
 
@@ -157,9 +157,7 @@ public final class GameWindowPolicy {
         ConfigData config = new JsonConfigManager(loaderConfigDir).load();
         profile =
             new Profile(
-                config.screenshotWidth(),
-                config.screenshotHeight(),
-                config.screenshotGuiScale());
+                config.screenshotWidth(), config.screenshotHeight(), config.screenshotGuiScale());
       } catch (IOException | RuntimeException e) {
         LOG.log(
             Level.WARNING,

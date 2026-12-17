@@ -8,8 +8,8 @@ import net.minecheck.platform.api.ProgressSnapshot;
  * Fans a progress sample out to the game-window overlay and the log.
  *
  * <p>Log lines exist even when the window is visible: a CI transcript is the only record a later
- * reader has, and the window is a convenience. The reporter keeps the last logged event so a repaint
- * never duplicates a line.
+ * reader has, and the window is a convenience. The reporter keeps the last logged event so a
+ * repaint never duplicates a line.
  */
 public final class ProgressReporter implements ProgressListener {
 
