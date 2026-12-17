@@ -1212,6 +1212,9 @@ public final class ForgeClientPlatform extends ClientPlatformBase {
   }
 
   void hideWindowIfConfigured() {
+    if (reloadTicksRemaining > 0) {
+      reloadTicksRemaining--;
+    }
     if (windowSettled) {
       return;
     }
@@ -3273,6 +3276,9 @@ public final class ForgeClientPlatform implements ClientPlatform {
   }
 
   void hideWindowIfConfigured() {
+    if (reloadTicksRemaining > 0) {
+      reloadTicksRemaining--;
+    }
     if (windowSettled) {
       return;
     }
@@ -5173,6 +5179,9 @@ public final class ForgeClientPlatform implements ClientPlatform {
   }
 
   void hideWindowIfConfigured() {
+    if (reloadTicksRemaining > 0) {
+      reloadTicksRemaining--;
+    }
     if (windowSettled) {
       return;
     }
@@ -7111,6 +7120,9 @@ public final class ForgeClientPlatform implements ClientPlatform {
   }
 
   void hideWindowIfConfigured() {
+    if (reloadTicksRemaining > 0) {
+      reloadTicksRemaining--;
+    }
     if (windowSettled) {
       return;
     }
@@ -9024,6 +9036,9 @@ public final class ForgeClientPlatform implements ClientPlatform {
   }
 
   void hideWindowIfConfigured() {
+    if (reloadTicksRemaining > 0) {
+      reloadTicksRemaining--;
+    }
     if (windowSettled) {
       return;
     }
@@ -10956,6 +10971,9 @@ public final class ForgeClientPlatform implements ClientPlatform {
   }
 
   void hideWindowIfConfigured() {
+    if (reloadTicksRemaining > 0) {
+      reloadTicksRemaining--;
+    }
     if (windowSettled) {
       return;
     }
@@ -12893,6 +12911,9 @@ public final class ForgeClientPlatform implements ClientPlatform {
   }
 
   void hideWindowIfConfigured() {
+    if (reloadTicksRemaining > 0) {
+      reloadTicksRemaining--;
+    }
     if (windowSettled) {
       return;
     }
@@ -14826,6 +14847,9 @@ public final class ForgeClientPlatform implements ClientPlatform {
   }
 
   void hideWindowIfConfigured() {
+    if (reloadTicksRemaining > 0) {
+      reloadTicksRemaining--;
+    }
     if (windowSettled) {
       return;
     }
@@ -16690,6 +16714,9 @@ public class ForgeClientPlatform implements ClientPlatform {
   private volatile boolean leaveRequested;
 
   void hideWindowIfConfigured() {
+    if (reloadTicksRemaining > 0) {
+      reloadTicksRemaining--;
+    }
     if (windowSettled) {
       return;
     }
@@ -18398,6 +18425,9 @@ public class ForgeClientPlatform implements ClientPlatform {
   private volatile boolean leaveRequested;
 
   void hideWindowIfConfigured() {
+    if (reloadTicksRemaining > 0) {
+      reloadTicksRemaining--;
+    }
     if (windowSettled) {
       return;
     }

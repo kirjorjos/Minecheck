@@ -1,5 +1,6 @@
 //? if 26.1 || 26.1.1 || 26.1.2 || 26.2 {
 package net.minecheck.mixin.mojmap;
+import net.minecheck.gl.WindowGlue;
 import com.mojang.blaze3d.opengl.GlTexture;
 import com.mojang.blaze3d.textures.GpuTextureView;
 import net.minecheck.gl.GameWindowGl;

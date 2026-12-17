@@ -1,5 +1,6 @@
 //? if 26.3 {
 package net.minecheck.mixin.mojmap;
+import net.minecheck.gl.WindowGlue;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.backend.api.CommandEncoderBackend;
 import com.mojang.renderpearl.backend.opengl.GlTexture;

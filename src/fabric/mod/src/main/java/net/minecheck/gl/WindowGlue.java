@@ -1,5 +1,5 @@
 //? if 26.1 || 26.1.1 || 26.1.2 || 26.2 || 26.3 {
-package net.minecheck.mixin.mojmap;
+package net.minecheck.gl;
 import com.mojang.blaze3d.platform.Window;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecheck.common.config.GameWindowPolicy;
@@ -13,19 +13,19 @@ import net.minecraft.client.Minecraft;
 import org.lwjgl.sdl.SDLMouse;
 import org.lwjgl.sdl.SDLVideo;
 //?}
-final class WindowGlue {
+public final class WindowGlue {
 
   private WindowGlue() {}
 
-  static boolean viewOnly() {
+  public static boolean viewOnly() {
     return GameWindowPolicy.visible(FabricLoader.getInstance().getConfigDir());
   }
 
-  static GameWindowPolicy.Profile profile() {
+  public static GameWindowPolicy.Profile profile() {
     return GameWindowPolicy.profile(FabricLoader.getInstance().getConfigDir());
   }
 
-  static int[] physicalFramebufferSize() {
+  public static int[] physicalFramebufferSize() {
 //? if 26.1 || 26.1.1 || 26.1.2 || 26.2 {
     long handle = Minecraft.getInstance().getWindow().handle();
     int[] width = new int[1];
@@ -39,7 +39,7 @@ final class WindowGlue {
 //?}
   }
 
-  static void hideWindow(long handle) {
+  public static void hideWindow(long handle) {
     if (handle == 0L) {
       return;
     }
@@ -51,7 +51,7 @@ final class WindowGlue {
 //?}
   }
 
-  static boolean closeRequested(long handle) {
+  public static boolean closeRequested(long handle) {
 //? if 26.1 || 26.1.1 || 26.1.2 || 26.2 {
     return handle != 0L && GLFW.glfwWindowShouldClose(handle);
 //?}
@@ -60,7 +60,7 @@ final class WindowGlue {
 //?}
   }
 
-  static void clearCloseRequest(long handle) {
+  public static void clearCloseRequest(long handle) {
 //? if 26.1 || 26.1.1 || 26.1.2 || 26.2 {
     if (handle != 0L) {
       GLFW.glfwSetWindowShouldClose(handle, false);
@@ -68,7 +68,7 @@ final class WindowGlue {
 //?}
   }
 
-  static void forceCursorNormal(long handle) {
+  public static void forceCursorNormal(long handle) {
 //? if 26.1 || 26.1.1 || 26.1.2 || 26.2 {
     if (handle != 0L) {
       GLFW.glfwSetInputMode(handle, GLFW.GLFW_CURSOR, GLFW.GLFW_CURSOR_NORMAL);
@@ -83,7 +83,7 @@ final class WindowGlue {
 //?}
   }
 
-  static int ceilDiv(int value, int divisor) {
+  public static int ceilDiv(int value, int divisor) {
     return Math.max(1, (value + divisor - 1) / divisor);
   }
 }

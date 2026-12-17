@@ -1,5 +1,6 @@
 //? if 1.14.4 {
 package net.minecheck.mixin.yarn;
+import net.minecheck.gl.yarn.WindowGlue;
 import com.mojang.blaze3d.platform.GLX;
 import net.minecraft.client.util.Window;
 import org.lwjgl.glfw.GLFW;

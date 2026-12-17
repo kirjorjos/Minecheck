@@ -1,5 +1,6 @@
 //? if 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 || 1.21.11 {
 package net.minecheck.mixin.yarn;
+import net.minecheck.gl.yarn.WindowGlue;
 import com.mojang.blaze3d.textures.GpuTextureView;
 import net.minecheck.gl.GameWindowGl;
 import net.minecraft.client.gl.GlCommandEncoder;

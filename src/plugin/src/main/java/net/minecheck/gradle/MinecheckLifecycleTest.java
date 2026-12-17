@@ -332,11 +332,11 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
   /**
    * Explicit launch override for the view-only game window, or absent when the config decides.
    *
-   * <p>When present it is forwarded to the client JVM as {@code MINECHECK_VISIBLE} (and as
-   * {@code -Pminecheck.visible} for wrapper launches), including an explicit {@code false}:
-   * the launch override wins over {@code viewWindow} in config. A visible run draws on the
-   * machine's own display instead of a headless Xvfb one; the Xvfb half is Linux-only (macOS and
-   * Windows draw on their own window server whether watched or not).
+   * <p>When present it is forwarded to the client JVM as {@code MINECHECK_VISIBLE} (and as {@code
+   * -Pminecheck.visible} for wrapper launches), including an explicit {@code false}: the launch
+   * override wins over {@code viewWindow} in config. A visible run draws on the machine's own
+   * display instead of a headless Xvfb one; the Xvfb half is Linux-only (macOS and Windows draw on
+   * their own window server whether watched or not).
    */
   @Input
   @Optional
@@ -1753,9 +1753,7 @@ public abstract class MinecheckLifecycleTest extends DefaultTask {
    * launch override wins; otherwise {@code viewWindow=true} in the staged config asks for it.
    */
   private boolean visible() {
-    return getVisible().isPresent()
-        ? getVisible().get()
-        : getViewWindow().getOrElse(false);
+    return getVisible().isPresent() ? getVisible().get() : getViewWindow().getOrElse(false);
   }
 
   /**

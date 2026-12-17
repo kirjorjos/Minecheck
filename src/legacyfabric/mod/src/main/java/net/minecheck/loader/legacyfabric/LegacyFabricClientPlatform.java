@@ -547,6 +547,9 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
   }
 
   void hideWindowIfConfigured() {
+    if (reloadTicksRemaining > 0) {
+      reloadTicksRemaining--;
+    }
     if (windowSettled) {
       return;
     }
@@ -2530,6 +2533,9 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   }
 
   void hideWindowIfConfigured() {
+    if (reloadTicksRemaining > 0) {
+      reloadTicksRemaining--;
+    }
     if (windowSettled) {
       return;
     }
@@ -4276,6 +4282,9 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   }
 
   void hideWindowIfConfigured() {
+    if (reloadTicksRemaining > 0) {
+      reloadTicksRemaining--;
+    }
     if (windowSettled) {
       return;
     }
@@ -6071,6 +6080,9 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   }
 
   void hideWindowIfConfigured() {
+    if (reloadTicksRemaining > 0) {
+      reloadTicksRemaining--;
+    }
     if (windowSettled) {
       return;
     }
@@ -7870,6 +7882,9 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   }
 
   void hideWindowIfConfigured() {
+    if (reloadTicksRemaining > 0) {
+      reloadTicksRemaining--;
+    }
     if (windowSettled) {
       return;
     }
@@ -9637,6 +9652,9 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   }
 
   void hideWindowIfConfigured() {
+    if (reloadTicksRemaining > 0) {
+      reloadTicksRemaining--;
+    }
     if (windowSettled) {
       return;
     }
@@ -11434,6 +11452,9 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   }
 
   void hideWindowIfConfigured() {
+    if (reloadTicksRemaining > 0) {
+      reloadTicksRemaining--;
+    }
     if (windowSettled) {
       return;
     }
@@ -13219,6 +13240,9 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
   }
 
   void hideWindowIfConfigured() {
+    if (reloadTicksRemaining > 0) {
+      reloadTicksRemaining--;
+    }
     if (windowSettled) {
       return;
     }
