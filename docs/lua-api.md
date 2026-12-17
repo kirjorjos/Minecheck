@@ -117,7 +117,7 @@ Each run reads `config/minecheck/config.json` from the game's run directory. All
 | `screenshotGuiScale` | int | `2` | GUI scale the HUD is laid out at, 1–4. Pinned rather than auto, so HUD geometry does not depend on the window. |
 | `screenshotScale` | number | `1.0` | Encode-time downscale for smaller artifacts, `0.25`–`1.0`. Part of a baseline's identity. |
 | `screenshotChatVisible` | boolean | `false` | Whether chat may appear in a capture. See [the capture profile](#the-capture-profile-why-a-shot-is-reproducible). |
-| `viewWindow` | boolean | `false` | Show the game's own window in view-only mode — the run's one window, never a second. Human keyboard and mouse input is ignored and the cursor is never captured; scripted input and captures are unchanged. Never required: a machine with no display logs why and runs hidden. |
+| `viewWindow` | boolean | `false` | Show the game's own window in view-only mode — the run's one window, never a second. Human keyboard and mouse input is ignored and the cursor is never captured; scripted input and captures are unchanged.   Never required: on Linux a machine with no display logs why and runs hidden; macOS and Windows have no pre-creation display check. |
 | `ownTickClock` | boolean | `false` | Let the script hold, step and hand back the tick loop of the server this process runs (`pauseTicks` / `stepTicks` / `resumeTicks`). Off by default: owning the clock stops the world between captures, and a run that never asked for it should keep twenty ticks a second. |
 | `muteAudio` | boolean | `true` | Never open an audio device: no ALC context, source set or mixer thread is created. Set `false` to give the run sound back. |
 
@@ -148,8 +148,9 @@ Three fields are about the client the run drives rather than about a script:
   progress overlay is painted over the scaled preview only, never in captured pixels. The default
   is **off** (the window is created hidden). `MINECHECK_VISIBLE=true|false` or
   `-Pminecheck.visible=true|false` overrides `viewWindow` for one launch, including an explicit
-  `false`. A machine with no display logs why and runs hidden. Old configs with `hideGameWindow`
-  still load; that field is ignored.
+  `false`. On Linux a machine with no display logs why and runs hidden; macOS and Windows have no
+  pre-creation display check, so window creation reports a missing display itself. Old configs with
+  `hideGameWindow` still load; that field is ignored.
 
 ---
 

@@ -79,6 +79,9 @@ public final class GameWindowPolicy {
       LOG.info(
           visible
               ? "Minecheck: view-only game window enabled — showing the client's window"
+                  + (displayCheckAvailable()
+                      ? ""
+                      : " (display availability is not checked before window creation on this platform)")
               : "Minecheck: view-only game window off — creating the client's window hidden");
       decidedVisible = visible;
       return visible;
@@ -122,10 +125,18 @@ public final class GameWindowPolicy {
     return null;
   }
 
+  /**
+   * Whether this platform exposes an environment check for display availability. Only Linux does;
+   * macOS and Windows have no cheap pre-creation answer, so {@link #hasDisplay()} assumes a display
+   * there and the log says so rather than promising a fallback it cannot perform.
+   */
+  public static boolean displayCheckAvailable() {
+    return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("linux");
+  }
+
   /** Whether this process has a display on which a GLFW/SDL window can exist. */
   public static boolean hasDisplay() {
-    String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-    if (!os.contains("linux")) {
+    if (!displayCheckAvailable()) {
       return true;
     }
     return present(System.getenv("DISPLAY")) || present(System.getenv("WAYLAND_DISPLAY"));
