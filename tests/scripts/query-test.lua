@@ -121,8 +121,13 @@ check(byTag, "findEntities(tag) sees the tagged cow")
 local taggedInfo = ourCow()
 check(taggedInfo ~= nil and taggedInfo.type == "minecraft:cow", "tagged entry reports type")
 check(taggedInfo ~= nil and taggedInfo.tags[1] == "querytag", "tagged entry reports the tag")
+-- Collision resolution runs even with NoAI, so the cow can be nudged by a fraction of a block
+-- before this read: the assertion is that it still reports the block column it was spawned in,
+-- not bit-exact coordinates.
 check(
-  taggedInfo ~= nil and taggedInfo.pos.x == bx + 0.5 and taggedInfo.pos.z == bz + 0.5,
+  taggedInfo ~= nil
+    and math.abs(taggedInfo.pos.x - (bx + 0.5)) <= 0.5
+    and math.abs(taggedInfo.pos.z - (bz + 0.5)) <= 0.5,
   "tagged entry reports the spawn x/z"
 )
 
@@ -151,9 +156,22 @@ check(still, "findEntities(tag) reports the cow settled and still")
 -- The spec's "punch a mob with a particular tag" example, driven from the *client*: the client
 -- finds the target through its own view of the world, aims at it, and attacks until it dies.
 --
--- A vex is the test double because it never spawns naturally in the overworld, so a client-side
--- type query can only match the one we spawn. A scoreboard tag could not be the client-side handle
--- at all: vanilla never syncs entity tags to clients.
+-- The test double is a mob that never spawns naturally in the overworld, so a client-side type
+-- query can only match the one we spawn. A scoreboard tag could not be the client-side handle at
+-- all: vanilla never syncs entity tags to clients. A vex is the usual choice; lines before 1.11
+-- predate it, and a snow golem is the same kind of handle there — it exists only when a player
+-- builds one.
+-- The line's minor version, read once: the target, the command roots and the item names below all
+-- move at different points of it.
+local major = tonumber((minecheck.minecraftVersion():match("^(%d+)")) or "") or 0
+local minor = major == 1 and (tonumber((minecheck.minecraftVersion():match("^%d+%.(%d+)")) or "") or 0) or 999
+local patch = tonumber((minecheck.minecraftVersion():match("^%d+%.%d+%.(%d+)")) or "") or 0
+local TARGET_TYPE = minor < 11 and "minecraft:snow_golem" or "minecraft:vex"
+-- 1.21.2 dropped the `generic.` prefix from the attribute ids, so the key the immunity is set
+-- under moves there — the old id is "Can't find element" and the command never runs.
+local KNOCKBACK =
+  (minor > 21 or (minor == 21 and patch >= 2)) and "minecraft:knockback_resistance"
+  or "minecraft:generic.knockback_resistance"
 local vx = math.floor(px)
 local vz = math.floor(pz)
 local vy = math.floor(py) + 2 -- Guaranteed air for the spawn (the player's own column above their head; a tree or ceiling there
@@ -167,13 +185,19 @@ check(
   minecheck.server.runCommand("execute if block " .. vx .. " " .. vy .. " " .. vz .. " minecraft:air").result == 1,
   "target cell is air"
 )
-local vex = minecheck.server.spawnEntity(
-  "minecraft:vex",
-  { x = vx + 0.5, y = vy, z = vz + 0.5 },
-  { NoAI = true, NoGravity = true }
-)
-check(vex.success, "spawnEntity vex succeeded")
-check(minecheck.server.runCommand("tag @e[type=minecraft:vex] add punchtarget").result >= 1, "marked the punch target")
+-- Command roots move between lines, so every command below is chosen from the running version
+-- instead of assumed: `attribute` arrives in 1.16, and 1.17 replaces `replaceitem` with
+-- `item replace ... with ...`.
+local vexNbt = { NoAI = true, NoGravity = true }
+if minor < 16 then
+  -- No `attribute` root yet, and 1.16 is what renames the attribute keys to snake_case, so the
+  -- resistance has to arrive with the spawn under its old name — the `data get` below is what
+  -- proves it landed.
+  vexNbt.Attributes = { { Name = "generic.knockbackResistance", Base = 1.0 } }
+end
+local vex = minecheck.server.spawnEntity(TARGET_TYPE, { x = vx + 0.5, y = vy, z = vz + 0.5 }, vexNbt)
+check(vex.success, "spawnEntity the target succeeded")
+check(minecheck.server.runCommand("tag @e[type=" .. TARGET_TYPE .. "] add punchtarget").result >= 1, "marked the punch target")
 -- Survival plus a real weapon: a creative player's attacks deal no damage, and a bare fist needs ten
 -- hits on a vex. `gamemode` reports the players it *changed*, so an already-survival player returns
 -- 0 — assert the resulting mode instead.
@@ -184,26 +208,41 @@ check(
 )
 -- The sword has to end up in the *hand*, not merely in the inventory: a merged session's earlier
 -- phases (beacon) leave items in the hotbar, so a bare `give` lands the sword in a later slot and the
--- client swings an emerald at the target instead — 40 hits that do nothing. `item replace` names the
--- selected slot explicitly, and is the same command in a standalone run where the hotbar is empty.
--- The command moved: 1.17 replaced `replaceitem` with `item replace ... with ...`, and 1.16.5 has no
--- `item` root at all ("Unknown or incomplete command").
+-- client swings an emerald at the target instead — 40 hits that do nothing. Both forms name the
+-- selected slot explicitly, and are the same command in a standalone run where the hotbar is empty.
+-- Two things move: 1.17 replaced `replaceitem` with `item replace ... with ...` (every line below
+-- 1.17 has no `item` root at all — "Unknown or incomplete command"), and netherite arrives in 1.16
+-- ("Unknown item 'minecraft:netherite_sword'"), so earlier lines swing a diamond sword instead.
+local swordItem = minor >= 16 and "minecraft:netherite_sword" or "minecraft:diamond_sword"
 local swordCommand
-if minecheck.minecraftVersion():match("^1%.16") then
-  swordCommand = "replaceitem entity " .. player .. " hotbar.0 minecraft:netherite_sword"
+if minor < 8 then
+  -- Neither `replaceitem` (1.8) nor `item replace` (1.17) exists here: a give is the only way to
+  -- put the sword in the hand, and on a fresh join the first free slot is the selected one.
+  swordCommand = "give " .. player .. " " .. swordItem .. " 1 0"
+elseif minor < 17 then
+  swordCommand = "replaceitem entity " .. player .. " hotbar.0 " .. swordItem
 else
-  swordCommand = "item replace entity " .. player .. " hotbar.0 with minecraft:netherite_sword"
+  swordCommand = "item replace entity " .. player .. " hotbar.0 with " .. swordItem
 end
 check(minecheck.server.runCommand(swordCommand).result >= 1, "client player given a sword in the hand")
 -- Knockback immunity: without it every hit pushes the target out from under the crosshair. The
 -- attribute command takes a single-entity selector, so `limit=1` is required (`@e[...]` alone is
 -- rejected as "allows more than one" even when only one entity matches).
-check(
-  minecheck.server.runCommand(
-    "attribute @e[type=minecraft:vex,tag=punchtarget,limit=1] minecraft:knockback_resistance base set 1.0"
-  ).result >= 1,
-  "punch target is knockback-immune"
-)
+local knockbackImmune
+if minor < 16 then
+  knockbackImmune = minecheck.server.runCommand(
+    "data get entity @e[type=" .. TARGET_TYPE .. ",tag=punchtarget,limit=1] Attributes[0].Base"
+  ).result >= 1
+else
+  knockbackImmune = minecheck.server.runCommand(
+    "attribute @e[type="
+      .. TARGET_TYPE
+      .. ",tag=punchtarget,limit=1] "
+      .. KNOCKBACK
+      .. " base set 1.0"
+  ).result >= 1
+end
+check(knockbackImmune, "punch target is knockback-immune")
 
 -- Cue the client over Minecheck's own channel — the documented cross-process signal. Sent only now:
 -- the client attacks as soon as it sees the target, and an earlier attack would move it under the
@@ -220,6 +259,6 @@ if not _G.MINECHECK_PHASE then
   check(left, "client left after query test")
   -- The client only leaves once the target is gone, so its absence proves a real player attack
   -- killed it (findEntities by tag, the only side where tags exist).
-  check(#minecheck.server.findEntities("minecraft:vex", "punchtarget") == 0, "the punched target died")
+  check(#minecheck.server.findEntities(TARGET_TYPE, "punchtarget") == 0, "the punched target died")
   minecheck.server.runCommand("stop")
 end

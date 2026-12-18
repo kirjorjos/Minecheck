@@ -9,9 +9,9 @@ import java.util.function.Supplier;
  * <p>Every {@code press}/{@code click}/{@code type} action reaches the game through the vanilla
  * handler that owns the input type — {@code Keyboard#onKey}, {@code MouseHandler#onPress} — which
  * is also where another mod hooks the same input. A mod that owns input for itself therefore cannot
- * tell the two apart by origin, and the interesting case is exactly the one where it must: a
- * detached camera that reroutes the human's physical keys must ignore Minecheck's virtual ones, or
- * a script would fly the camera instead of driving the player.
+ * tell the two apart by origin, and the interesting case is exactly the one where it must: a mod
+ * that reroutes the human's physical keys must ignore Minecheck's virtual ones, or a script would
+ * drive that mod's input instead of the player.
  *
  * <p>So the dispatch is marked: {@link #run} raises the flag around the dispatch and clears it
  * afterwards, and a mod checks {@link #active()} first. It is deliberately <em>not</em> a Minecraft
@@ -27,9 +27,8 @@ import java.util.function.Supplier;
  * mod sees. Input dispatched straight at a screen or widget ({@code clickGui}, {@code typeText})
  * does not pass through it and is not wrapped.
  *
- * <p><b>Not marked.</b> Keys typed by the human at the run's view window go through the same
- * handler but are not wrapped: that window is the human's surface, so what it is drawing is what
- * those keys drive — the player, or the camera.
+ * <p><b>Not marked.</b> OS input from a human is ignored at the window callback layer in view-only
+ * mode and never reaches this handler; only Minecheck's own synthetic input is wrapped.
  */
 public final class InjectedInput {
 
@@ -69,6 +68,15 @@ public final class InjectedInput {
 
   /** Clears one raise of the marker. */
   public static void end() {
-    DEPTH.updateAndGet(depth -> depth > 0 ? depth - 1 : 0);
+    // A compare-and-set loop rather than `updateAndGet`: this line's bytecode is downgraded to Java
+    // 8, and the downgrader rewrites the lambda's `IntUnaryOperator` into its own stub interface,
+    // so `AtomicInteger.updateAndGet` resolves against a descriptor the JDK does not have and the
+    // marker never clears (`NoSuchMethodError` on every press).
+    while (true) {
+      int depth = DEPTH.get();
+      if (depth <= 0 || DEPTH.compareAndSet(depth, depth - 1)) {
+        return;
+      }
+    }
   }
 }

@@ -54,11 +54,11 @@ All scripted actions live on the global `minecheck` table. The full reference is
 
 ```lua
 -- Join a freshly created world, verify it loaded, then quit.
-local ok = minecheck.createWorld({ name = "minecheck_world" })
+local ok = minecheck.client.createWorld({ name = "minecheck_world" })
 assert(ok, "createWorld failed")
 
 local inWorld = minecheck.waitFor(function()
-    return minecheck.isInWorld()
+    return minecheck.client.isInWorld()
 end, 60)
 assert(inWorld, "never entered the world")
 
@@ -66,8 +66,8 @@ minecheck.expect(true, "world loaded")
 print("Minecraft version: " .. minecheck.minecraftVersion())
 print("Running on: " .. minecheck.side())
 
-minecheck.leaveWorld()
-minecheck.quit()
+minecheck.client.leaveWorld()
+minecheck.client.quit()
 ```
 
 </details>

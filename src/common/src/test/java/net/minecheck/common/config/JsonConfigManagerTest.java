@@ -134,40 +134,40 @@ class JsonConfigManagerTest {
   @Test
   void theClientSwitchesDefaultOffAndComeFromTheFile() throws Exception {
     ConfigData defaults = manager().load();
-    assertFalse(defaults.viewWindow(), "a view window is opt-in");
-    assertFalse(defaults.restoreVanillaCamera(), "the vanilla camera is restored only on request");
+    assertFalse(defaults.viewWindow(), "the view-only game window is opt-in");
 
-    writeConfig("{\"viewWindow\": true, \"restoreVanillaCamera\": true}");
+    writeConfig("{\"viewWindow\": true}");
     ConfigData both = manager().load();
     assertTrue(both.viewWindow());
-    assertTrue(both.restoreVanillaCamera());
 
-    writeConfig("{\"restoreVanillaCamera\": \"yes\"}");
+    writeConfig("{\"viewWindow\": \"yes\"}");
     IOException thrown = assertThrows(IOException.class, () -> manager().load());
     assertTrue(
-        thrown.getMessage().contains("restoreVanillaCamera"),
+        thrown.getMessage().contains("viewWindow"),
         "the error must name the field, got: " + thrown.getMessage());
   }
 
   /**
-   * The game window is hidden unless the file asks otherwise — the one switch whose default is on,
-   * because a run exists to be scripted rather than watched.
+   * Old configs that still carry the removed {@code hideGameWindow} switch stay readable: unknown
+   * fields are ignored, so upgrading does not turn a working config into an error.
    */
   @Test
-  void theGameWindowIsHiddenUnlessTheFileSaysOtherwise() throws Exception {
-    assertTrue(manager().load().hideGameWindow(), "hidden by default");
+  void theRemovedHideGameWindowFieldIsIgnored() throws Exception {
+    writeConfig("{\"hideGameWindow\": false, \"viewWindow\": true}");
+    ConfigData config = manager().load();
+    assertTrue(config.viewWindow());
 
-    writeConfig("{\"hideGameWindow\": false}");
-    assertFalse(manager().load().hideGameWindow());
+    writeConfig("{\"hideGameWindow\": \"not-a-bool\"}");
+    assertFalse(manager().load().viewWindow(), "the old field is ignored entirely");
+  }
 
-    writeConfig("{\"hideGameWindow\": null}");
-    assertTrue(manager().load().hideGameWindow(), "an explicit null falls back to the default");
-
-    writeConfig("{\"hideGameWindow\": \"yes\"}");
-    IOException thrown = assertThrows(IOException.class, () -> manager().load());
-    assertTrue(
-        thrown.getMessage().contains("hideGameWindow"),
-        "the error must name the field, got: " + thrown.getMessage());
+  @Test
+  void theProfileDefaultsArePinnedToTheScreenshotProfile() throws Exception {
+    ConfigData defaults = manager().load();
+    assertEquals(ConfigData.DEFAULT_SCREENSHOT_WIDTH, defaults.screenshotWidth());
+    assertEquals(ConfigData.DEFAULT_SCREENSHOT_HEIGHT, defaults.screenshotHeight());
+    assertEquals(ConfigData.DEFAULT_SCREENSHOT_GUI_SCALE, defaults.screenshotGuiScale());
+    assertTrue(defaults.progressBar(), "the overlay is on by default");
   }
 
   @Test

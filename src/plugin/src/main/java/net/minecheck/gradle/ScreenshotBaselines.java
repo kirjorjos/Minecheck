@@ -24,7 +24,7 @@ import java.util.stream.Stream;
  *
  * <p><b>Why exact bytes, and what makes them possible.</b> What a client draws is a function of the
  * render <em>delta</em> — the wall-clock fraction into the tick — because that fraction moves the
- * sun angle, the lightmap that modulates every lit pixel, the camera's interpolated pose and every
+ * sun angle, the lightmap that modulates every lit pixel, the view's interpolated pose and every
  * animated model. Left at vanilla's fraction, two runs of a frozen scene differ by a level across
  * the whole picture, and the verdict can only ever be a tolerance. The client pins that delta to 1
  * (see {@code ClientPlatform#pinRenderTickDelta}), so the fraction stops being an input and the
@@ -96,7 +96,7 @@ public final class ScreenshotBaselines {
    */
   public static Result compare(String loader, Path capturesDir, Path activeDir, boolean update)
       throws IOException {
-    return compare(loader, capturesDir, activeDir, update, Set.of());
+    return compare(loader, capturesDir, activeDir, update, Set.of(), java.util.Map.of(), true);
   }
 
   /**
@@ -111,7 +111,7 @@ public final class ScreenshotBaselines {
   public static Result compare(
       String loader, Path capturesDir, Path activeDir, boolean update, Set<String> only)
       throws IOException {
-    return compare(loader, capturesDir, activeDir, update, only, java.util.Map.of());
+    return compare(loader, capturesDir, activeDir, update, only, java.util.Map.of(), true);
   }
 
   /**
@@ -129,6 +129,26 @@ public final class ScreenshotBaselines {
       boolean update,
       Set<String> only,
       java.util.Map<String, String> classes)
+      throws IOException {
+    return compare(loader, capturesDir, activeDir, update, only, classes, true);
+  }
+
+  /**
+   * As above, with {@code writeMissing} deciding whether a capture that has no baseline is written
+   * into the tree before it is reported.
+   *
+   * <p>A report pass sets it false: it says what differs and never invents a baseline. The caller
+   * that has confirmed the pictures - a re-baseline, the applying task, or the second pass of a
+   * local two-pass run - is the one that writes them.
+   */
+  public static Result compare(
+      String loader,
+      Path capturesDir,
+      Path activeDir,
+      boolean update,
+      Set<String> only,
+      java.util.Map<String, String> classes,
+      boolean writeMissing)
       throws IOException {
     List<String> failures = new ArrayList<>();
     List<String> written = new ArrayList<>();
@@ -180,15 +200,18 @@ public final class ScreenshotBaselines {
         continue;
       }
       if (!Files.exists(baseline)) {
-        copy(capture, baseline);
+        if (writeMissing) {
+          copy(capture, baseline);
+        }
         failures.add(
             "no baseline for "
                 + loader
                 + "/"
                 + fileName
-                + " — wrote "
-                + baseline
-                + ", review it and commit it (or re-run with -Pminecheck.screenshots.update=true)");
+                + (writeMissing
+                    ? " — wrote " + baseline + ", review it and commit it"
+                    : " — not written, a report pass never invents a baseline")
+                + " (or re-run with -Pminecheck.screenshots.update=true)");
         continue;
       }
       byte[] actual = Files.readAllBytes(capture);

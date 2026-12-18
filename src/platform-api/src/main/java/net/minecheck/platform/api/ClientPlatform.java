@@ -214,12 +214,12 @@ public interface ClientPlatform {
   PlayerInfo getPlayer();
 
   /**
-   * Set the camera rotation. Pitch: {@code 90} = straight down, {@code -90} = straight up, {@code
-   * 0} = horizon. Yaw: {@code 0} = south, positive toward west (vanilla convention).
+   * Set the player's look rotation. Pitch: {@code 90} = straight down, {@code -90} = straight up,
+   * {@code 0} = horizon. Yaw: {@code 0} = south, positive toward west (vanilla convention).
    */
   void setLook(float pitch, float yaw);
 
-  /** Point the camera at the given world position (eye-to-target). */
+  /** Point the player at the given world position (eye-to-target). */
   void lookAt(double x, double y, double z);
 
   /**
@@ -379,12 +379,12 @@ public interface ClientPlatform {
    * Draw every frame at a render delta of 1 instead of the wall-clock fraction into the tick.
    *
    * <p>The client renders at {@code previous + (current - previous) * delta}, so that fraction
-   * decides the sun angle, the lightmap that modulates every lit pixel, the camera's interpolated
-   * pose and any animated model in a capture. Even with the clock pinned and the camera at rest,
-   * two frames of the same scene differ by a level across the picture and by more on the texture
-   * edges that straddle a rounding step — which is why a baseline verdict could only ever be a
-   * tolerance. Pinning the delta makes the frame a function of the script alone, so the verdict is
-   * exact bytes.
+   * decides the sun angle, the lightmap that modulates every lit pixel, the interpolated view and
+   * any animated model in a capture. Even with the clock pinned and the view at rest, two frames of
+   * the same scene differ by a level across the picture and by more on the texture edges that
+   * straddle a rounding step — which is why a baseline verdict could only ever be a tolerance.
+   * Pinning the delta makes the frame a function of the script alone, so the verdict is exact
+   * bytes.
    *
    * <p>Applied once; implementations must be idempotent, and may do nothing when the client cannot
    * be reached (no render loop), in which case captures keep the vanilla fraction. Called from the
@@ -393,65 +393,13 @@ public interface ClientPlatform {
   default void pinRenderTickDelta() {}
 
   /**
-   * The sentence every capture fails with while {@code restoreVanillaCamera} is on. One constant so
-   * the loaders, the Lua error and the docs cannot drift apart.
+   * Publish a progress sample for the game-window overlay. Called from the script's coroutine
+   * thread; the overlay reads the newest sample on the render thread, so this is cheap and never
+   * blocks. The default stores it in the shared {@link ProgressState}.
    */
-  String SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA =
-      "screenshots are unavailable: the vanilla camera is in effect (restoreVanillaCamera = true)";
-
-  /**
-   * Tell the platform whether the run asked for the vanilla camera ({@code restoreVanillaCamera}),
-   * read once from the config before the engine starts.
-   *
-   * <p>When {@code restored} is true the client is left exactly as a player without Minecheck would
-   * have it: {@link #pinRenderTickDelta()} becomes a no-op and {@link
-   * #requestScreenshot(ScreenshotRequest)} fails every request with {@link
-   * #SCREENSHOTS_UNAVAILABLE_VANILLA_CAMERA} instead of reading a frame. Everything else — world
-   * entry, input, commands, assertions — is unaffected. The switch exists for a setup where another
-   * mod core-mods the camera or the renderer and conflicts with Minecheck's injections; it turns a
-   * crash into a configuration choice.
-   *
-   * <p>Called before any script action can run, so a platform may cache it.
-   */
-  default void setVanillaCameraRestored(boolean restored) {}
-
-  /**
-   * The camera, or {@link CameraPlatform#NONE} when this platform has none. A client whose {@code
-   * cameraMode} is {@code off} answers {@link CameraPlatform#NONE} as well, so a caller asks "is it
-   * active" rather than branching on the mode first.
-   */
-  default CameraPlatform camera() {
-    return CameraPlatform.NONE;
+  default void setProgress(ProgressSnapshot snapshot) {
+    ProgressState.set(snapshot);
   }
-
-  /**
-   * Attach the run's window (see {@link ViewWindow}) — {@code viewWindow} was on and one was
-   * opened, so this is the run's single surface. The platform pushes frames to it from {@link
-   * #pumpViewWindow()} and routes its keys to {@link #virtualKey(int, boolean)}; a window is never
-   * required for a run to work.
-   */
-  default void setViewWindow(ViewWindow window) {}
-
-  /**
-   * Push the client's latest frame to the attached view window, if there is one. Called once per
-   * client tick from the loader entrypoint, next to {@link #pinRenderTickDelta()}.
-   *
-   * <p>Must be cheap when nothing is attached (a field read) and must never throw: a frame for a
-   * human to watch cannot be allowed to fail a run. Implementations read at a reduced rate and
-   * simply skip ticks — the window shows the newest frame it was given.
-   */
-  default void pumpViewWindow() {}
-
-  /**
-   * Dispatch a key typed into the view window, as {@link ViewWindow.KeySink} defines it: {@code
-   * glfwKey} is a GLFW key code, {@code down} a press or a release.
-   *
-   * <p>The platform sends it through its own virtual keyboard — the same handler a real keypress
-   * reaches — but does <em>not</em> mark it with {@link InjectedInput}: this is the human typing at
-   * the run's one window, so it drives whatever view that window is drawing, exactly as the
-   * keyboard would. Called from the AWT event thread.
-   */
-  default void virtualKey(int glfwKey, boolean down) {}
 
   /**
    * Queue a capture of the client's next rendered frame. The platform schedules the GL readback on
@@ -461,9 +409,10 @@ public interface ClientPlatform {
    *
    * <p>Never blocks and never captures on the calling thread: this is called once per tick by the
    * {@code captureScreenshot} action while it yields, so a platform that needs another tick (for
-   * example to let a window resize apply) simply leaves the request queued and is asked again. A
-   * change that has to be in the picture — chat emptied out of the HUD — needs a rendered frame
-   * rather than a tick, since the client ticks more than once per frame when it falls behind.
+   * example to let a chat clear wait for the next drawn frame) simply leaves the request queued and
+   * is asked again. A change that has to be in the picture — chat emptied out of the HUD — needs a
+   * rendered frame rather than a tick, since the client ticks more than once per frame when it
+   * falls behind.
    *
    * <p>The default fails the request rather than doing nothing, so a platform without a screenshot
    * implementation surfaces as a clear Lua error instead of a file that never appears.

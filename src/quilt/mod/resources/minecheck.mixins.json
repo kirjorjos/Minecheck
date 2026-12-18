@@ -1,3 +1,4 @@
+//? if 1.18.2 || 1.19 || 1.19.2 || 1.19.3 || 1.19.4 || 1.20.1 || 1.20.4 || 1.21 || 1.21.1 || 1.21.4 {
 {
   "required": true,
   "minVersion": "0.8",
@@ -7,13 +8,14 @@
     "ServerPacingMixin"
   ],
   "client": [
-    "ClientMainMixin",
     "WindowMixin",
-    "SoundEngineMixin",
-    "MouseScrollMixin",
-    "InputMixin"
+    "MouseMixin",
+    "KeyboardMixin",
+    "FramebufferMixin",
+    "SoundEngineMixin"
   ],
   "injectors": {
     "defaultRequire": 1
   }
 }
+//?}

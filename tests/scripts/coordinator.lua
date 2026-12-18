@@ -35,6 +35,12 @@ end
 runPhase("create world", function()
   local c = minecheck.client.createWorld({ name = "minecheck_world" })
   if not c then
+    -- A client whose title screen is still finishing can drop the first world-entry request, and
+    -- the platform reports that as a plain false rather than an error. Ask once more before
+    -- calling the run broken: a world that comes up on the second ask is a slow boot, not a bug.
+    c = minecheck.client.createWorld({ name = "minecheck_world" })
+  end
+  if not c then
     minecheck.fail("createWorld failed")
   end
 
@@ -61,6 +67,12 @@ runPhase("join+leave server", function()
   if not j then
     minecheck.fail("joinServer failed")
   end
+  -- Leaving as soon as joinServer returns can beat the server's waitForPlayer poll, which then sees
+  -- nobody and fails the run; wait for the server to confirm it saw this player (#504). The server
+  -- gives up on the join after 180 s, so a missing cue fails shortly after that rather than at the
+  -- default timeout.
+  local seen = minecheck.waitForPacket("server-saw-join", 200)
+  minecheck.expect(seen ~= false, "the server saw the player join")
 end)
 
 minecheck.client.quit()

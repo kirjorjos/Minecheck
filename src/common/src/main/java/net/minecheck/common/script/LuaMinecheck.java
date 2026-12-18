@@ -14,6 +14,7 @@ import net.minecheck.common.checkpoint.CheckpointException;
 import net.minecheck.common.checkpoint.CheckpointOps;
 import net.minecheck.common.checkpoint.Region;
 import net.minecheck.common.config.ConfigData;
+import net.minecheck.common.config.GameWindowPolicy;
 import net.minecheck.common.live.LiveConnection;
 import net.minecheck.common.live.LiveException;
 import net.minecheck.common.live.LiveListener;
@@ -136,6 +137,9 @@ public final class LuaMinecheck {
     clientSide.set("leaveWorld", new LeaveWorld());
     clientSide.set("disconnect", new Disconnect());
     clientSide.set("quit", new Quit());
+    // A process that dies at the call, for a suite that tests what survives a death.
+    clientSide.set("crash", new Crash(false));
+    serverSide.set("crash", new Crash(true));
 
     // Assertions / result reporting (both sides: a result is a result wherever it was measured)
     minecheck.set("expect", new Expect());
@@ -231,13 +235,6 @@ public final class LuaMinecheck {
     clientSide.set("captureFrame", new CaptureFrame());
     clientSide.set("saveScreenshot", new SaveScreenshot());
 
-    // Camera (client) - a flagged feature of this mod, installed only when config.json asks.
-    clientSide.set("cameraMode", new CameraModeAction());
-    clientSide.set("cameraToggle", new CameraToggleAction());
-    clientSide.set("isCameraActive", new IsCameraActiveAction());
-    clientSide.set("cameraPose", new CameraPoseAction());
-    clientSide.set("cameraMove", new CameraMoveAction());
-
     // Recipe viewers (soft dependencies: EMI / JEI / ...) - a client draws the screens these read.
     clientSide.set("recipeViewer", new RecipeViewerInfo());
     clientSide.set("getRecipeSlots", new GetRecipeSlots());
@@ -270,6 +267,16 @@ public final class LuaMinecheck {
     minecheck.set("bytes", new Bytes());
     minecheck.set("int64", new Int64());
     minecheck.set("reader", new Reader());
+
+    // Files: what a mod left on disk outside the world, relative to this side's game directory.
+    LuaTable files = new LuaTable();
+    files.set("exists", new FileExists());
+    files.set("read", new FileRead());
+    files.set("write", new FileWrite());
+    files.set("list", new FileList());
+    files.set("sha256", new FileSha256());
+    files.set("delete", new FileDelete());
+    minecheck.set("files", files);
 
     // Live session: a script-owned loopback socket, plus the builtin served breakpoint on top.
     minecheck.set("listen", new Listen());
@@ -1011,6 +1018,63 @@ public final class LuaMinecheck {
     }
   }
 
+  /**
+   * minecheck.server.crash([reason]) / minecheck.client.crash([reason]) -> nil
+   *
+   * <p>Ends a process the way a dying game does, so a suite can test what survives one: the run
+   * stops at the call, with a non-zero exit code and no {@code run-result.json} behind it (a run
+   * that died has no verdict), after one line a driver can tell from a real crash — {@code
+   * Minecheck: intentional crash: <reason>}.
+   *
+   * <p>{@code minecheck.client.crash} halts the client. {@code minecheck.server.crash} halts a
+   * dedicated server running this script, and on a client it kills the dedicated server that client
+   * staged and started, so a client-side suite can end a boot before it ever reaches {@code Done} —
+   * the shape a boot-recovery mod is tested in.
+   *
+   * <p>Called after the run has already finished it does nothing: a shutdown in progress is not
+   * something to fake a crash over, and a verdict already written stands.
+   */
+  private final class Crash extends VarArgFunction {
+    private final boolean server;
+
+    Crash(boolean server) {
+      this.server = server;
+    }
+
+    @Override
+    public Varargs invoke(Varargs args) {
+      String reason = args.optjstring(1, server ? "server" : "client");
+      if (engine != null && engine.isFinished()) {
+        return LuaValue.NIL;
+      }
+      if (server && client != null) {
+        if (dedicatedServer == null || !dedicatedServer.running()) {
+          throw new LuaError(
+              "server.crash: this run has no running dedicated server staged; startServer it first");
+        }
+        crashLine(reason);
+        // Forcibly: a boot that is stopped politely would save and shut down cleanly, which is the
+        // one thing a crash has to not do.
+        dedicatedServer.kill();
+        return LuaValue.NIL;
+      }
+      if (!server && services.dedicatedServer()) {
+        throw new LuaError("client-only function called on dedicated server");
+      }
+      crashLine(reason);
+      // halt, not exit: shutdown hooks would run on the way out and could write the verdict that
+      // this call exists to leave unwritten.
+      Runtime.getRuntime().halt(1);
+      return LuaValue.NIL;
+    }
+  }
+
+  /** The one line that tells an intentional crash apart from a real one. */
+  private static void crashLine(String reason) {
+    System.out.println("Minecheck: intentional crash: " + reason);
+    System.out.flush();
+  }
+
   /** minecheck.quit() -> nil (shuts down the client) */
   private final class Quit extends VarArgFunction {
     @Override
@@ -1668,11 +1732,41 @@ public final class LuaMinecheck {
   }
 
   private static boolean atLeast113(String version) {
+    return atLeast(version, 1, 13);
+  }
+
+  private static boolean atLeast(String version, int wantedMajor, int wantedMinor) {
     try {
       String[] parts = version.split("\\.");
       int major = Integer.parseInt(parts[0]);
       int minor = parts.length > 1 ? Integer.parseInt(parts[1]) : 0;
-      return major > 1 || (major == 1 && minor >= 13);
+      return major > wantedMajor || (major == wantedMajor && minor >= wantedMinor);
+    } catch (RuntimeException e) {
+      return true;
+    }
+  }
+
+  /**
+   * True from 1.21.6 on: a sign save is only accepted from the player the server let edit the sign,
+   * so the harness has to click the block (the block-use path sets that grant) instead of opening
+   * the editor client-side. Earlier lines have no such check.
+   */
+  private static boolean needsSignGrant(String version) {
+    try {
+      String[] parts = version.split("\\.");
+      int major = Integer.parseInt(parts[0]);
+      if (major > 1) {
+        return true;
+      }
+      if (major != 1 || parts.length < 2) {
+        return false;
+      }
+      int minor = Integer.parseInt(parts[1]);
+      if (minor != 21) {
+        return false;
+      }
+      int patch = parts.length > 2 ? Integer.parseInt(parts[2]) : 0;
+      return patch >= 6;
     } catch (RuntimeException e) {
       return true;
     }
@@ -1886,8 +1980,12 @@ public final class LuaMinecheck {
   private boolean placeRegionDirect(Region region, byte[] structure) {
     try {
       // A structure payload omits air, so without clearing first a block a test added would survive
-      // the restore. Air is part of the ideal state.
-      if (atLeast113(services.minecraftVersion())) {
+      // the restore. Air is part of the ideal state. 1.7.10 and 1.8 place through
+      // LegacyStructureNbt,
+      // which writes the blocks a payload leaves out back out as air; the template everything since
+      // applies skips them, so a 1.9 to 1.12 region has to be cleared as well.
+      String version = services.minecraftVersion();
+      if (atLeast(version, 1, 9)) {
         runCheckpointCommand(
             "fill "
                 + region.minX()
@@ -1902,7 +2000,16 @@ public final class LuaMinecheck {
                 + " "
                 + region.maxZ()
                 + " minecraft:air");
-        sleepTicks(1);
+        if (atLeast113(version)) {
+          sleepTicks(1);
+        } else {
+          // A legacy client sends the command to its integrated server as a chat packet, so the
+          // clear lands a tick or two later: wait for the region to read back clear rather than
+          // assuming one tick covered it.
+          for (int attempt = 0; attempt < 40 && !regionIsClear(region); attempt++) {
+            sleepTicks(1);
+          }
+        }
       }
       return client != null
           ? client.placeStructure(region.minX(), region.minY(), region.minZ(), structure)
@@ -1911,6 +2018,25 @@ public final class LuaMinecheck {
       LOG.log(java.util.logging.Level.WARNING, "Minecheck: direct structure placement failed", e);
       return false;
     }
+  }
+
+  /** Whether every block in {@code region} reads back as air. */
+  private boolean regionIsClear(Region region) {
+    if (client == null) {
+      return true;
+    }
+    for (int x = region.minX(); x <= region.maxX(); x++) {
+      for (int y = region.minY(); y <= region.maxY(); y++) {
+        for (int z = region.minZ(); z <= region.maxZ(); z++) {
+          net.minecheck.platform.api.BlockInfo info =
+              client.getBlock(new net.minecheck.platform.api.BlockPosition(x, y, z));
+          if (info == null || !"minecraft:air".equals(info.id())) {
+            return false;
+          }
+        }
+      }
+    }
+    return true;
   }
 
   private boolean configureStructure(
@@ -2443,12 +2569,13 @@ public final class LuaMinecheck {
    * on either side. {@code nil} when the position is not loaded on the server, or when this client
    * hosts no world to read (a client on somebody else's server owns none of its data).
    *
-   * <p>{@code dimension} is the dimension id to read in ({@code "minecraft:the_nether"}, {@code
-   * "compactmachines:room_..."}): a scene standing inside a machine's room reads that machine with
-   * {@code minecheck.client.getBlockData(pos, minecheck.client.getPlayer().dimension)}, because a
-   * position in another dimension is air to the overworld — same coordinates, different blocks.
-   * Omitted or {@code nil} reads the overworld, which is where every position meant before this
-   * argument existed. {@code nil} when that dimension is not loaded.
+   * <p>{@code dimension} is the dimension id to read in ({@code "minecraft:the_nether"}, or any id
+   * the server has loaded, a modded one included): a scene reads a position in the dimension it
+   * stands in with {@code minecheck.client.getBlockData(pos,
+   * minecheck.client.getPlayer().dimension)}, because a position in another dimension is air to the
+   * overworld — same coordinates, different blocks. Omitted or {@code nil} reads the overworld,
+   * which is where every position meant before this argument existed. {@code nil} when that
+   * dimension is not loaded.
    */
   private final class GetBlockData extends VarArgFunction {
     @Override
@@ -2591,6 +2718,23 @@ public final class LuaMinecheck {
      */
     private static final long AIM_GRACE_MILLIS = 5_000;
 
+    /**
+     * How long the sign's server-side click is given to open the editor before the harness opens
+     * the client-side one itself. A local server answers well inside this; the fallback is for
+     * lines whose block-use path never reaches the editor.
+     */
+    private static final long SIGN_FALLBACK_MILLIS = 3_000;
+
+    /**
+     * How long the sign click waits for the crosshair to land on the sign. Its thin shape sits in
+     * the middle of the block, so a click made in the same breath as the rotation can miss it and
+     * land on whatever stands behind; the wait is the same one the container screens use.
+     */
+    private static final long SIGN_AIM_GRACE_MILLIS = 2_000;
+
+    /** How often the sign use is retried while its editor has not arrived. */
+    private static final long SIGN_RETRY_MILLIS = 750;
+
     @Override
     public Varargs invoke(Varargs args) {
       requireClient();
@@ -2604,6 +2748,12 @@ public final class LuaMinecheck {
       Integer aimY = null;
       Integer aimZ = null;
       long aimDeadline = 0;
+      // The sign whose click was sent, and when to open its editor client-side if nothing arrived.
+      Integer signX = null;
+      Integer signY = null;
+      Integer signZ = null;
+      long signFallbackAt = 0;
+      long nextSignClickAt = 0;
       try {
         while (true) {
           if (!initiated) {
@@ -2612,23 +2762,36 @@ public final class LuaMinecheck {
               globals.yield(LuaValue.NIL);
               client.keyUp("key.inventory");
             } else if (id.equals("sign")) {
-              // A sign's editor is opened by the client itself: the block-use path does not reach
-              // it
-              // on every version, so asking for the screen directly is what keeps one script
-              // working
-              // across the lines. `clicked` stays true so the loop below never synthesizes a click.
               if (pos.isnil()) {
                 return LuaValue.FALSE;
               }
               double[] p = parsePos(pos);
-              aimX = (int) Math.floor(p[0]);
-              aimY = (int) Math.floor(p[1]);
-              aimZ = (int) Math.floor(p[2]);
-              if (!client.openSignEditor(
-                  new net.minecheck.platform.api.BlockPosition(aimX, aimY, aimZ))) {
-                return LuaValue.FALSE;
+              signX = (int) Math.floor(p[0]);
+              signY = (int) Math.floor(p[1]);
+              signZ = (int) Math.floor(p[2]);
+              if (!needsSignGrant(services.minecraftVersion())) {
+                // Before 1.21.11 the client's own editor saves fine; opening it directly keeps
+                // the old behavior on lines that have no server-side grant to set.
+                if (!client.openSignEditor(
+                    new net.minecheck.platform.api.BlockPosition(signX, signY, signZ))) {
+                  return LuaValue.FALSE;
+                }
+                clicked = true;
+                signX = null;
+              } else {
+                // Click the sign first: the server only accepts a save from the player it let edit
+                // the sign, and that grant is what the block-use path sets. The client-side screen
+                // never tells the server. A line whose use path does not reach the editor gets the
+                // screen opened by the fallback below. Aim at the block's centre, not its corner:
+                // a sign's thin shape sits in the middle of the block, and a corner ray slips past
+                // it onto whatever stands behind. The click is left to the loop below, so it waits
+                // for the crosshair to land on the sign like the container clicks do.
+                aimX = signX;
+                aimY = signY;
+                aimZ = signZ;
+                aimDeadline = Math.min(deadline, clock.getAsLong() + SIGN_AIM_GRACE_MILLIS);
+                client.lookAt(p[0] + 0.5, p[1] + 0.5, p[2] + 0.5);
               }
-              clicked = true;
             } else if (!pos.isnil()) {
               double[] p = parsePos(pos);
               aimX = (int) Math.floor(p[0]);
@@ -2647,6 +2810,27 @@ public final class LuaMinecheck {
               && aimReadyToClick(aimX, aimY, aimZ, aimDeadline)) {
             onClientThread(() -> client.useItemOnTarget());
             clicked = true;
+            if (id.equals("sign")) {
+              signFallbackAt = clock.getAsLong() + SIGN_FALLBACK_MILLIS;
+              nextSignClickAt = clock.getAsLong() + SIGN_RETRY_MILLIS;
+            }
+          }
+          if (id.equals("sign")
+              && clicked
+              && signX != null
+              && clock.getAsLong() < signFallbackAt
+              && clock.getAsLong() >= nextSignClickAt) {
+            // A dropped use (the server still awaiting a teleport, a click that raced the
+            // rotation) leaves no screen behind; ask again until the fallback opens one.
+            onClientThread(() -> client.useItemOnTarget());
+            nextSignClickAt = clock.getAsLong() + SIGN_RETRY_MILLIS;
+          }
+          if (id.equals("sign") && clicked && signX != null && clock.getAsLong() > signFallbackAt) {
+            if (!client.openSignEditor(
+                new net.minecheck.platform.api.BlockPosition(signX, signY, signZ))) {
+              return LuaValue.FALSE;
+            }
+            signX = null;
           }
           if (clock.getAsLong() > deadline) {
             return LuaValue.FALSE;
@@ -3372,8 +3556,8 @@ public final class LuaMinecheck {
               config.screenshotHeight());
       try {
         while (true) {
-          // Re-asked every tick while queued: a platform that has to resize the window first leaves
-          // the request queued and captures on the next tick, when the new size has been applied.
+          // Re-asked every tick while queued: a capture waiting for the chat to clear or for the
+          // next drawn frame leaves the request queued and is asked again on the next tick.
           if (request.state() == net.minecheck.platform.api.ScreenshotRequest.State.QUEUED) {
             client.requestScreenshot(request);
           }
@@ -3620,6 +3804,168 @@ public final class LuaMinecheck {
               config.screenshotHeight(),
               guiScale);
       return awaitRequest("saveScreenshot", client::writeFrame, request, args.arg(3), false);
+    }
+  }
+
+  /**
+   * The game directory of the side this script is running on: the root {@code minecheck.files}
+   * resolves against.
+   *
+   * <p>Every loader keeps its config at {@code <gameDir>/config}, so the config directory's parent
+   * is that root, and on a dedicated server it is the server's own run directory — the two sides
+   * never share one, which is why a suite that needs both takes a reading on each.
+   */
+  private Path gameDir(String action) {
+    net.minecheck.platform.api.ConfigDirProvider config = services.configDir();
+    Path dir = config == null ? null : config.getConfigDirectory();
+    Path parent = dir == null ? null : dir.toAbsolutePath().normalize().getParent();
+    if (parent == null) {
+      throw new LuaError(action + ": this side has no game directory to resolve a path against");
+    }
+    return parent;
+  }
+
+  /**
+   * Resolves a {@code minecheck.files} argument against the game directory.
+   *
+   * <p>A relative path is the whole point — a suite asserts on the folder a mod manages — so an
+   * absolute one, or one that climbs out with {@code ..}, is refused with an error instead of
+   * quietly reading something the script never meant to touch.
+   */
+  private Path filePath(String action, Varargs args) {
+    Path root = gameDir(action);
+    String path = args.checkjstring(1).trim();
+    if (path.isEmpty()) {
+      throw new LuaError(action + ": the path must not be blank");
+    }
+    Path resolved = root.resolve(path).normalize();
+    if (!resolved.startsWith(root)) {
+      throw new LuaError(
+          action + ": '" + path + "' is outside this side's game directory (" + root + ")");
+    }
+    return resolved;
+  }
+
+  /** {@code nil, reason} — the shape every failing {@code minecheck.files} read answers with. */
+  private static Varargs nilReason(String reason) {
+    return LuaValue.varargsOf(LuaValue.NIL, LuaValue.valueOf(reason));
+  }
+
+  /** minecheck.files.exists(path) -> boolean */
+  private final class FileExists extends VarArgFunction {
+    @Override
+    public Varargs invoke(Varargs args) {
+      return LuaValue.valueOf(java.nio.file.Files.exists(filePath("files.exists", args)));
+    }
+  }
+
+  /**
+   * minecheck.files.read(path) -> string, or nil plus a reason
+   *
+   * <p>UTF-8, so a journal or a JSON file reads back as the text that was written.
+   */
+  private final class FileRead extends VarArgFunction {
+    @Override
+    public Varargs invoke(Varargs args) {
+      Path path = filePath("files.read", args);
+      try {
+        return LuaValue.valueOf(
+            java.nio.file.Files.readString(path, java.nio.charset.StandardCharsets.UTF_8));
+      } catch (IOException e) {
+        return nilReason(String.valueOf(e));
+      }
+    }
+  }
+
+  /**
+   * minecheck.files.write(path, text) -> true, or nil plus a reason
+   *
+   * <p>Missing parent directories are created, so a suite can build the fixture it then checks the
+   * mod against without staging the whole tree from Gradle first.
+   */
+  private final class FileWrite extends VarArgFunction {
+    @Override
+    public Varargs invoke(Varargs args) {
+      Path path = filePath("files.write", args);
+      String text = args.checkjstring(2);
+      try {
+        Path parent = path.getParent();
+        if (parent != null) {
+          java.nio.file.Files.createDirectories(parent);
+        }
+        java.nio.file.Files.writeString(path, text, java.nio.charset.StandardCharsets.UTF_8);
+        return LuaValue.TRUE;
+      } catch (IOException e) {
+        return nilReason(String.valueOf(e));
+      }
+    }
+  }
+
+  /**
+   * minecheck.files.list(path) -> array of {@code { name, size, mtime }}, or nil plus a reason
+   *
+   * <p>One entry per child, in the order the filesystem lists them (`mtime` in seconds). A suite
+   * that cares about order sorts the table itself.
+   */
+  private final class FileList extends VarArgFunction {
+    @Override
+    public Varargs invoke(Varargs args) {
+      Path path = filePath("files.list", args);
+      if (!java.nio.file.Files.isDirectory(path)) {
+        return nilReason("not a directory: " + path);
+      }
+      LuaTable out = new LuaTable();
+      int index = 1;
+      try (java.util.stream.Stream<Path> children = java.nio.file.Files.list(path)) {
+        for (java.util.Iterator<Path> it = children.iterator(); it.hasNext(); ) {
+          Path child = it.next();
+          LuaTable entry = new LuaTable();
+          entry.set("name", child.getFileName().toString());
+          entry.set(
+              "size",
+              LuaValue.valueOf(
+                  java.nio.file.Files.isDirectory(child) ? 0L : java.nio.file.Files.size(child)));
+          entry.set(
+              "mtime",
+              LuaValue.valueOf(java.nio.file.Files.getLastModifiedTime(child).toMillis() / 1000L));
+          out.set(index++, entry);
+        }
+      } catch (IOException e) {
+        return nilReason(String.valueOf(e));
+      }
+      return out;
+    }
+  }
+
+  /** minecheck.files.sha256(path) -> hex string, or nil plus a reason */
+  private final class FileSha256 extends VarArgFunction {
+    @Override
+    public Varargs invoke(Varargs args) {
+      Path path = filePath("files.sha256", args);
+      try {
+        return LuaValue.valueOf(
+            net.minecheck.common.screenshot.Digests.sha256(java.nio.file.Files.readAllBytes(path)));
+      } catch (IOException e) {
+        return nilReason(String.valueOf(e));
+      }
+    }
+  }
+
+  /**
+   * minecheck.files.delete(path) -> boolean
+   *
+   * <p>A directory has to be empty, as {@code Files.deleteIfExists} requires: a suite that means to
+   * wipe a tree deletes what it listed, so a stray file is not silently thrown away with it.
+   */
+  private final class FileDelete extends VarArgFunction {
+    @Override
+    public Varargs invoke(Varargs args) {
+      Path path = filePath("files.delete", args);
+      try {
+        return LuaValue.valueOf(java.nio.file.Files.deleteIfExists(path));
+      } catch (IOException e) {
+        return LuaValue.FALSE;
+      }
     }
   }
 
@@ -3905,7 +4251,14 @@ public final class LuaMinecheck {
       String cmd = args.arg1().checkjstring();
       LuaTable t = new LuaTable();
       try {
-        if (server != null) {
+        // A client publishes a server platform too - it answers its integrated server's queries -
+        // so `server != null` alone does not mean a console exists. On a client joined to a
+        // dedicated server there is no MinecraftServer at all, and the console call throws
+        // "MinecraftServer not available yet": the client script died there and the server it was
+        // driving was left waiting for cues that never came. Only a dedicated server has a console;
+        // a client sends the command as its player, which its platform routes to the world it is
+        // in.
+        if (server != null && services.dedicatedServer()) {
           // The verdict has to be on disk before the server is told to go: its stop saves the world
           // and then exits the JVM, which can beat the write the engine does when the script
           // returns, and the harness then has a server that exited with no result to read.
@@ -4668,7 +5021,7 @@ public final class LuaMinecheck {
     if (!tickClock.bound()) {
       throw new LuaError(action + ": this loader has no tick gate, so the clock cannot be owned");
     }
-    if (requireLive && !tickClock.running()) {
+    if (requireLive && !tickClock.running() && !tickClock.paused()) {
       throw new LuaError(
           action
               + ": no server tick has run in this process — the tick clock belongs to the server,"
@@ -4912,132 +5265,13 @@ public final class LuaMinecheck {
       t.set("screenshotGuiScale", config.screenshotGuiScale());
       t.set("screenshotScale", config.screenshotScale());
       t.set("screenshotChatVisible", LuaValue.valueOf(config.screenshotChatVisible()));
-      t.set("viewWindow", LuaValue.valueOf(config.viewWindow()));
-      t.set("restoreVanillaCamera", LuaValue.valueOf(config.restoreVanillaCamera()));
-      t.set("cameraMode", config.effectiveCameraMode().jsonName());
-      t.set("cameraHorizontalSpeed", config.cameraHorizontalSpeed());
-      t.set("cameraVerticalSpeed", config.cameraVerticalSpeed());
-      t.set("cameraIgnoreAll", LuaValue.valueOf(config.cameraIgnoreAll()));
-      t.set("cameraInteractionMode", config.cameraInteractionMode().name());
-      t.set("cameraShowPlayer", LuaValue.valueOf(config.cameraShowPlayer()));
-      t.set("cameraFullBright", LuaValue.valueOf(config.cameraFullBright()));
-      t.set("cameraDisableOnDamage", LuaValue.valueOf(config.cameraDisableOnDamage()));
-      t.set("cameraFreezePlayer", LuaValue.valueOf(config.cameraFreezePlayer()));
-      t.set("cameraNotifications", LuaValue.valueOf(config.cameraNotifications()));
+      t.set(
+          "viewWindow",
+          LuaValue.valueOf(
+              services.client() != null
+                  ? GameWindowPolicy.visible(services.configDir().getConfigDirectory())
+                  : config.viewWindow()));
       return t;
-    }
-  }
-
-  /**
-   * minecheck.client.cameraMode() -> string
-   *
-   * <p>The effective mode — {@code "off"} whenever {@code restoreVanillaCamera} is on, whatever the
-   * file's {@code cameraMode} says. Readable in every mode, {@code off} included, because a
-   * script's first question is what it is allowed to do; this is the one camera action that does
-   * not raise while the camera is disabled.
-   */
-  private final class CameraModeAction extends VarArgFunction {
-    @Override
-    public Varargs invoke(Varargs args) {
-      return LuaValue.valueOf(config.effectiveCameraMode().jsonName());
-    }
-  }
-
-  /**
-   * The camera, raising for a server script and for a camera the config did not install.
-   *
-   * <p>{@code cameraMode} is the one camera action that answers while the camera is off; the rest
-   * need one, because "the camera did nothing" and "the camera does not exist" are different
-   * answers and a script should not have to guess which it got.
-   */
-  private net.minecheck.platform.api.CameraPlatform camera() {
-    requireClient();
-    net.minecheck.platform.api.CameraPlatform camera = client.camera();
-    if (!camera.installed()) {
-      throw new LuaError(
-          "the camera is off (set cameraMode to \"assist\" or \"fullControl\" in config.json)");
-    }
-    return camera;
-  }
-
-  /**
-   * minecheck.client.cameraToggle([active]) -> boolean
-   *
-   * <p>Attach or detach the camera: with no argument it flips the current state, with a boolean it
-   * makes the camera match, so {@code cameraToggle(true)} is idempotent. Returns whether the camera
-   * is attached afterwards.
-   *
-   * <p>Lua may always toggle. The human's own toggle key is a different rule — it works only when
-   * human input is enabled — and the platform enforces it, not this action.
-   */
-  private final class CameraToggleAction extends VarArgFunction {
-    @Override
-    public Varargs invoke(Varargs args) {
-      net.minecheck.platform.api.CameraPlatform camera = camera();
-      boolean wanted = args.arg(1).isnil() ? !camera.active() : args.arg(1).checkboolean();
-      if (wanted != camera.active()) {
-        camera.toggle();
-      }
-      return LuaValue.valueOf(camera.active());
-    }
-  }
-
-  /** minecheck.isCameraActive() -> boolean: whether the camera is the client's viewpoint. */
-  private final class IsCameraActiveAction extends VarArgFunction {
-    @Override
-    public Varargs invoke(Varargs args) {
-      return LuaValue.valueOf(camera().active());
-    }
-  }
-
-  /**
-   * minecheck.client.cameraPose() -> table / nil
-   *
-   * <p>{@code {x, y, z, yaw, pitch}} in world coordinates and degrees, or {@code nil} while the
-   * camera is detached. The table is a fresh copy every call, so mutating it moves nothing.
-   */
-  private final class CameraPoseAction extends VarArgFunction {
-    @Override
-    public Varargs invoke(Varargs args) {
-      net.minecheck.platform.api.CameraPlatform.State pose = camera().pose();
-      if (pose == null) {
-        return LuaValue.NIL;
-      }
-      LuaTable table = new LuaTable();
-      table.set("x", pose.x());
-      table.set("y", pose.y());
-      table.set("z", pose.z());
-      table.set("yaw", pose.yaw());
-      table.set("pitch", pose.pitch());
-      return table;
-    }
-  }
-
-  /**
-   * minecheck.client.cameraMove(forward, up, right) -> boolean
-   *
-   * <p>Moves the camera along its own basis: {@code forward} along the yaw-only look direction,
-   * {@code up} along world Y, {@code right} along that forward turned 90 degrees. The vertical
-   * amount is a world offset rather than pitch-relative because the flight model always flies
-   * horizontally. Returns whether the camera is attached.
-   */
-  private final class CameraMoveAction extends VarArgFunction {
-    @Override
-    public Varargs invoke(Varargs args) {
-      net.minecheck.platform.api.CameraPlatform camera = camera();
-      double forward = finite(args.arg(1), "forward");
-      double up = finite(args.arg(2), "up");
-      double right = finite(args.arg(3), "right");
-      camera.move(forward, up, right);
-      return LuaValue.valueOf(camera.active());
-    }
-
-    private double finite(LuaValue value, String name) {
-      double number = value.checkdouble();
-      if (!Double.isFinite(number)) {
-        throw new LuaError("cameraMove: " + name + " must be a finite number");
-      }
-      return number;
     }
   }
 

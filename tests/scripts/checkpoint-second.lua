@@ -15,24 +15,26 @@ minecheck.phase{
   timeout = 30,
   body = function()
     minecheck.expect(arena:name() == "arena", "checkpoint.get returns the named object")
-    -- The harness restores the entry checkpoint on the server thread just before this phase runs,
-    -- so the client may still be receiving it. Both reads wait rather than trust the first tick: the
-    -- stale arena is indistinguishable from a restore that did nothing.
-    minecheck.expect(
-      minecheck.waitFor(function()
-        return arena:matches()
-      end, 20),
-      "the harness restored the entry checkpoint after the first test"
-    )
+    minecheck.expect(arena:matches(), "the harness restored the entry checkpoint after the first test")
+    -- apply() writes the world this client hosts and reads it back there, but the client's own
+    -- copy of that world arrives a packet later: wait for it rather than reading in the same tick.
+    -- Both waits stay well inside the phase's budget - a wait as long as the ceiling turns a slow
+    -- restore into "exceeded 30s" instead of the named failure below.
     minecheck.expect(
       minecheck.waitFor(function()
         local chest = minecheck.client.getBlock({ x = o.x + 1, y = o.y + 1, z = o.z + 1 })
         return chest ~= nil and chest.id == "minecraft:chest"
-      end, 20),
+      end, 10),
       "the chest is still in the arena"
     )
-    -- Same tolerance as the first test: the client's clock has ticked on since the restore.
-    local noonTime = minecheck.client.getWorldTime()
-    minecheck.expect(noonTime >= 6000 and noonTime < 6100, "world time is still noon")
+    -- The clock is part of the same copy: the restore puts back the instant the capture pinned and
+    -- the client's own clock ticks on from there, so the restored hour is waited for, not read once.
+    minecheck.expect(
+      minecheck.waitFor(function()
+        local t = minecheck.client.getWorldTime()
+        return t >= 6000 and t < 6100
+      end, 10),
+      "world time is still noon"
+    )
   end,
 }

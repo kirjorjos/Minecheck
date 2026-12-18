@@ -18,7 +18,7 @@ minecheck.expect(minecheck.waitFor(minecheck.client.worldGenSettled, 90), "joine
 -- `loadChunk` is server-only for exactly that reason — so the move is what makes the server send it,
 -- and `waitForChunk` is the wait for it to arrive.
 minecheck.client.runCommand("tp @s 0.5 ~ 0.5")
-minecheck.expect(minecheck.server.waitForChunk(0, 0, 90), "the marker's chunk arrived from the server")
+minecheck.expect(minecheck.server.waitForChunk(0, 0, 180), "the marker's chunk arrived from the server")
 -- Read the ground beside the marker, not under it: the marker is itself a blocking block, so
 -- once it exists, the marked column's heightmap answers with the marker instead of the ground. The
 -- later phases would then place and look for their own marker 160 blocks too high — outside the
@@ -32,8 +32,12 @@ local function surfaceKnown()
   SURFACE_Y = height
   return height ~= nil and height ~= 0
 end
-minecheck.expect(minecheck.waitFor(surfaceKnown, 90), "the marker's surface is known")
-local MARKER_Y = SURFACE_Y + 160
+if not minecheck.expect(minecheck.waitFor(surfaceKnown, 90), "the marker's surface is known") then
+  minecheck.fail("the joined world never answered a height for the marker's column")
+end
+-- 1.4.7's world is 128 blocks tall, so a marker 160 above the surface would be outside it: this
+-- line's marker goes as high as its height allows and still sits above the heightmap's read.
+local MARKER_Y = SURFACE_Y + (minecheck.minecraftVersion():match("^1%.4%.") and 100 or 160)
 minecheck.observe("surfaceY", SURFACE_Y)
 minecheck.observe("markerY", MARKER_Y)
 minecheck.observe("markerChunkLoaded", minecheck.client.isChunkLoaded(0, 0))

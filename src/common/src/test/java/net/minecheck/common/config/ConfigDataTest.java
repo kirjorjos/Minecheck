@@ -29,12 +29,11 @@ class ConfigDataTest {
     assertEquals("exit", defaults.failMode());
     assertEquals(30, defaults.defaultTimeout());
 
-    assertFalse(defaults.viewWindow(), "the view window is opt-in");
     assertFalse(
-        defaults.restoreVanillaCamera(), "the camera/render path is Minecheck's by default");
+        defaults.viewWindow(),
+        "the view-only game window is opt-in: the window stays hidden by default");
     assertTrue(
-        defaults.hideGameWindow(),
-        "the game's own window is hidden by default: a run is watched through a feed, not the game");
+        defaults.progressBar(), "the progress overlay is on by default when a window is shown");
     assertTrue(
         defaults.muteAudio(),
         "audio is off by default: no device is opened, so nothing mixes sound for nobody");

@@ -146,10 +146,22 @@ minecheck.expect(minecheck.waitFor(minecheck.client.worldGenSettled, 120), "worl
 
 -- The camera is part of the picture, so it is pinned too: a fresh world spawns the player at a
 -- random spot near the world spawn, and two runs standing a block apart see different terrain. The
--- teleport sets the position and the rotation (yaw 0, pitch 90 = straight down) in one go.
+-- teleport pins the position; the aim is set through the client (see `stand`), because a command's
+-- yaw and pitch are the server's rotation and the client keeps its own look direction.
 -- The surface height is the world's, not a constant: 1.18's flat preset tops out at -60, while
 -- 1.16.5 has no negative Y at all — its flat surface is the top of the layer list, measured here from
 -- the player the world spawned standing on it.
+local lastY
+minecheck.waitFor(function()
+  -- A fresh world drops the player a little above the surface, and the fall's last fraction can
+  -- still be on the clock when the generation wait ends: flooring 3.9 names the block inside the
+  -- floor, so the pinned spot differed between two runs of the same scene. Wait for the height to
+  -- hold across a tick before reading it.
+  local y = minecheck.client.getPlayer().pos.y
+  local held = lastY ~= nil and y == lastY
+  lastY = y
+  return held
+end, 10)
 local SURFACE_Y = math.floor(minecheck.client.getPlayer().pos.y)
 
 local function atPinnedSpot()
@@ -158,10 +170,17 @@ local function atPinnedSpot()
 end
 
 local function stand()
-  command("tp @s 0.5 " .. SURFACE_Y .. " 0.5 0 90")
+  command("tp @s 0.5 " .. SURFACE_Y .. " 0.5")
   -- The command travels to the server and back, so the move lands a tick or two later.
   minecheck.expect(minecheck.waitFor(atPinnedSpot, 5), "the player stands on the pinned spot")
+  -- Look straight down, through the client. `/tp`'s yaw and pitch are the *server's* rotation, and
+  -- this client keeps its own look direction, so giving the command a pitch left the camera on the
+  -- horizon with the sky in frame — including 1.8's star quads, whose diagonal corners are
+  -- fill-rule ties that a multi-threaded rasteriser resolves either way, which flipped one sample
+  -- of `world-night` between runs (#231). Ground under the camera carries the sky-light evidence
+  -- the night capture exists for, and cannot rasterise two ways.
   local player = minecheck.client.getPlayer()
+  minecheck.expect(minecheck.client.lookAt(player.pos.x, player.pos.y - 10, player.pos.z), "aimed the camera straight down")
   minecheck.log(
     string.format("player at %.3f %.3f %.3f in %s", player.pos.x, player.pos.y, player.pos.z, player.dimension)
   )
@@ -171,6 +190,39 @@ end
 -- milliseconds-per-tick the machine manages, so the ticks between the scene steps stop being a
 -- twenty-a-second floor. The captures themselves are still taken on a held clock.
 minecheck.uncappedTicks()
+
+local major = tonumber((minecheck.minecraftVersion():match("^(%d+)")) or "") or 0
+local MINOR = major == 1 and (tonumber((minecheck.minecraftVersion():match("^%d+%.(%d+)")) or "") or 0) or 999
+
+-- 1.4.7 opens on its tutorial card ("Press 'E' to open your inventory.") and queues it again on
+-- every tick until the step is done, so it sits over every frame a scene captures. It is not an
+-- options entry on that line (its GameSettings has no tutorial field at all) and it cannot be
+-- cleared from the client object, so the step is completed here instead: the inventory is opened
+-- and closed once, and the card that the step was waiting on is given its few seconds to fade
+-- before the first capture.
+if MINOR < 5 then
+  minecheck.client.press("e")
+  minecheck.expect(
+    minecheck.waitFor(function()
+      return minecheck.client.isScreenOpen(nil)
+    end, 5),
+    "the inventory opened"
+  )
+  minecheck.client.press("escape")
+  minecheck.expect(
+    minecheck.waitFor(function()
+      return not minecheck.client.isScreenOpen(nil)
+    end, 5),
+    "the inventory closed"
+  )
+  minecheck.sleep(8)
+
+  -- The clock is pinned twice over: each scene sets the time, and the day cycle is stopped so the
+  -- server cannot carry it on between a scene's settle and its capture. With the cycle running, the
+  -- night frame moved by a single star pixel between two captures of the same scene, which is a
+  -- different digest for a picture nothing in the script had changed.
+  command("gamerule doDaylightCycle false")
+end
 
 -- 1. The world at noon, looking down: ground, the pinned HUD and the held-block highlight in one
 -- frame, with the sky's light at the flat top of its curve.
@@ -196,8 +248,15 @@ minecheck.expect(night.width == frameWidth, "world-night is " .. frameWidth .. "
 -- CreativeInventoryScreen and its tabs are item models: the compass and clock needles are
 -- re-derived on every frame, which measured 24-56 pixels moving on *every* consecutive frame — a
 -- picture no amount of settling makes reproducible. A block menu has no such element.
-command("setblock 1 " .. SURFACE_Y .. " 0 minecraft:crafting_table")
-local tablePos = { x = 1, y = SURFACE_Y, z = 0 }
+-- Relative to where the player stands, not to the origin: the spawn point is not the origin on
+-- every line (1.8 spawned at x=508), and a table at (1, SURFACE_Y, 0) is then hundreds of blocks
+-- from the camera, where no aim or click can reach it.
+local here = minecheck.client.getPlayer()
+local tableX = math.floor(here.pos.x) + 1
+local tableY = math.floor(here.pos.y)
+local tableZ = math.floor(here.pos.z)
+command("setblock " .. tableX .. " " .. tableY .. " " .. tableZ .. " minecraft:crafting_table")
+local tablePos = { x = tableX, y = tableY, z = tableZ }
 minecheck.expect(
   minecheck.waitFor(function()
     return minecheck.client.getBlock(tablePos) ~= nil
@@ -209,12 +268,12 @@ minecheck.expect(
 -- a ray to it grazes the edge and the click that opens the menu hits nothing. `openScreen` with a
 -- position aims and clicks in one step, so the aim is confirmed here instead and the click follows
 -- the crosshair.
-local tableCentre = { x = 1.5, y = SURFACE_Y + 0.5, z = 0.5 }
+local tableCentre = { x = tableX + 0.5, y = tableY + 0.5, z = tableZ + 0.5 }
 minecheck.expect(minecheck.client.lookAt(tableCentre.x, tableCentre.y, tableCentre.z), "aimed at the table")
 minecheck.expect(
   minecheck.waitFor(function()
     local hit = minecheck.client.getTargetBlock(minecheck.client.getPlayer())
-    return hit ~= nil and hit.x == 1 and hit.y == SURFACE_Y and hit.z == 0
+    return hit ~= nil and hit.x == tableX and hit.y == tableY and hit.z == tableZ
   end, 10),
   "the crosshair is on the table"
 )
@@ -231,6 +290,13 @@ if minecheck.expect(opened, "opened the crafting table") then
       return not minecheck.client.isScreenOpen(nil)
     end, 5),
     "the crafting screen closed"
+  )
+  -- The screen was opened looking at the table, so the camera comes back down to the ground before
+  -- the HUD is captured: a horizon here would put the sky, and its sprites, back in the frame.
+  local player = minecheck.client.getPlayer()
+  minecheck.expect(
+    minecheck.client.lookAt(player.pos.x, player.pos.y - 10, player.pos.z),
+    "aimed the camera straight down"
   )
   settle("hud")
 else

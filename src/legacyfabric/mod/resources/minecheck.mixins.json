@@ -1,0 +1,95 @@
+//? if 1.4.7 {
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "net.minecheck.loader.legacyfabric.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "mixins": [
+    "ServerTickMixin",
+    "ServerCustomPayloadMixin",
+    "ServerCommandMixin"
+  ],
+  "client": [
+    "ClientTickMixin",
+    "LanguageCodeMixin",
+    "ClientCustomPayloadMixin",
+    "FrameDrawnMixin",
+    "RenderFrameMixin",
+    "SoundSystemMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
+//?}
+//? if 1.7.10 {
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "net.minecheck.loader.legacyfabric.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "mixins": [
+    "ServerTickMixin",
+    "ServerCustomPayloadMixin"
+  ],
+  "client": [
+    "ClientTickMixin",
+    "ClientCustomPayloadMixin",
+    "FrameDrawnMixin",
+    "FramebufferMixin",
+    "RenderFrameMixin",
+    "SoundManagerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
+//?}
+//? if 1.8 || 1.8.8 || 1.8.9 || 1.9.4 || 1.10.2 || 1.11.2 {
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "net.minecheck.loader.legacyfabric.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "mixins": [
+    "ServerTickMixin",
+    "ServerCustomPayloadMixin",
+    "ServerShutdownMixin"
+  ],
+  "client": [
+    "ClientTickMixin",
+    "ClientCustomPayloadMixin",
+    "FrameDrawnMixin",
+    "FramebufferMixin",
+    "RenderFrameMixin",
+    "SoundManagerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
+//?}
+//? if 1.12.2 {
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "net.minecheck.loader.legacyfabric.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "mixins": [
+    "ServerTickMixin",
+    "ServerCustomPayloadMixin"
+  ],
+  "client": [
+    "ClientTickMixin",
+    "ClientCustomPayloadMixin",
+    "ClientPlayNetworkHandlerMixin",
+    "FrameDrawnMixin",
+    "FramebufferMixin",
+    "RenderFrameMixin",
+    "SoundManagerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
+//?}

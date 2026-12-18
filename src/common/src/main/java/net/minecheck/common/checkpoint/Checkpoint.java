@@ -216,7 +216,26 @@ public final class Checkpoint {
     // client's copy of it arrives a packet later, so the first read after a restore can still show
     // the state that was restored away. Give that copy a bounded number of ticks to catch up -
     // each round rewrites the clock, because the ticks a round costs advance it.
-    for (int attempt = 0; attempt < 20; attempt++) {
+    if (restored(ops)) {
+      return true;
+    }
+    // The region is the one piece that is written through the world rather than set outright, and
+    // the one a busy client can still be streaming back: a write that was dropped and a copy that
+    // was merely late look identical here and different after one more write. Every other piece was
+    // set outright and threw if it refused, so the second round is the region's alone.
+    if (region == null) {
+      return false;
+    }
+    ops.restoreRegion(region, entities, structure);
+    return restored(ops);
+  }
+
+  /** How many settle rounds one restore is given before the region is written a second time. */
+  private static final int SETTLE_ROUNDS = 60;
+
+  /** Whether every declared piece reads back as captured, allowing for {@link #SETTLE_ROUNDS}. */
+  private boolean restored(CheckpointOps ops) {
+    for (int attempt = 0; attempt < SETTLE_ROUNDS; attempt++) {
       if (matches(ops)) {
         return true;
       }
@@ -254,7 +273,15 @@ public final class Checkpoint {
     return delta <= TIME_DRIFT_TICKS;
   }
 
-  /** A short window around the first differing character, for a useful log line. */
+  /**
+   * A short window around the first differing character, prefixed with the SNBT field it falls in.
+   *
+   * <p>The console is the only place a failed comparison is read, and an offset into a wall of
+   * values names nothing: on 1.4.7 the arena's player state differed at character 770 for a whole
+   * run without saying which field it was, so the captured player and the live one read the same to
+   * anyone looking at the log. The path is taken from the compound itself, so the line names {@code
+   * Attributes[0].Modifiers[0].UUIDMost} instead.
+   */
   private static String firstDifference(String expected, String actual) {
     if (expected == null || actual == null) {
       return "expected " + expected + ", got " + actual;
@@ -264,15 +291,215 @@ public final class Checkpoint {
     while (i < max && expected.charAt(i) == actual.charAt(i)) {
       i++;
     }
+    String field = fieldAt(expected, i);
+    if (field == null) {
+      field = fieldAt(actual, i);
+    }
     int from = Math.max(0, i - 24);
     int to = Math.min(Math.max(expected.length(), actual.length()), i + 48);
-    return "at "
-        + i
-        + " expected ..."
+    return (field == null ? "at " + i : field)
+        + ": expected ..."
         + expected.substring(from, Math.min(expected.length(), to))
         + "... got ..."
         + actual.substring(from, Math.min(actual.length(), to))
         + "...";
+  }
+
+  /** The SNBT field path the character at {@code index} falls in, or null when it names none. */
+  private static String fieldAt(String text, int index) {
+    if (text == null || index <= 0 || index >= text.length() || text.charAt(0) != '{') {
+      return null;
+    }
+    SnbtPath path = new SnbtPath(text, index);
+    path.value(0);
+    return path.field;
+  }
+
+  /**
+   * Reads an SNBT value far enough to name the field a character offset falls in.
+   *
+   * <p>Only the shape is walked - compounds, lists, and quoted or bare scalars - because the path
+   * is all that is wanted here: nothing interprets a value, and a document this reader cannot
+   * follow simply yields no name and leaves the offset in the message.
+   */
+  private static final class SnbtPath {
+    private final String text;
+    private final int target;
+    private final List<String> path = new ArrayList<>();
+    private String field;
+
+    SnbtPath(String text, int target) {
+      this.text = text;
+      this.target = target;
+    }
+
+    /** Consumes the value starting at {@code start}; returns the offset after it. */
+    private int value(int start) {
+      if (field != null || start >= text.length()) {
+        return start;
+      }
+      int i = skipSpace(start);
+      if (i >= text.length()) {
+        return i;
+      }
+      char c = text.charAt(i);
+      if (c == '{') {
+        return compound(i + 1);
+      }
+      if (c == '[') {
+        return list(i + 1);
+      }
+      return scalar(i);
+    }
+
+    /** Consumes the body of a compound, remembering the key each value sits under. */
+    private int compound(int start) {
+      int i = start;
+      while (i < text.length() && field == null) {
+        i = skipSpace(i);
+        if (i >= text.length()) {
+          break;
+        }
+        char c = text.charAt(i);
+        if (c == '}') {
+          return i + 1;
+        }
+        if (c == ',') {
+          i++;
+          continue;
+        }
+        int colon = text.indexOf(':', i);
+        if (colon < 0) {
+          return text.length();
+        }
+        path.add(unquote(text.substring(i, colon).trim()));
+        i = value(colon + 1);
+        path.remove(path.size() - 1);
+        if (i <= colon) {
+          return text.length();
+        }
+      }
+      return i;
+    }
+
+    /**
+     * Consumes the body of a list, remembering which element each value is.
+     *
+     * <p>1.9-1.12 NBT strings write each element as {@code index:value} ({@code
+     * [0:{Base:20.0d,...},1:{...}]}, {@code Pos:[0:1.5d,1:64.0d]}), so the index is stepped over
+     * before the value is read. Read as part of the value, the {@code 0:} of a compound element
+     * makes the scalar rule swallow {@code 0:&#123;Base:20.0d} and stop at the element's own comma:
+     * the walk then sits on the element's closing brace, consumes nothing, and never moves again.
+     */
+    private int list(int start) {
+      int i = start;
+      int element = 0;
+      while (i < text.length() && field == null) {
+        i = skipSpace(i);
+        if (i >= text.length()) {
+          break;
+        }
+        char c = text.charAt(i);
+        if (c == ']') {
+          return i + 1;
+        }
+        if (c == ',') {
+          i++;
+          element++;
+          continue;
+        }
+        path.add("[" + element + "]");
+        int rest = afterIndex(i);
+        int next = value(rest);
+        path.remove(path.size() - 1);
+        if (next <= rest) {
+          // A value that consumed nothing would be read again forever, and this walk only feeds a
+          // log line: give up on naming the field instead of stalling the run.
+          return text.length();
+        }
+        i = next;
+      }
+      return i;
+    }
+
+    /**
+     * The offset of the value at {@code start}, past a leading {@code index:} when one is there.
+     * Only digits and a colon count as the prefix, so a bare scalar is read where it starts.
+     */
+    private int afterIndex(int start) {
+      int i = start;
+      while (i < text.length() && Character.isDigit(text.charAt(i))) {
+        i++;
+      }
+      if (i > start && i < text.length() && text.charAt(i) == ':') {
+        return i + 1;
+      }
+      return start;
+    }
+
+    /** Consumes one scalar and names it when the target offset is inside it. */
+    private int scalar(int start) {
+      int i = start;
+      while (i < text.length()) {
+        char c = text.charAt(i);
+        if (c == '"' || c == '\'') {
+          i = endOfString(i) + 1;
+          continue;
+        }
+        if (c == ',' || c == ']' || c == '}') {
+          break;
+        }
+        i++;
+      }
+      if (field == null && target >= start && target < i) {
+        StringBuilder name = new StringBuilder();
+        for (String segment : path) {
+          if (name.length() > 0 && !segment.startsWith("[")) {
+            name.append('.');
+          }
+          name.append(segment);
+        }
+        field = name.length() == 0 ? null : name.toString();
+      }
+      return i;
+    }
+
+    /**
+     * Index of the quote closing the one at {@code quote}, or the last character when it never
+     * does.
+     */
+    private int endOfString(int quote) {
+      char quoteChar = text.charAt(quote);
+      int i = quote + 1;
+      while (i < text.length()) {
+        char c = text.charAt(i);
+        if (c == '\\') {
+          i += 2;
+          continue;
+        }
+        if (c == quoteChar) {
+          return i;
+        }
+        i++;
+      }
+      return text.length() - 1;
+    }
+
+    private int skipSpace(int i) {
+      while (i < text.length() && Character.isWhitespace(text.charAt(i))) {
+        i++;
+      }
+      return i;
+    }
+
+    private static String unquote(String key) {
+      if (key.length() >= 2
+          && (key.startsWith("\"") && key.endsWith("\"")
+              || key.startsWith("'") && key.endsWith("'"))) {
+        return key.substring(1, key.length() - 1);
+      }
+      return key;
+    }
   }
 
   private String computeDigest() {

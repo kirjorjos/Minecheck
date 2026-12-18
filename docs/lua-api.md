@@ -112,26 +112,14 @@ Each run reads `config/minecheck/config.json` from the game's run directory. All
 | `script` | string | `""` | Single-phase entry script (used when `coordinator` is absent). |
 | `failMode` | string | `"exit"` | `"exit"`: quit/stop on script failure. `"continue"`: log and keep going. |
 | `defaultTimeout` | int | `30` | Default timeout in seconds for all wait actions (joins, waits, sleeps). A world-entry wait is a ceiling: it ends early only when the load has stopped advancing. |
-| `screenshotWidth` | int | `854` | Captured frame width in pixels (the window the client is pinned to), 320–7680. |
-| `screenshotHeight` | int | `480` | Captured frame height in pixels, 240–4320. |
+| `screenshotWidth` | int | `854` | Fixed logical render and captured frame width in pixels, 320–7680. The physical window may be any size; the preview scales to fit it. |
+| `screenshotHeight` | int | `480` | Fixed logical render and captured frame height in pixels, 240–4320. |
 | `screenshotGuiScale` | int | `2` | GUI scale the HUD is laid out at, 1–4. Pinned rather than auto, so HUD geometry does not depend on the window. |
 | `screenshotScale` | number | `1.0` | Encode-time downscale for smaller artifacts, `0.25`–`1.0`. Part of a baseline's identity. |
 | `screenshotChatVisible` | boolean | `false` | Whether chat may appear in a capture. See [the capture profile](#the-capture-profile-why-a-shot-is-reproducible). |
-| `viewWindow` | boolean | `false` | Show the client in a view window when the game's own window is hidden — the run's one window, never a second. Its keys are the human's and drive whatever it is drawing. Never required, and never fatal: a headless JVM logs why and runs without it. |
-| `restoreVanillaCamera` | boolean | `false` | Leave the camera and render path completely untouched — no render-delta pin, no capture readback. Scripting keeps working; every `captureScreenshot` fails. |
+| `viewWindow` | boolean | `false` | Show the game's own window in view-only mode — the run's one window, never a second. Human keyboard and mouse input is ignored and the cursor is never captured; scripted input and captures are unchanged.   Never required: on Linux a machine with no display logs why and runs hidden; macOS and Windows have no pre-creation display check. On the legacy LWJGL 2 nodes (Minecraft 1.4.7–1.12.2) a created window cannot be hidden, so when this is off the window stays mapped and the fallback is logged. |
 | `ownTickClock` | boolean | `false` | Let the script hold, step and hand back the tick loop of the server this process runs (`pauseTicks` / `stepTicks` / `resumeTicks`). Off by default: owning the clock stops the world between captures, and a run that never asked for it should keep twenty ticks a second. |
-| `hideGameWindow` | boolean | `true` | Keep the client's own window from ever appearing: it is created visible never, not hidden afterwards. Set `false` for the ordinary window. |
 | `muteAudio` | boolean | `true` | Never open an audio device: no ALC context, source set or mixer thread is created. Set `false` to give the run sound back. |
-| `cameraMode` | string | `"off"` | `"off"`, `"assist"` or `"fullControl"`. `off` installs nothing: no camera entity, no bindings, no camera work in the render path. `assist` puts the human alongside Lua; a headless JVM has no human input at all, so only Lua drives it there. `restoreVanillaCamera` forces `"off"`. |
-| `cameraHorizontalSpeed` | number | `1.0` | Horizontal flight speed factor, 0–10. |
-| `cameraVerticalSpeed` | number | `1.0` | Vertical (jump/sneak) flight speed factor, 0–10. |
-| `cameraIgnoreAll` | boolean | `true` | The camera passes through every block. The only collision switch the camera has. |
-| `cameraInteractionMode` | string | `"CAMERA"` | `"CAMERA"`: interactions originate at the camera's aim. `"PLAYER"`: at the player's. Both are range-gated to the player's reach. |
-| `cameraShowPlayer` | boolean | `true` | Draw the player's body at its real position while the camera is detached. |
-| `cameraFullBright` | boolean | `false` | Force the maximum lightmap brightness. |
-| `cameraDisableOnDamage` | boolean | mode | Leave the camera when the player takes damage. Defaults on in `assist`, off otherwise. |
-| `cameraFreezePlayer` | boolean | `false` | Block the human's player movement while the camera is active. |
-| `cameraNotifications` | boolean | mode | Action-bar notices on toggle. Defaults on in `assist`, off otherwise. |
 
 The mod also accepts a JVM system property `-Dminecheck.script=<name>` to override the entry script at launch time. It wins over whatever the file names — `script` or `coordinator` — and it works on a config that names neither, so a one-off run needs no edit to `config.json`. The name is resolved against the same `minecheck/scripts` directory; a name with no matching file starts nothing.
 
@@ -139,15 +127,8 @@ A missing field, and an explicit JSON `null`, both mean "use the default". A fil
 
 A `defaultTimeout` the field cannot hold is reported the same way rather than being altered: it must be a **whole number that fits in a 32-bit int**, so `0.5`, `3.9`, `2147483648` and `9223372036854775807` are all errors naming the field and quoting the value. `0` and a negative number *are* accepted — both are representable, and both mean every wait expires at once (a `timeout` argument at the call site still overrides it).
 
-Four fields are about the client the run drives rather than about a script:
+Three fields are about the client the run drives rather than about a script:
 
-- **`hideGameWindow`** keeps the game's own window from ever appearing — the hook runs inside the
-  client's window constructor, immediately after it resets the GLFW hints and before it creates the
-  window, so nothing is ever mapped on screen: there is nothing that flashes up and nothing to hide
-  afterwards. The window still exists and still carries the GL context, so rendering, input,
-  commands and captures are all unaffected. It defaults to **on**; set it to `false` to get the
-  ordinary client window back, and pair `viewWindow` with it when a run should be watchable at all.
-  A config that cannot be read leaves the window visible rather than hiding it.
 - **`muteAudio`** keeps the sound engine from ever opening an audio device. The hook runs inside the
   device open itself and refuses the handle, which is the path a machine with no sound card takes:
   `SoundSystem` already catches it, and vanilla's existing no-audio state is what the rest of the
@@ -158,17 +139,25 @@ Four fields are about the client the run drives rather than about a script:
   reports the refused device once at startup as `Error starting SoundSystem. Turning off sounds &
   music`; that line is this setting doing its job, not a fault, and Minecheck logs the same decision
   as `muteAudio is on — no audio device will be opened` just above it.
-- **`viewWindow`** opens a window that shows the client's frames when the game's own window is
-  hidden. It is the run's **one** window: paired with `hideGameWindow=false` it opens nothing,
-  because a client never has two windows at once. It installs no mouse listener and never grabs the
-  pointer, so clicking it does nothing — but the keys typed into it are the human's, not scripted
-  input, and they drive whatever the window is drawing: the player's view moves the player, the
-  camera's view flies the camera. `F2` there writes a screenshot and `F3` opens the debug screen
-  exactly like pressing them in the game. A headless JVM, or a machine with no display at all, logs
-  why and runs without it: turning it on can never break a headless run. Headless also means there
-  is no human input at all — no window, nobody to type into it — so a headless run is driven by Lua
-  alone, whatever `cameraMode` says.
-- **`restoreVanillaCamera`** leaves the camera and the render path completely untouched, for a setup where another mod core-mods the camera or the renderer and conflicts with Minecheck's injections. World entry, input, commands and assertions all keep working; every capture fails with the sentence in [the capture errors](#capture-errors) table, and `-Pminecheck.screenshots.update=true` fails too — a mode that cannot produce pixels must never write baselines.
+- **`viewWindow`** shows the game's own window in view-only mode. The client renders at the fixed
+  screenshot profile size and scales that frame into whatever physical window exists, letterboxed
+  when the aspect ratios differ; the physical window can be resized by the user or a tiling
+  compositor without changing the render resolution or captures. Human keyboard, text and mouse
+  input are ignored and the cursor is never captured or hidden, while Minecheck's scripted input
+  still works. Closing the window hides it and lets the run finish. When `progressBar` is on the
+  progress overlay is painted over the scaled preview only, never in captured pixels. The default
+  is **off** (the window is created hidden). `MINECHECK_VISIBLE=true|false` or
+  `-Pminecheck.visible=true|false` overrides `viewWindow` for one launch, including an explicit
+  `false`. On Linux a machine with no display logs why and runs hidden; macOS and Windows have no
+  pre-creation display check, so window creation reports a missing display itself. Forge 1.14.4 has
+  no pre-creation window hook, so its window is hidden in mod construction before the first frame
+  rather than created hidden. Old configs with `hideGameWindow` still load; that field is ignored.
+  On the legacy LWJGL 2 nodes (Minecraft 1.4.7–1.12.2, Fabric and Forge) LWJGL 2 cannot create a
+  hidden window or hide a mapped one, so the documented fallback is a mapped window: the logical
+  render target, aspect-fit preview, progress overlay, input suppression and captures work the
+  same, the fallback is logged once, and a close request cannot hide the window — it is ignored so
+  the run keeps going. Forge 1.4.7–1.12.2 has no Mixin, so its window hooks use Forge's tick and
+  render events plus reflection.
 
 ---
 
@@ -664,7 +653,7 @@ minecheck.waitFor(function() return not minecheck.client.isScreenOpen("chat") en
 minecheck.client.typeText("Renamed By Script")
 ```
 
-All seven GUI actions are client-only; calling one from a server script raises `"client-only function called on dedicated server"`. They also all mutate the client on the client thread: script code runs inside a Lua coroutine, which after its first wait/sleep is no longer on the render thread, so **every** action that mutates client state — screens, keyboard/mouse input, the camera, the interaction manager, the network, world entry — dispatches its work there, and the ones that need the outcome suspend the script until it has run (at most one tick each).
+All seven GUI actions are client-only; calling one from a server script raises `"client-only function called on dedicated server"`. They also all mutate the client on the client thread: script code runs inside a Lua coroutine, which after its first wait/sleep is no longer on the render thread, so **every** action that mutates client state — screens, keyboard/mouse input, the interaction manager, the network, world entry — dispatches its work there, and the ones that need the outcome suspend the script until it has run (at most one tick each).
 
 ---
 
@@ -689,59 +678,6 @@ minecheck.client.reloadResources(30)
 ```
 
 Client-only; calling it from a server script raises `"client-only function called on dedicated server"`.
-
----
-
-## Camera (client)
-
-The camera is a **human-only observation camera** built into Minecheck, off unless `cameraMode`
-names a mode. `assist` lets a human fly while a script runs; `fullControl` lets the script drive the
-camera and the player, with every physical input ignored. Captures photograph the player view by
-default, so a baseline is never the camera's picture.
-
-### `minecheck.client.cameraMode() → string`
-
-The effective mode: `"off"`, `"assist"` or `"fullControl"`. `restoreVanillaCamera` makes it `"off"`
-whatever the file says. Readable in every mode — including `"off"` — because a script's first
-question is what it is allowed to do; it is the only camera action that does not raise while the
-camera is disabled. The same value is on [`minecheck.config()`](#minecheckconfig--table).
-
-### `minecheck.client.cameraToggle([active]) → boolean`
-
-Attaches or detaches the camera. With no argument it flips the current state; with a boolean it
-makes the camera match, so `cameraToggle(true)` is idempotent. Returns whether the camera is
-attached afterwards. Attaching needs the client to be in a world: before that the camera stays
-detached and the call returns `false`. Lua may always toggle; the human's `F4` works only when human
-input is enabled, so it does nothing in `fullControl`.
-
-### `minecheck.client.isCameraActive() → boolean`
-
-Whether the camera is attached and is what the client renders from.
-
-### `minecheck.client.cameraPose() → table / nil`
-
-`{ x, y, z, yaw, pitch }` — world coordinates and degrees — or `nil` while the camera is detached.
-The table is a fresh copy on every call; mutating it moves nothing.
-
-### `minecheck.client.cameraMove(forward, up, right) → boolean`
-
-Moves the camera along its own basis: `forward` along the yaw-only look direction, `up` along world
-Y, `right` along that forward turned 90 degrees. `up` is a world offset rather than pitch-relative,
-because the flight model always flies horizontally. Returns whether the camera is attached.
-
-All four raise when `cameraMode` is `off`, and on a dedicated server with `"client-only function
-called on dedicated server"`.
-
-In `assist`, the human's own controls belong to the camera while it is the viewpoint: the mouse
-steers it, `F4` toggles it, and `Ctrl`+scroll changes the flight speed a notch at a time (the scroll
-is taken, so the hotbar does not also change). All three need a visible, focused window, so a
-headless run has none of them. Screens and `fullControl` hand control to Lua alone.
-
-While the camera is the human's viewpoint the player's body is held idle: its movement input is
-cleared and its rotation is kept at the angle the server last saw. Mouse look is therefore read as
-a delta and applied to the camera, never to the body — to another player the avatar is
-indistinguishable from one that is standing still, and detaching leaves the human facing the
-direction the camera was pointing.
 
 ---
 
@@ -841,7 +777,7 @@ Two things are deliberately **not** part of the profile: time of day and weather
 The **sky is the one thing a script should keep out of a baseline**, and Minecheck does not fully remove it for you: the client's clock is re-synced to the server's every tick, but the client also draws each frame at a *partial* tick, and that fraction moves the sun angle, the sky gradient and the lightmap that modulates every lit surface by a step. Two frames of an
 identical scene therefore differ by a level on a few percent of their pixels — a couple of block edges can move further. That is why the shipped suite looks straight down (ground fills the frame) for its world capture, pins the time of day with `/time set` (noon and midnight, where the sky-light curve is flat), and why the baselines are compared byte for byte. The title screen is avoided for the same reason: its background panorama rotates with every rendered frame.
 
-A capture also pins nothing about the **camera** for you. The view is part of the picture, so a deterministic scene sets it explicitly — a fresh world spawns the player at a random spot near the world spawn, and two runs standing a block apart see different terrain:
+A capture also pins nothing about the **player's look** for you. The view is part of the picture, so a deterministic scene sets it explicitly — a fresh world spawns the player at a random spot near the world spawn, and two runs standing a block apart see different terrain:
 
 ```lua
 minecheck.client.runCommand("tp @s 0.5 -60 0.5 0 90")  -- position and rotation (yaw 0, pitch 90 = down)
@@ -872,7 +808,6 @@ Every failure is a Lua error naming the action:
 |-----------|---------|
 | A dedicated server calls it | `client-only function called on dedicated server` |
 | No framebuffer | `captureScreenshot: no client framebuffer — is the client in a world?` |
-| Vanilla camera restored | `captureScreenshot: screenshots are unavailable: the vanilla camera is in effect (restoreVanillaCamera = true)` |
 | Duplicate name in one run | `captureScreenshot: "world-settled" was already captured in this run` |
 | Bad name | `captureScreenshot: invalid capture name "a/b"` |
 | Bad region | `captureScreenshot: region needs numeric x, y, w, h` / `… has no overlap with the 854x480 frame` |
@@ -1631,11 +1566,11 @@ The local player, or `nil` when not in a world:
 
 ### `minecheck.client.look(pitch, yaw) → boolean`
 
-Sets the camera rotation. `pitch`: `90` = straight down, `-90` = straight up, `0` = horizon. `yaw`: `0` = south, positive toward west (vanilla convention).
+Sets the player's look rotation. `pitch`: `90` = straight down, `-90` = straight up, `0` = horizon. `yaw`: `0` = south, positive toward west (vanilla convention).
 
 ### `minecheck.client.lookAt(x, y, z) → boolean`
 
-Points the camera at the given world position (eye-to-target).
+Points the player at the given world position (eye-to-target).
 
 ### `minecheck.client.getTargetBlock(entityName) → table | nil`
 
@@ -1704,12 +1639,12 @@ local tank = minecheck.client.getBlockData({ x = 8, y = 64, z = -4 })
 assert(tank ~= nil and tank.nbt.tanks[1].stored > 0, "the fluid never crossed the tunnel")
 ```
 
-**`dimension` is what makes a position outside the overworld readable.** Coordinates only name a block together with the dimension holding it: a compact machine's room, the Nether and the End all have their own copy of `(8, 64, -4)`, and the unnamed read answers for the overworld's — usually air. Pass the dimension you are standing in to read the block in front of you:
+**`dimension` is what makes a position outside the overworld readable.** Coordinates only name a block together with the dimension holding it: the Nether, the End and any dimension a mod adds all have their own copy of `(8, 64, -4)`, and the unnamed read answers for the overworld's — usually air. Pass the dimension you are standing in to read the block in front of you:
 
 ```lua
-local here = minecheck.client.getPlayer().dimension -- e.g. "compactmachines:room_1a2b3c"
-local machine = minecheck.client.getBlockData({ x = 8, y = 64, z = -4 }, here)
-assert(machine ~= nil and machine.nbt.energy > 0, "the machine in this room has power")
+local here = minecheck.client.getPlayer().dimension -- e.g. "minecraft:the_nether"
+local furnace = minecheck.client.getBlockData({ x = 8, y = 64, z = -4 }, here)
+assert(furnace ~= nil and furnace.nbt ~= nil, "the furnace in this dimension has its NBT")
 ```
 
 An unknown name raises an error; a dimension the server has not loaded answers `nil`, like an unloaded position. [`getBlock`](#minecheckgetblockpos--table--nil) takes no dimension: a client's copy of the world only holds the one the player is in.

@@ -42,8 +42,8 @@ warnings to see whether the gaps that matter to us (`Stream`, `Optional`, `java.
 
 One upstream bug is fixed here, because it fires on ordinary code: 2.0.1's
 Java8Downgrader.downgradeInterfaceAccesses collects the stub members to synthesise default-method
-bridges without checking isMethod(), so a static interface field (CameraPlatform.NONE, for
-instance) reaches Type.getArgumentTypes as Ljava/lang/Object; and the downgrade dies with
+bridges without checking isMethod(), so a static interface field reaches Type.getArgumentTypes as
+Ljava/lang/Object; and the downgrade dies with
 "StringIndexOutOfBoundsException: String index out of range: 18". 2.1.0 has the isMethod() guard
 and 2.0.1 does not; this copy carries that guard, compiled from the tagged source with
 javac --release 7 and dropped into the jar, so no JDK 7 toolchain is needed to rebuild it.

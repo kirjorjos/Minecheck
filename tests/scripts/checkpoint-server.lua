@@ -32,6 +32,13 @@ end
 local origin = { x = math.floor(px) + 8, y = math.floor(py), z = math.floor(pz) + 8 }
 local region = { origin = origin, size = { x = 4, y = 3, z = 4 } }
 
+local major = tonumber((minecheck.minecraftVersion():match("^(%d+)")) or "") or 0
+local MINOR = major == 1 and (tonumber((minecheck.minecraftVersion():match("^%d+%.(%d+)")) or "") or 0) or 999
+-- 1.13 turned `CustomName` into a JSON text component: before it the value is the name, from it the
+-- value is a JSON string, so the quotes have to survive the command parser. Handing a 1.13+ summon
+-- the bare form fails to parse and the pig never loads at all.
+local PIG_NAME = MINOR >= 13 and [['"arena-pig"']] or '"arena-pig"'
+
 local function set(dx, dy, dz, block)
   minecheck.server.runCommand(
     "setblock " .. (origin.x + dx) .. " " .. (origin.y + dy) .. " " .. (origin.z + dz) .. " " .. block
@@ -56,8 +63,14 @@ minecheck.phase{
     set(2, 1, 2, "minecraft:oak_sign")
     minecheck.server.runCommand(
       "summon minecraft:pig " .. (origin.x + 1.5) .. " " .. (origin.y + 1) .. " " .. (origin.z + 2.5)
-        .. " {NoAI:1b,NoGravity:1b,Silent:1b,CustomName:'\"arena-pig\"'}"
+        .. " {NoAI:1b,NoGravity:1b,Silent:1b,CustomName:" .. PIG_NAME .. "}"
     )
+    -- This line has no `NoGravity` (it arrives in 1.8), so the pig keeps settling onto the arena
+    -- floor for a few ticks after `summon`, and its Pos/Motion/OnGround are part of the captured
+    -- entity: read twice a tick apart, the same arena differs. Let it come to rest first.
+    if MINOR < 8 then
+      minecheck.wait(0.5)
+    end
     minecheck.expect(
       minecheck.waitFor(function()
         return #minecheck.server.findEntities("minecraft:pig") > 0

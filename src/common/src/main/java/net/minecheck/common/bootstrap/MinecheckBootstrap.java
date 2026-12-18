@@ -10,6 +10,7 @@ import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import net.minecheck.common.config.ConfigData;
+import net.minecheck.common.config.GameWindowPolicy;
 import net.minecheck.common.config.JsonConfigManager;
 import net.minecheck.common.script.PluginRegistry;
 import net.minecheck.common.script.ScriptEngine;
@@ -45,16 +46,12 @@ public final class MinecheckBootstrap {
       ConfigData config = configManager.load();
 
       // The window was created (or not) before this ran — the mixin read the same file, because on
-      // Fabric the client's window exists before any entrypoint is called. Said out loud here, and
-      // not before a script is configured, because "the client is running and I cannot see it" is
-      // exactly the state worth naming in the log.
-      if (services.client() != null && config.hideGameWindow()) {
-        LOG.info(
-            config.viewWindow()
-                ? "Minecheck: hideGameWindow is on — the client's window is created hidden;"
-                    + " viewWindow shows its frames"
-                : "Minecheck: hideGameWindow is on — the client's window is created hidden;"
-                    + " set viewWindow or hideGameWindow to see the client");
+      // Fabric the client's window exists before any entrypoint is called. The effective decision
+      // (config plus launch override) is cached by the policy; name it here as well for the
+      // transcript.
+      boolean viewOnly = false;
+      if (services.client() != null) {
+        viewOnly = GameWindowPolicy.visible(services.configDir().getConfigDirectory());
       }
 
       // Resolved before the "nothing configured" guard on purpose: -Dminecheck.script is itself a
@@ -75,28 +72,6 @@ public final class MinecheckBootstrap {
       if (!Files.exists(scriptFile)) {
         LOG.severe(String.format("Configured script not found: %s", scriptFile));
         return null;
-      }
-
-      // Run-level client switches, read once before the engine starts so nothing in a tick can
-      // disagree with the config the run was given.
-      net.minecheck.platform.api.ViewWindow viewWindow = null;
-      if (services.client() != null) {
-        services.client().setVanillaCameraRestored(config.restoreVanillaCamera());
-        // At most one window, ever: the view window replaces the game's own (hideGameWindow) and
-        // never sits beside it, so a config asking for both keeps the game's window.
-        if (config.viewWindow() && !config.hideGameWindow()) {
-          LOG.info(
-              "Minecheck: viewWindow is on but hideGameWindow is off — the client's own window is"
-                  + " the run's one window, so no view window is opened");
-        } else if (config.viewWindow()) {
-          viewWindow =
-              net.minecheck.platform.api.ViewWindow.open(
-                  String.format("Minecheck — %s", services.minecraftVersion()),
-                  services.client()::virtualKey);
-          if (viewWindow != null) {
-            services.client().setViewWindow(viewWindow);
-          }
-        }
       }
 
       // Discover other mods' script actions/wait conditions once per engine (see MinecheckPlugin).
@@ -122,7 +97,7 @@ public final class MinecheckBootstrap {
               plugins);
       engine.setProgressListener(
           new net.minecheck.common.progress.ProgressReporter(
-              config.progressBar() ? viewWindow : null));
+              config.progressBar() && viewOnly ? services.client() : null));
       if (onEngineStarted != null) {
         onEngineStarted.accept(engine);
       }

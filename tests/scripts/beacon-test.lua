@@ -17,13 +17,40 @@ local function check(result, name)
 end
 
 minecheck.server.runCommand("op " .. player)
+-- Survival explicitly: the chest assertions below click slots, and a creative client's clicks do not
+-- move items between containers. A standalone run inherits survival from the world; a merged
+-- session must not depend on whatever mode the world was left in.
+minecheck.server.runCommand("gamemode survival " .. player)
+-- A known starting inventory: the gives below are asserted as slots, and a merged session reaches
+-- this phase with whatever the world it plays in left in the player's hotbar. A standalone run
+-- starts from an empty one, so this only makes the two agree.
+minecheck.server.runCommand("clear " .. player)
+
+--- The running line's version, ordered as numbers, so a guard reads as the line it is about.
+local function atLeast(major, minor, patch)
+  local ma, mi, pa = minecheck.minecraftVersion():match("^(%d+)%.(%d+)%.?(%d*)")
+  ma, mi, pa = tonumber(ma) or 0, tonumber(mi) or 0, tonumber(pa) or 0
+  if ma ~= major then
+    return ma > major
+  end
+  if mi ~= minor then
+    return mi > minor
+  end
+  return pa >= (patch or 0)
+end
 
 local g1 = minecheck.server.runCommand("give " .. player .. " minecraft:emerald 1")
 check(g1.result > 0, "emerald given")
+-- 1.20.5 replaced the item tag's `display` key with the `custom_name`/`custom_data` components;
+-- below that line the name still travels in `display.Name`, and there is no custom data to carry.
 local g2 = minecheck.server.runCommand(
-  "give "
-    .. player
-    .. ' minecraft:iron_sword[minecraft:custom_name=\'{"text":"Minecheck Test Sword","italic":false}\',minecraft:custom_data={minecheck_test_sword:1b}] 1'
+  atLeast(1, 20, 5)
+      and "give "
+        .. player
+        .. " minecraft:iron_sword[minecraft:custom_name='{\"text\":\"Minecheck Test Sword\",\"italic\":false}',minecraft:custom_data={minecheck_test_sword:1b}] 1"
+    or "give "
+      .. player
+      .. " minecraft:iron_sword{display:{Name:'{\"text\":\"Minecheck Test Sword\",\"italic\":false}'}} 1"
 )
 check(g2.result > 0, "named sword given")
 local g3 = minecheck.server.runCommand("give " .. player .. " minecraft:redstone 8")

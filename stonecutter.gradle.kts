@@ -5,6 +5,7 @@
 import net.minecheck.gradle.MinecheckLifecycleTest
 import net.minecheck.gradle.MinecheckPathCheck
 import net.minecheck.gradle.MinecheckScreenshotBaselines
+import net.minecheck.gradle.MinecheckScreenshotSync
 
 plugins {
   id("dev.kikugie.stonecutter")
@@ -20,10 +21,26 @@ repositories { mavenCentral() }
 // the sources every node builds from - the plugin is its own build with its own check, and the
 // per-node build scripts are imported, not ours to reflow - so one gate per run is one gate per
 // node.
+// The loader metadata files use Stonecutter's Java-style `//?` guards too. Registering the Java
+// handler for their extensions lets the root preprocessor select the active branch; the node's
+// preprocessing then strips the comment wrappers so the emitted JSON/TOML/MANIFEST stays strict.
+stonecutter {
+  handlers {
+    inherit("java", "json", "toml", "mcmeta", "info", "mf", "MF")
+  }
+}
+
 configure<com.diffplug.gradle.spotless.SpotlessExtension> {
   java {
     target("src/**/*.java")
     targetExclude("src/plugin/**")
+    // The guarded module trees are the one place in this repo where a comment is syntax: `//? if`
+    // is a Stonecutter guard, and the code between two guards is not one program but one branch per
+    // Minecraft version. google-java-format treats it as one program: it rewrites `//?` as `// ?`
+    // and reflows code across the markers, which silently changes what each version compiles. Their
+    // content is merged from copies that were already formatted, so it is formatted once, before
+    // the guards, and left alone here.
+    targetExclude("src/**/mod/src/main/java/**")
     googleJavaFormat("1.28.0")
     removeUnusedImports()
     importOrder()
@@ -47,13 +64,27 @@ val pluginBuild = gradle.includedBuilds.first { it.projectDir.name == "plugin" }
 
 tasks.register("checkModule") {
   group = "minecheck"
-  description = "Runs the formatting gate and the Gradle plugin's own tests"
-  dependsOn("spotlessCheck", pluginBuild.task(":spotlessCheck"), pluginBuild.task(":test"))
+  description =
+    "Runs the formatting gate, the shared modules' tests and the Gradle plugin's own tests"
+  dependsOn(
+    "spotlessCheck",
+    // `:common` holds the suite engine's unit tests; without them this gate is green while they
+    // are red, which is how three stale spawn assertions sat failing in #457.
+    ":common:test",
+    pluginBuild.task(":spotlessCheck"),
+    pluginBuild.task(":test"),
+  )
 }
 
-val loaderModules = listOf("fabric-mod", "quilt-mod", "forge-mod", "neoforge-mod")
+val loaders = listOf("fabric", "quilt", "forge", "neoforge", "legacyfabric")
 
-fun loaderJarDir(module: String): File = file("src/${module.removeSuffix("-mod")}/mod/build/libs")
+/** Where one loader's nodes drop their jars: every node of that loader, which all write their own. */
+fun loaderJarDirs(loader: String): List<File> =
+  file("versions")
+    .listFiles()
+    ?.filter { it.isDirectory && it.name.endsWith("-$loader") }
+    ?.map { File(it, "build/libs") }
+    .orEmpty()
 
 /**
  * The `<n>` of a `-dev-<n>` jar name built from [version], or null for anything else.
@@ -78,8 +109,8 @@ fun devTagOf(name: String, version: String): Int? =
 val localDevTag: Int =
   if (providers.environmentVariable("CI").orNull?.isNotBlank() == true) 0
   else
-    (loaderModules
-      .map(::loaderJarDir)
+    (loaders
+      .flatMap(::loaderJarDirs)
       .filter { it.isDirectory }
       .flatMap { dir -> dir.listFiles()?.toList().orEmpty() }
       .mapNotNull { devTagOf(it.name, project.version.toString()) }
@@ -96,11 +127,17 @@ val nodeNames: List<String> =
   } ?: error("settings.gradle.kts did not publish the node list")
 
 /**
- * The tests tree a node runs. The 1.21.4 nodes use the tree's own `tests/`; every other node uses
- * the copy vendored from its 3.x branch, because those scripts and screenshot baselines differ per
- * version even though the suite set is the same.
+ * The scripts tree every node runs. A test is one file: where the game itself differs the script
+ * guards on `minecheck.minecraftVersion()` instead of being copied per version, so a fix lands once.
  */
-fun testsRootFor(node: String): String {
+val SCRIPTS_ROOT = "tests"
+
+/**
+ * The tree a node's per-version data lives in: its screenshot baselines and its handoff baseline.
+ * Those stay per version — a 1.8 frame is not a 1.21 frame — so the 1.21.4 nodes use the tree's own
+ * `tests/` and every other node uses the tree vendored from its 3.x branch.
+ */
+fun dataRootFor(node: String): String {
   val mc = node.substringBeforeLast('-')
   return if (mc == "1.21.4") "tests" else "versions/tests/$mc"
 }
@@ -123,6 +160,7 @@ val nodeReportBaselines =
 
 val nodeCompareDir = providers.gradleProperty("minecheck.screenshots.compareDir")
 val nodeManifest = providers.gradleProperty("minecheck.screenshots.manifest")
+val nodeCapturesRoot = providers.gradleProperty("minecheck.screenshots.captures")
 val nodeOnly = providers.gradleProperty("minecheck.screenshots.only")
 
 val nodeProfileWidth =
@@ -137,17 +175,32 @@ val nodeProfileChat =
   providers.gradleProperty("minecheck.screenshot.chat").map(String::toBoolean).orElse(false)
 
 /**
- * Whether a run shows its frames on the machine's own display. The frames go to Minecheck's view
- * window and the game's own window stays unmapped, so a watched run cannot be focused and cannot
- * take the mouse. `MINECHECK_VISIBLE=true` is the local switch; `-Pminecheck.visible` is the same
- * answer for a caller that already passes properties.
+ * The launch override for the view-only game window, or null when this run has none.
+ *
+ * `MINECHECK_VISIBLE=true|false` is the local switch; `-Pminecheck.visible=true|false` is the same
+ * answer for a caller that already passes properties. Kept as text so an explicit `false` is
+ * forwarded to the client JVM and can turn off a config that said `viewWindow: true`.
  */
-val nodeVisible =
+val nodeVisible: String? =
   providers
     .gradleProperty("minecheck.visible")
     .orElse(providers.environmentVariable("MINECHECK_VISIBLE"))
-    .map { it.trim().toBoolean() }
-    .orElse(false)
+    .orNull
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+
+// A launch override has to reach the client JVM itself, not only this Gradle configuration:
+// direct `runClient` launches inherit this environment, and the lifecycle launcher forwards the
+// same value through its launch descriptor.
+nodeVisible?.let { value ->
+  subprojects {
+    tasks.matching { it.name == "runClient" }.configureEach {
+      if (this is org.gradle.api.tasks.JavaExec) {
+        environment("MINECHECK_VISIBLE", value)
+      }
+    }
+  }
+}
 
 /** The in-script tests a run keeps (`MINECHECK_TESTS=a,b`); absent means the script's own plan. */
 val nodeTests =
@@ -182,7 +235,7 @@ fun nodeLifecycle(
 ): String {
   val taskName = "test-$node-$suffix"
   val runRoot = "versions/$node"
-  val testsRoot = testsRootFor(node)
+  val dataRoot = dataRootFor(node)
   tasks.register<MinecheckLifecycleTest>(taskName) {
     group = "minecheck"
     this.description = description
@@ -199,19 +252,22 @@ fun nodeLifecycle(
     providers.gradleProperty("minecheck.progressBar").orNull?.let { value ->
       getProgressBar().set(value.trim().toBoolean())
     }
-    if (nodeVisible.get()) {
-      getVisible().set(true)
-    }
+    nodeVisible
+      ?.trim()
+      ?.lowercase()
+      ?.takeIf { it == "true" || it == "false" }
+      ?.toBoolean()
+      ?.let { getVisible().set(it) }
     nodeTests.orNull?.let { value -> getTests().set(value) }
     clientLaunchFile.set(layout.projectDirectory.file("$runRoot/build/minecheck/client-launch.txt"))
 
     this.script.set(script)
     coordinator?.let { this.coordinator.set(it) }
     generatorScript?.let { this.worldGeneratorScript.set(it) }
-    expectedObservations?.let { this.expectedObservations.set(file("$testsRoot/$it")) }
+    expectedObservations?.let { this.expectedObservations.set(file("$dataRoot/$it")) }
     this.expectFailure.set(expectFailure)
 
-    scriptsDir.set(file("$testsRoot/scripts").absolutePath)
+    scriptsDir.set(file("$SCRIPTS_ROOT/scripts").absolutePath)
     runDir.set(file("$runRoot/run/client").absolutePath)
     resultFile.set(
       layout.projectDirectory.file("$runRoot/run/client/config/minecheck/run-result.json")
@@ -252,7 +308,7 @@ fun nodeShots(node: String, loader: String): String {
   val taskName = "test-$node-shots"
   val runTask = "run-$node-shots"
   val runRoot = "versions/$node"
-  val testsRoot = testsRootFor(node)
+  val dataRoot = dataRootFor(node)
 
   tasks.register<MinecheckLifecycleTest>(runTask) {
     group = "minecheck"
@@ -262,7 +318,7 @@ fun nodeShots(node: String, loader: String): String {
     dependsOn(":$node:devHelperClientLaunch")
     clientLaunchFile.set(layout.projectDirectory.file("$runRoot/build/minecheck/client-launch.txt"))
     script.set("screenshots-client.lua")
-    scriptsDir.set(file("$testsRoot/scripts").absolutePath)
+    scriptsDir.set(file("$SCRIPTS_ROOT/scripts").absolutePath)
     runDir.set(file("$runRoot/run/client").absolutePath)
     resultFile.set(
       layout.projectDirectory.file("$runRoot/run/client/config/minecheck/run-result.json")
@@ -283,15 +339,19 @@ fun nodeShots(node: String, loader: String): String {
     description = "Compares the $node captures against the vendored $loader baselines, byte for byte"
     dependsOn(runTask)
     getLoader().set(loader)
+    getMinecraftVersion().set(node.substringBeforeLast('-'))
     capturesDir.set(layout.projectDirectory.dir("$runRoot/run/client/screenshots"))
-    baselinesDir.set(layout.projectDirectory.dir("$testsRoot/baselines"))
-    localBaselinesDir.set(layout.projectDirectory.dir("$testsRoot/local-baselines"))
+    baselinesDir.set(layout.projectDirectory.dir("$dataRoot/baselines"))
+    localBaselinesDir.set(layout.projectDirectory.dir("$dataRoot/local-baselines"))
     ciMode.set(nodeCiBaselines)
     update.set(nodeUpdateBaselines)
     report.set(nodeReportBaselines)
     reportFile.set(layout.buildDirectory.file("minecheck/shots-report/$node.txt"))
     nodeCompareDir.orNull?.let { path -> compareDir.set(layout.dir(providers.provider { file(path) })) }
     nodeOnly.orNull?.let { path -> only.set(layout.file(providers.provider { file(path) })) }
+    // One manifest per node by default: the local two-pass run reads it after its report pass, and
+    // two nodes in one invocation would otherwise overwrite each other's list.
+    manifestFile.set(layout.buildDirectory.file("minecheck/shots-report/$node.jsonl"))
     nodeManifest.orNull?.let { path ->
       manifestFile.set(layout.file(providers.provider { file(path) }))
     }
@@ -299,12 +359,33 @@ fun nodeShots(node: String, loader: String): String {
   return taskName
 }
 
+/**
+ * Apply a run's mismatch manifest to the committed trees - the step the post-merge chore performs,
+ * as a task this repository owns.
+ *
+ * The chore spelled the same layout as bash in a generated workflow, beside
+ * [MinecheckScreenshotBaselines.baselinePrefix], which already builds it from the loader and the
+ * Minecraft version; a version root that listed itself produced
+ * `versions/tests/versions/tests/baselines` and the sync of #470 pushed nothing. Owning it here also
+ * lets a pull request apply the manifest before it merges, so the branch it merges into is never
+ * left with the pictures the merge replaced.
+ */
+tasks.register<MinecheckScreenshotSync>("syncScreenshotBaselines") {
+  group = "minecheck"
+  description = "Writes a run's mismatch manifest into the committed baseline trees"
+  nodeManifest.orNull?.let { path ->
+    manifestFile.set(layout.file(providers.provider { file(path) }))
+  }
+  nodeCapturesRoot.orNull?.let { path ->
+    capturesRoot.set(layout.dir(providers.provider { file(path) }))
+  }
+}
+
 val nodeAggregates = mutableListOf<String>()
 
 nodeNames.forEach { node ->
   val loader = node.substringAfterLast('-')
-  val testsRoot = testsRootFor(node)
-  val scripts = file("$testsRoot/scripts")
+  val scripts = file("$SCRIPTS_ROOT/scripts")
   fun has(name: String) = scripts.resolve(name).isFile
 
   val suites = mutableListOf<String>()
@@ -421,7 +502,7 @@ nodeNames.forEach { node ->
         "live-test.lua",
       )
     tasks.named(taskName, MinecheckLifecycleTest::class.java) {
-      liveDriverFile.set(layout.projectDirectory.file("$testsRoot/scripts/live-driver.txt"))
+      liveDriverFile.set(layout.projectDirectory.file("$SCRIPTS_ROOT/scripts/live-driver.txt"))
     }
     suites += taskName
   }
@@ -449,7 +530,7 @@ nodeNames.forEach { node ->
     // session and needs the driver file; without it the phase serves nothing and fails.
     if (has("live-driver.txt")) {
       tasks.named(taskName, MinecheckLifecycleTest::class.java) {
-        liveDriverFile.set(layout.projectDirectory.file("$testsRoot/scripts/live-driver.txt"))
+        liveDriverFile.set(layout.projectDirectory.file("$SCRIPTS_ROOT/scripts/live-driver.txt"))
       }
     }
     suites += taskName
@@ -596,6 +677,8 @@ listOf("fabric", "forge", "neoforge", "quilt").forEach { loader ->
   }
 }
 
-// The node whose state the committed sources are written in. Stonecutter rewrites this line when
-// you switch versions; keep the marker comment so its switch task can find it.
-stonecutter active "1.21.4-fabric" /* [SC] DO NOT EDIT */
+// The node whose state the committed sources are written in. It is the tree's decoy (see
+// `vcsDecoy` in settings.gradle.kts): switching writes the working tree in that version's form,
+// while every project an actual build reaches is a non-active node that compiles a processed copy.
+// Stonecutter rewrites this line when you switch versions; keep the marker so its task can find it.
+stonecutter active "1.21.4-active" /* [SC] DO NOT EDIT */

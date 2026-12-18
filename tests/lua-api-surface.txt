@@ -1,8 +1,4 @@
 minecheck.bytes
-minecheck.cameraMode
-minecheck.cameraMove
-minecheck.cameraPose
-minecheck.cameraToggle
 minecheck.captureFrame
 minecheck.captureScreenshot
 minecheck.check
@@ -27,7 +23,6 @@ minecheck.getWeather
 minecheck.getWorldTime
 minecheck.groundHeight
 minecheck.int64
-minecheck.isCameraActive
 minecheck.isChunkLoaded
 minecheck.isInWorld
 minecheck.isModLoaded

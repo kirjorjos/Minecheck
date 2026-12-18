@@ -60,12 +60,20 @@ local handlerRan = minecheck.waitFor(function()
 end, 60)
 minecheck.expect(handlerRan, "onPacket saw the server push")
 
--- Foreign-channel observation. 1.21 play payloads are typed, so Fabric/Quilt have no receiver to
--- install for a channel whose owning mod did not register a codec — not even for a free channel;
--- Forge/NeoForge install a frame tap below the channel, which sees any of them.
-local observed = minecheck.watchPacketChannel("other-mod:test")
+-- Foreign-channel observation. Below 1.21 Fabric/Quilt register a play-channel receiver for the
+-- channel, which succeeds only for a channel nothing else receives (Fabric's API keeps one handler
+-- per channel per connection). 1.21 made play payloads typed, so they have no receiver to install
+-- for a channel whose owning mod registered no codec, not even for a free one; Forge and NeoForge
+-- install a frame tap below the channel, which sees any of them.
 local taps = minecheck.isModLoaded("forge") or minecheck.isModLoaded("neoforge")
-minecheck.expect(observed == taps, "a free foreign channel is observable only through the frame tap")
+local major = tonumber((minecheck.minecraftVersion():match("^(%d+)")) or "") or 0
+local typedPayloads = major > 1 or (tonumber((minecheck.minecraftVersion():match("^%d+%.(%d+)")) or "") or 0) >= 21
+local observed = minecheck.watchPacketChannel("other-mod:test")
+if typedPayloads then
+  minecheck.expect(observed == taps, "a free foreign channel is observable only through the frame tap")
+else
+  minecheck.expect(observed, "a free foreign channel is observable on this loader")
+end
 if observed then
   minecheck.registerPacketDecoder("other-mod:test", function(bytes)
     return minecheck.reader(bytes).readVarInt()

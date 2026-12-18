@@ -3,9 +3,12 @@ package net.minecheck.common.checkpoint;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -99,6 +102,38 @@ final class CheckpointTest {
   }
 
   @Test
+  void aDifferenceInsideAListOfCompoundsIsNamedWithoutStalling() {
+    // A 1.9-1.12 NBT string writes each list element as "index:value":
+    // "Attributes:[0:{Base:20.0d,Name:"generic.maxHealth"},1:{...}]". Read as part of the value,
+    // the "0:" makes the scalar rule swallow "0:{Base:20.0d" and stop at the element's own comma,
+    // which leaves the walk sitting on the element's closing brace with nothing left to consume.
+    // It spun there for the whole run instead of returning a message.
+    FakeOps ops = new FakeOps();
+    ops.player =
+        "{Health:20.0f,Attributes:[0:{Base:20.0d,Name:\"generic.maxHealth\"},"
+            + "1:{Base:0.0d,Name:\"generic.knockbackResistance\"}],Pos:[0:0.0d,1:64.0d,2:0.0d]}";
+    Checkpoint checkpoint = Checkpoint.capture("arena", null, false, true, false, ops);
+
+    ops.player = ops.player.replace("Base:20.0d", "Base:19.0d");
+    String diff =
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> checkpoint.differenceSummary(ops));
+
+    assertTrue(diff.contains("Attributes[0].Base"), diff);
+  }
+
+  @Test
+  void aDifferenceInsideAnIndexedListOfScalarsIsNamedByItsElement() {
+    FakeOps ops = new FakeOps();
+    ops.player = "{Pos:[0:0.0d,1:64.0d,2:0.0d]}";
+    Checkpoint checkpoint = Checkpoint.capture("arena", null, false, true, false, ops);
+
+    ops.player = "{Pos:[0:0.0d,1:65.0d,2:0.0d]}";
+    String diff = checkpoint.differenceSummary(ops);
+
+    assertTrue(diff.contains("Pos[1]"), diff);
+  }
+
+  @Test
   void theWorldClockMayTickBetweenACaptureAndItsReadBack() {
     FakeOps ops = new FakeOps();
     Checkpoint checkpoint = Checkpoint.capture("arena", null, false, false, true, ops);
@@ -111,6 +146,22 @@ final class CheckpointTest {
     // A script's own time change still differs by hours and is still noticed.
     ops.time = 18000L;
     assertFalse(checkpoint.matches(ops));
+  }
+
+  @Test
+  void aPlayerDifferenceNamesTheFieldItIsIn() {
+    FakeOps ops = new FakeOps();
+    // The shape 1.4.7 actually differs in: an attribute modifier's UUID, deep inside two lists.
+    ops.player =
+        "{Attributes:[{Name:\"generic.movementSpeed\",Modifiers:[{UUIDMost:1L,UUIDLeast:2L}]}],"
+            + "Pos:[0.0d,64.0d,0.0d]}";
+    Checkpoint checkpoint = Checkpoint.capture("arena", null, false, true, false, ops);
+
+    ops.player = ops.player.replace("UUIDMost:1L", "UUIDMost:0L");
+
+    String summary = checkpoint.differenceSummary(ops);
+    assertNotNull(summary);
+    assertTrue(summary.contains("Attributes[0].Modifiers[0].UUIDMost"), summary);
   }
 
   @Test
