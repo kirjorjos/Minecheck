@@ -67,6 +67,12 @@ runPhase("join+leave server", function()
   if not j then
     minecheck.fail("joinServer failed")
   end
+  -- Leaving as soon as joinServer returns can beat the server's waitForPlayer poll, which then sees
+  -- nobody and fails the run; wait for the server to confirm it saw this player (#504). The server
+  -- gives up on the join after 180 s, so a missing cue fails shortly after that rather than at the
+  -- default timeout.
+  local seen = minecheck.waitForPacket("server-saw-join", 200)
+  minecheck.expect(seen ~= false, "the server saw the player join")
 end)
 
 minecheck.client.quit()
