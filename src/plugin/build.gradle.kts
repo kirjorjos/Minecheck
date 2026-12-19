@@ -1,11 +1,24 @@
+import org.gradle.api.publish.maven.MavenPublication
+
 plugins {
   `java-gradle-plugin`
+  `maven-publish`
   id("com.diffplug.spotless") version "8.10.2"
 }
 
 group = "net.minecheck"
 
-version = "0.1.0"
+// The plugin ships with the mod release, so it reads the same single version source as the tree
+// instead of carrying a second copy that would have to be bumped by hand every release.
+val rootGradleProperties = file("../../gradle.properties")
+
+version =
+  providers.gradleProperty("minecheck.version").orNull
+    ?: Regex("(?m)^minecheck\\.version\\s*=\\s*(\\S+)\\s*$")
+      .find(rootGradleProperties.readText())
+      ?.groupValues
+      ?.get(1)
+    ?: "0.1.0"
 
 java { toolchain { languageVersion.set(JavaLanguageVersion.of(17)) } }
 
@@ -49,3 +62,24 @@ spotless {
 }
 
 tasks.named<Test>("test") { useJUnitPlatform() }
+
+publishing {
+  publications {
+    withType<MavenPublication>().configureEach {
+      pom {
+        name.set("Minecheck Gradle Plugin")
+        description.set("Runs the Minecheck lifecycle tests and screenshot baselines from Gradle")
+      }
+    }
+  }
+  repositories {
+    maven {
+      name = "GitHubPackages"
+      url = uri("https://maven.pkg.github.com/kirjorjos/Minecheck")
+      credentials {
+        username = System.getenv("GITHUB_ACTOR") ?: "github-actions"
+        password = System.getenv("GITHUB_TOKEN") ?: ""
+      }
+    }
+  }
+}
