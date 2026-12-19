@@ -1108,8 +1108,8 @@ and the next test runs. Only a failed setup or a failed restore aborts the sessi
 ### `minecheck.manifest{ phases = { ... } }`
 
 Declares the phases a script will run, in order, with their expected durations. The progress bar
-uses the total and each `expectedSeconds`; a script without a manifest still runs with an
-indeterminate bar.
+uses the total and each `expectedSeconds`; without a manifest the bar stays empty at 0% until the
+phases are declared.
 
 ```lua
 minecheck.manifest{
