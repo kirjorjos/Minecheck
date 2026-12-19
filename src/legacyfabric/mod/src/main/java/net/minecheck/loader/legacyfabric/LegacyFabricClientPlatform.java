@@ -2255,6 +2255,7 @@ public final class LegacyFabricClientPlatform extends ClientPlatformBase {
     Minecraft client = mc();
     boolean clearChat = !request.chatVisible() && client.world != null;
     if (clearChat && !request.prepared()) {
+      net.minecheck.platform.api.CaptureStatePins.clearTransientHud();
       client.inGameHud.getChatHud().clear();
       chatClearedAtFrame = DRAWN_FRAMES.get();
       request.markPrepared();
@@ -3994,6 +3995,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     MinecraftClient client = mc();
     boolean clearChat = !request.chatVisible() && client.world != null;
     if (clearChat && !request.prepared()) {
+      net.minecheck.platform.api.CaptureStatePins.clearTransientHud();
       client.inGameHud.getChatHud().clear();
       chatClearedAtFrame = DRAWN_FRAMES.get();
       request.markPrepared();
@@ -5783,6 +5785,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     MinecraftClient client = mc();
     boolean clearChat = !request.chatVisible() && client.world != null;
     if (clearChat && !request.prepared()) {
+      net.minecheck.platform.api.CaptureStatePins.clearTransientHud();
       client.inGameHud.getChatHud().clear();
       chatClearedAtFrame = DRAWN_FRAMES.get();
       request.markPrepared();
@@ -7576,6 +7579,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     MinecraftClient client = mc();
     boolean clearChat = !request.chatVisible() && client.world != null;
     if (clearChat && !request.prepared()) {
+      net.minecheck.platform.api.CaptureStatePins.clearTransientHud();
       client.inGameHud.getChatHud().clear();
       chatClearedAtFrame = DRAWN_FRAMES.get();
       request.markPrepared();
@@ -9337,6 +9341,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     MinecraftClient client = mc();
     boolean clearChat = !request.chatVisible() && client.world != null;
     if (clearChat && !request.prepared()) {
+      net.minecheck.platform.api.CaptureStatePins.clearTransientHud();
       client.inGameHud.getChatHud().clear();
       chatClearedAtFrame = DRAWN_FRAMES.get();
       request.markPrepared();
@@ -11128,6 +11133,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     MinecraftClient client = mc();
     boolean clearChat = !request.chatVisible() && client.world != null;
     if (clearChat && !request.prepared()) {
+      net.minecheck.platform.api.CaptureStatePins.clearTransientHud();
       client.inGameHud.getChatHud().clear();
       chatClearedAtFrame = DRAWN_FRAMES.get();
       request.markPrepared();
@@ -12918,6 +12924,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     MinecraftClient client = mc();
     boolean clearChat = !request.chatVisible() && client.world != null;
     if (clearChat && !request.prepared()) {
+      net.minecheck.platform.api.CaptureStatePins.clearTransientHud();
       client.inGameHud.getChatHud().clear(true);
       chatClearedAtFrame = DRAWN_FRAMES.get();
       request.markPrepared();
@@ -14611,6 +14618,7 @@ public final class LegacyFabricClientPlatform implements ClientPlatform {
     MinecraftClient client = mc();
     boolean clearChat = !request.chatVisible() && client.world != null;
     if (clearChat && !request.prepared()) {
+      net.minecheck.platform.api.CaptureStatePins.clearTransientHud();
       client.inGameHud.getChatHud().clear(true);
       chatClearedAtFrame = DRAWN_FRAMES.get();
       request.markPrepared();

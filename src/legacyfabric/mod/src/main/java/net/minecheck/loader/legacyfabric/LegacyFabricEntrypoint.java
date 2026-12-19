@@ -428,6 +428,7 @@ public final class LegacyFabricEntrypoint implements ModInitializer {
       return;
     }
     entrypoint.client.pinClientClock();
+    entrypoint.client.pinCaptureState();
     if (entrypoint.client.isBootComplete()) {
       entrypoint.client.allowUnfocusedPlay();
       if (entrypoint.clientTickRunning.compareAndSet(false, true)) {
@@ -520,6 +521,7 @@ public final class LegacyFabricEntrypoint implements ModInitializer {
       return;
     }
     entrypoint.client.pinClientClock();
+    entrypoint.client.pinCaptureState();
     if (entrypoint.client.isBootComplete()) {
       entrypoint.client.allowUnfocusedPlay();
       if (entrypoint.clientTickRunning.compareAndSet(false, true)) {
@@ -600,6 +602,7 @@ public final class LegacyFabricEntrypoint implements ModInitializer {
       return;
     }
     entrypoint.client.pinClientClock();
+    entrypoint.client.pinCaptureState();
     if (entrypoint.client.isBootComplete()) {
       entrypoint.client.allowUnfocusedPlay();
       if (entrypoint.clientTickRunning.compareAndSet(false, true)) {

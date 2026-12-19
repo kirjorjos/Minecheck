@@ -213,6 +213,7 @@ public final class LuaMinecheck {
     clientSide.set("mouse", new MouseAction());
     clientSide.set("keyPress", new KeyPress());
     clientSide.set("mousePress", new MousePress());
+    clientSide.set("scroll", new Scroll());
 
     // Where the local player is looking (client)
     clientSide.set("look", new Look());
@@ -2381,6 +2382,21 @@ public final class LuaMinecheck {
         throw e;
       } catch (RuntimeException e) {
         throw wrap("mousePress", e);
+      }
+    }
+  }
+
+  /** minecheck.client.scroll(deltaY[, deltaX]) -> boolean */
+  private final class Scroll extends VarArgFunction {
+    @Override
+    public Varargs invoke(Varargs args) {
+      requireClient();
+      double deltaY = args.arg1().checkdouble();
+      double deltaX = args.arg(2).isnil() ? 0.0 : args.arg(2).checkdouble();
+      try {
+        return LuaValue.valueOf(client.scroll(deltaY, deltaX));
+      } catch (RuntimeException e) {
+        throw wrap("scroll", e);
       }
     }
   }

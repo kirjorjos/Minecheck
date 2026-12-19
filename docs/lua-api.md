@@ -770,6 +770,8 @@ Minecheck pins the settings that decide what a frame looks like, so the same scr
 | Language, subtitles, F3 overlay, tutorial toasts | `en_us`, off, off, off | — |
 | Render / simulation distance | `10` | — |
 
+Two frame-to-frame game state values are pinned on every client tick alongside the day-time clock: the lightmap's random block-light flicker is zeroed, the camera eye height is snapped to the standing eye height (so crouch/eye-height smoothing cannot land between two runs), the vignette darkness is derived directly from the current position's lightmap brightness, and the client's game time is synced from the integrated server's overworld. The chat-clear pass also zeroes the action-bar timer and the held-item tooltip timer, so transient HUD messages cannot leak into a frame.
+
 Chat is the one HUD element a script can make nondeterministic (a line of text whose arrival depends on timing, command feedback from the scene setup among them), so a capture without chat **empties the chat lines and reads the first frame drawn after that**. It does that by emptying the HUD rather than by switching chat off in the options: the server refuses every client command while chat visibility is hidden (`chat.disabled.options`), and a suite that cannot run commands cannot set up a scene. `screenshotChatVisible: true` leaves the lines in — the resulting captures are then only as stable as the chat.
 
 Two things are deliberately **not** part of the profile: time of day and weather. They belong to the world the script creates (`createWorld` already pins the seed and disables the daylight/weather cycle), because a profile that changed the world at capture time would make a baseline depend on capture order.
@@ -1106,8 +1108,8 @@ and the next test runs. Only a failed setup or a failed restore aborts the sessi
 ### `minecheck.manifest{ phases = { ... } }`
 
 Declares the phases a script will run, in order, with their expected durations. The progress bar
-uses the total and each `expectedSeconds`; a script without a manifest still runs with an
-indeterminate bar.
+uses the total and each `expectedSeconds`; without a manifest the bar stays empty at 0% until the
+phases are declared.
 
 ```lua
 minecheck.manifest{
@@ -1517,6 +1519,8 @@ All hold-capable actions share one contract:
 > **Movement keys are held, not tapped.** Keys like jump/sneak are sampled each movement tick (`isPressed`), so a tap that starts and ends inside one task batch is never seen. Use `press(key, hold)` with a short hold (e.g. `0.25`) for jumps.
 >
 > **Every hold spans at least one client tick**, even a zero-length one or an `until` predicate that fires on its first call: a down and a release inside a single client tick would never be sampled by the game, so the press would silently do nothing.
+>
+> **Modifier keys participate in vanilla shortcuts.** While a key or mouse button is synthetically held, the platform mirrors it into `InputConstants.isKeyDown` / `InputUtil.isKeyPressed`, so Ctrl/Shift/Alt combinations (e.g. holding `key.ctrl` while clicking an item) see the held modifier just like a real keyboard. The mirror is cleared when the key is released, the world is left, or a dispatch fails.
 
 ### `minecheck.client.press(key[, hold][, until]) → table`
 
@@ -1543,6 +1547,20 @@ Mouse button down/up with the same hold/until rules.
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `button` | number | `0` = left, `1` = right, `2` = middle. |
+
+### `minecheck.client.scroll(deltaY[, deltaX]) → boolean`
+
+Dispatches a raw scroll-wheel event through the client's mouse handler, so whatever screen or
+hotbar is under the cursor handles it exactly like a real wheel movement (inventory scrolling,
+creative item tabs, hotbar slot cycling). Positive `deltaY` scrolls up/away from the player;
+`deltaX` is the optional horizontal notch count and defaults to `0`. Returns `false` when the
+platform has no vanilla scroll entrypoint to dispatch into (1.12.2 and older) or the client is not
+ready yet.
+
+```lua
+minecheck.client.scroll(1)       -- one notch up
+minecheck.client.scroll(0, -1)   -- one horizontal notch left
+```
 
 ### `minecheck.client.keyPress(key) → boolean`
 
@@ -2057,6 +2075,7 @@ refused, and a missing file raises rather than silently doing nothing.
 | `findEntities` (server) + `findNearbyEntities` (client) | ✅ | ✅ | ✅ | ✅ |
 | `openScreen` / `isScreenOpen` / `slotCount` / `getSlot` / `clickGui` / `moveItem` / `typeText` | ✅ | ✅ | ✅ | ✅ |
 | `press` / `pressCombination` / `mouse` / `keyPress` / `mousePress` | ✅ | ✅ | ✅ | ✅ |
+| `scroll` | ✅ | ✅ | ✅ 1.14.4+ | ✅ |
 | `getPlayer` / `look` / `lookAt` / `getTargetBlock` / `getCrosshairBlock` / `getBlock` / `getBlockData` / `groundHeight` / `isChunkLoaded` / `waitForChunk` | ✅ | ✅ | ✅ | ✅ |
 | `loadChunk` (server: force-loads a chunk) | ✅ | ✅ | ✅ | ✅ |
 | `isModLoaded` | ✅ | ✅ | ✅ | ✅ |

@@ -8,6 +8,7 @@
     "ServerPacingMixin"
   ],
   "client": [
+    "InputUtilMixin",
     "FrameDrawnMixin",
     "WindowMixin",
     "GlxMixin",
@@ -31,6 +32,7 @@
     "ServerPacingMixin"
   ],
   "client": [
+    "InputUtilMixin",
     "WindowMixin",
     "MouseMixin",
     "KeyboardMixin",
@@ -52,6 +54,7 @@
     "ServerPacingMixin"
   ],
   "client": [
+    "InputUtilMixin",
     "WindowMixin",
     "MouseMixin",
     "KeyboardMixin",
@@ -73,6 +76,7 @@
     "ServerPacingMixin"
   ],
   "client": [
+    "InputConstantsMixin",
     "WindowMixin",
     "MouseHandlerMixin",
     "KeyboardHandlerMixin",
@@ -95,6 +99,7 @@
     "ServerPacingMixin"
   ],
   "client": [
+    "InputConstantsMixin",
     "WindowMixin",
     "PreferredGraphicsApiMixin",
     "MouseHandlerMixin",
