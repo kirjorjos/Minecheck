@@ -215,6 +215,8 @@ class ScriptEngineTest {
     final java.util.List<String> keyUps = new java.util.ArrayList<>();
     final java.util.List<Integer> mouseDowns = new java.util.ArrayList<>();
     final java.util.List<Integer> mouseUps = new java.util.ArrayList<>();
+    final java.util.List<double[]> scrolls = new java.util.ArrayList<>();
+    boolean scrollSupported = true;
     final java.util.Set<String> unresolvedKeys = new java.util.HashSet<>();
 
     @Override
@@ -246,6 +248,15 @@ class ScriptEngineTest {
     @Override
     public void mouseUp(int button) {
       mouseUps.add(button);
+    }
+
+    @Override
+    public boolean scroll(double deltaY, double deltaX) {
+      if (!scrollSupported) {
+        return false;
+      }
+      scrolls.add(new double[] {deltaY, deltaX});
+      return true;
     }
 
     final java.util.List<String> clientCommands = new java.util.ArrayList<>();
@@ -3919,6 +3930,55 @@ class ScriptEngineTest {
     assertFalse(engine.isFailed());
     assertEquals(java.util.List.of(2), client.mouseDowns);
     assertEquals(java.util.List.of(2), client.mouseUps);
+  }
+
+  @Test
+  void scrollDispatchesDeltaYAndOptionalDeltaX() throws Exception {
+    FakeClient client = new FakeClient();
+    ScriptEngine engine =
+        engine(
+            client,
+            ConfigData.defaults(),
+            "assert(minecheck.client.scroll(1.5))\n"
+                + "assert(minecheck.client.scroll(-2, 0.5))\n");
+    runUntilFinished(engine, 10);
+    assertTrue(engine.isFinished());
+    assertFalse(engine.isFailed());
+    assertEquals(2, client.scrolls.size());
+    assertEquals(1.5, client.scrolls.get(0)[0]);
+    assertEquals(0.0, client.scrolls.get(0)[1]);
+    assertEquals(-2.0, client.scrolls.get(1)[0]);
+    assertEquals(0.5, client.scrolls.get(1)[1]);
+  }
+
+  @Test
+  void scrollReportsUnsupportedPlatform() throws Exception {
+    FakeClient client = new FakeClient();
+    client.scrollSupported = false;
+    ScriptEngine engine =
+        engine(client, ConfigData.defaults(), "assert(minecheck.client.scroll(1) == false)\n");
+    runUntilFinished(engine, 10);
+    assertTrue(engine.isFinished());
+    assertFalse(engine.isFailed());
+  }
+
+  @Test
+  void syntheticInputStateTracksAndClearsHeldKeys() {
+    try {
+      net.minecheck.platform.api.SyntheticInputState.recordKey(341, 1);
+      net.minecheck.platform.api.SyntheticInputState.recordMouse(0, 1);
+      assertTrue(net.minecheck.platform.api.SyntheticInputState.isKeyDown(341));
+      assertTrue(net.minecheck.platform.api.SyntheticInputState.isMouseDown(0));
+      net.minecheck.platform.api.SyntheticInputState.recordKey(341, 0);
+      net.minecheck.platform.api.SyntheticInputState.recordMouse(0, 0);
+      assertFalse(net.minecheck.platform.api.SyntheticInputState.isKeyDown(341));
+      assertFalse(net.minecheck.platform.api.SyntheticInputState.isMouseDown(0));
+      net.minecheck.platform.api.SyntheticInputState.keyDown(340);
+      net.minecheck.platform.api.SyntheticInputState.clear();
+      assertFalse(net.minecheck.platform.api.SyntheticInputState.isKeyDown(340));
+    } finally {
+      net.minecheck.platform.api.SyntheticInputState.clear();
+    }
   }
 
   @Test

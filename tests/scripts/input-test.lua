@@ -70,6 +70,11 @@ expect(
   "player landed back on the surface"
 )
 
+-- --- mouse: scroll-wheel action ------------------------------------------------
+-- The wheel returns false on versions with no vanilla scroll handler (1.12.2 and older), so
+-- assert only the API contract here; the real dispatch path is covered by the platform tests.
+expect(type(minecheck.client.scroll(1)) == "boolean", "scroll returns a boolean")
+
 -- --- mouse: pick + break the block under the player -------------------------
 
 minecheck.client.look(90, 0) -- straight down

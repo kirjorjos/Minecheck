@@ -60,6 +60,7 @@ minecheck.resumeTicks
 minecheck.runCommand
 minecheck.runScript
 minecheck.saveScreenshot
+minecheck.scroll
 minecheck.sendPacket
 minecheck.sendPacketTo
 minecheck.serverStatus

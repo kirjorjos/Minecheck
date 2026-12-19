@@ -135,6 +135,7 @@ public class QuiltEntrypoint implements ModInitializer {
               return;
             }
             client.pinClientClock();
+    client.pinCaptureState();
             client.pinRenderTickDelta();
             if (client.isBootComplete()) {
               e.tick();
@@ -256,6 +257,7 @@ public class QuiltEntrypoint implements ModInitializer {
               return;
             }
             client.pinClientClock();
+    client.pinCaptureState();
             client.pinRenderTickDelta();
             if (client.isBootComplete()) {
               e.tick();

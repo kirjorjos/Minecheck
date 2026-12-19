@@ -75,6 +75,16 @@ public abstract class ClientPlatformBase implements ClientPlatform {
   public void pinRenderTickDelta() {}
 
   @Override
+  public void pinCaptureState() {
+    CaptureStatePins.pin();
+  }
+
+  @Override
+  public boolean scroll(double deltaY, double deltaX) {
+    return ScrollDispatch.dispatch(deltaY, deltaX);
+  }
+
+  @Override
   public void requestScreenshot(ScreenshotRequest request) {
     request.fail("screenshots are not supported by this platform");
   }
