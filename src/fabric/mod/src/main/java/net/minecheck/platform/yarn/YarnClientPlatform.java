@@ -1018,6 +1018,7 @@ public class YarnClientPlatform implements ClientPlatform {
     MinecraftClient mc = mc();
     boolean clearChat = !request.chatVisible() && mc.world != null;
     if (clearChat && !request.prepared()) {
+      net.minecheck.platform.api.CaptureStatePins.clearTransientHud();
       mc.inGameHud.getChatHud().clear(true);
       chatClearedAtFrame = DRAWN_FRAMES.get();
       request.markPrepared();
@@ -1234,6 +1235,7 @@ public class YarnClientPlatform implements ClientPlatform {
     MinecraftClient mc = mc();
     boolean clearChat = !request.chatVisible() && mc.world != null;
     if (clearChat && !request.prepared()) {
+      net.minecheck.platform.api.CaptureStatePins.clearTransientHud();
       mc.inGameHud.getChatHud().clear(true);
       chatClearedAtFrame = DRAWN_FRAMES.get();
       request.markPrepared();
@@ -1417,6 +1419,7 @@ public class YarnClientPlatform implements ClientPlatform {
     MinecraftClient mc = mc();
     boolean clearChat = !request.chatVisible() && mc.world != null;
     if (clearChat && !request.prepared()) {
+      net.minecheck.platform.api.CaptureStatePins.clearTransientHud();
       mc.inGameHud.getChatHud().clear(true);
       chatClearedAtFrame = DRAWN_FRAMES.get();
       request.markPrepared();
@@ -1600,6 +1603,7 @@ public class YarnClientPlatform implements ClientPlatform {
     MinecraftClient mc = mc();
     boolean clearChat = !request.chatVisible() && mc.world != null;
     if (clearChat && !request.prepared()) {
+      net.minecheck.platform.api.CaptureStatePins.clearTransientHud();
       mc.inGameHud.getChatHud().clear(true);
       chatClearedAtFrame = DRAWN_FRAMES.get();
       request.markPrepared();
@@ -1779,6 +1783,7 @@ public class YarnClientPlatform implements ClientPlatform {
     MinecraftClient mc = mc();
     boolean clearChat = !request.chatVisible() && mc.world != null;
     if (clearChat && !request.prepared()) {
+      net.minecheck.platform.api.CaptureStatePins.clearTransientHud();
       mc.inGameHud.getChatHud().clear(true);
       chatClearedAtFrame = DRAWN_FRAMES.get();
       request.markPrepared();
@@ -1958,6 +1963,7 @@ public class YarnClientPlatform implements ClientPlatform {
     MinecraftClient mc = mc();
     boolean clearChat = !request.chatVisible() && mc.world != null;
     if (clearChat && !request.prepared()) {
+      net.minecheck.platform.api.CaptureStatePins.clearTransientHud();
       mc.inGameHud.getChatHud().clear(true);
       chatClearedAtFrame = DRAWN_FRAMES.get();
       request.markPrepared();
@@ -4340,6 +4346,7 @@ public class YarnClientPlatform implements ClientPlatform {
   }
 
   private void dispatchKey(InputUtil.KeyCode key, int action) {
+    net.minecheck.platform.api.SyntheticInputState.recordKey(key.getKeyCode(), action);
     if (key.getCategory() == InputUtil.Type.MOUSE) {
       dispatchMouse(key.getKeyCode(), action);
       return;
@@ -4374,6 +4381,7 @@ public class YarnClientPlatform implements ClientPlatform {
   }
 
   private void dispatchMouse(int button, int action) {
+    net.minecheck.platform.api.SyntheticInputState.recordMouse(button, action);
     Mouse mouse = mc().mouse;
     long handle = mc().window.getHandle();
     onClientThread(
@@ -4390,6 +4398,7 @@ public class YarnClientPlatform implements ClientPlatform {
               net.minecheck.platform.api.InjectedInput.end();
             }
           } catch (ReflectiveOperationException e) {
+            net.minecheck.platform.api.SyntheticInputState.clear();
             LOG.log(Level.SEVERE, String.format("mouse: failed to dispatch button %s", button), e);
           }
         });
@@ -4426,6 +4435,7 @@ public class YarnClientPlatform implements ClientPlatform {
   }
 
   private void dispatchKey(InputUtil.KeyCode key, int action) {
+    net.minecheck.platform.api.SyntheticInputState.recordKey(key.getKeyCode(), action);
     if (key.getCategory() == InputUtil.Type.MOUSE) {
       dispatchMouse(key.getKeyCode(), action);
       return;
@@ -4460,6 +4470,7 @@ public class YarnClientPlatform implements ClientPlatform {
   }
 
   private void dispatchMouse(int button, int action) {
+    net.minecheck.platform.api.SyntheticInputState.recordMouse(button, action);
     Mouse mouse = mc().mouse;
     long handle = mc().getWindow().getHandle();
     onClientThread(
@@ -4476,6 +4487,7 @@ public class YarnClientPlatform implements ClientPlatform {
               net.minecheck.platform.api.InjectedInput.end();
             }
           } catch (ReflectiveOperationException e) {
+            net.minecheck.platform.api.SyntheticInputState.clear();
             LOG.log(Level.SEVERE, String.format("mouse: failed to dispatch button %s", button), e);
           }
         });
@@ -4510,6 +4522,7 @@ public class YarnClientPlatform implements ClientPlatform {
   }
 
   private void dispatchKey(InputUtil.Key key, int action) {
+    net.minecheck.platform.api.SyntheticInputState.recordKey(key.getCode(), action);
     if (key.getCategory() == InputUtil.Type.MOUSE) {
       dispatchMouse(key.getCode(), action);
       return;
@@ -4544,6 +4557,7 @@ public class YarnClientPlatform implements ClientPlatform {
   }
 
   private void dispatchMouse(int button, int action) {
+    net.minecheck.platform.api.SyntheticInputState.recordMouse(button, action);
     Mouse mouse = mc().mouse;
     long handle = mc().getWindow().getHandle();
     onClientThread(
@@ -4560,6 +4574,7 @@ public class YarnClientPlatform implements ClientPlatform {
               net.minecheck.platform.api.InjectedInput.end();
             }
           } catch (ReflectiveOperationException e) {
+            net.minecheck.platform.api.SyntheticInputState.clear();
             LOG.log(Level.SEVERE, String.format("mouse: failed to dispatch button %s", button), e);
           }
         });
@@ -4594,6 +4609,7 @@ public class YarnClientPlatform implements ClientPlatform {
   }
 
   private void dispatchKey(InputUtil.Key key, int action) {
+    net.minecheck.platform.api.SyntheticInputState.recordKey(key.getCode(), action);
     if (key.getCategory() == InputUtil.Type.MOUSE) {
       dispatchMouse(key.getCode(), action);
       return;
@@ -4628,6 +4644,7 @@ public class YarnClientPlatform implements ClientPlatform {
   }
 
   private void dispatchMouse(int button, int action) {
+    net.minecheck.platform.api.SyntheticInputState.recordMouse(button, action);
     Mouse mouse = mc().mouse;
     long handle = mc().getWindow().getHandle();
     onClientThread(
@@ -4644,6 +4661,7 @@ public class YarnClientPlatform implements ClientPlatform {
               net.minecheck.platform.api.InjectedInput.end();
             }
           } catch (ReflectiveOperationException e) {
+            net.minecheck.platform.api.SyntheticInputState.clear();
             LOG.log(Level.SEVERE, String.format("mouse: failed to dispatch button %s", button), e);
           }
         });
@@ -4678,6 +4696,7 @@ public class YarnClientPlatform implements ClientPlatform {
   }
 
   private void dispatchKey(InputUtil.Key key, int action) {
+    net.minecheck.platform.api.SyntheticInputState.recordKey(key.getCode(), action);
     if (key.getCategory() == InputUtil.Type.MOUSE) {
       dispatchMouse(key.getCode(), action);
       return;
@@ -4702,6 +4721,7 @@ public class YarnClientPlatform implements ClientPlatform {
       m.setAccessible(true);
       m.invoke(keyboard, handle, action, new net.minecraft.client.input.KeyInput(code, scan, 0));
     } catch (ReflectiveOperationException e) {
+            net.minecheck.platform.api.SyntheticInputState.clear();
       LOG.log(Level.SEVERE, "keyboard: failed to dispatch a key", e);
     }
   }
@@ -4725,6 +4745,7 @@ public class YarnClientPlatform implements ClientPlatform {
   }
 
   private void dispatchMouse(int button, int action) {
+    net.minecheck.platform.api.SyntheticInputState.recordMouse(button, action);
     Mouse mouse = mc().mouse;
     long handle = mc().getWindow().getHandle();
     onClientThread(
@@ -4744,6 +4765,7 @@ public class YarnClientPlatform implements ClientPlatform {
               net.minecheck.platform.api.InjectedInput.end();
             }
           } catch (ReflectiveOperationException e) {
+            net.minecheck.platform.api.SyntheticInputState.clear();
             LOG.log(Level.SEVERE, String.format("mouse: failed to dispatch button %s", button), e);
           }
         });

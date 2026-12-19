@@ -170,6 +170,7 @@ public class FabricEntrypoint implements ModInitializer {
             client.applyPendingWorldRules();
 //?}
             client.pinClientClock();
+    client.pinCaptureState();
             client.pinRenderTickDelta();
             if (client.isBootComplete()) {
               e.tick();

@@ -393,6 +393,7 @@ public class FabricClientPlatform implements ClientPlatform {
     Minecraft mc = mc();
     boolean clearChat = !request.chatVisible() && mc.level != null;
     if (clearChat && !request.prepared()) {
+      net.minecheck.platform.api.CaptureStatePins.clearTransientHud();
       mc.gui.getChat().clearMessages(true);
       chatClearedAtFrame = DRAWN_FRAMES.get();
       request.markPrepared();
@@ -491,6 +492,7 @@ public class FabricClientPlatform implements ClientPlatform {
     Minecraft mc = mc();
     boolean clearChat = !request.chatVisible() && mc.level != null;
     if (clearChat && !request.prepared()) {
+      net.minecheck.platform.api.CaptureStatePins.clearTransientHud();
       mc.gui.hud.getChat().clearMessages(true);
       chatClearedAtFrame = DRAWN_FRAMES.get();
       request.markPrepared();
@@ -1259,6 +1261,7 @@ public class FabricClientPlatform implements ClientPlatform {
    */
 //? if 26.1 || 26.1.1 || 26.1.2 || 26.2 {
   private void dispatchKey(InputConstants.Key key, int action) {
+    net.minecheck.platform.api.SyntheticInputState.recordKey(key.getValue(), action);
     if (key.getType() == InputConstants.Type.MOUSE) {
       dispatchMouse(key.getValue(), action);
       return;
@@ -1307,6 +1310,7 @@ public class FabricClientPlatform implements ClientPlatform {
   }
 
   private void dispatchMouse(int button, int action) {
+    net.minecheck.platform.api.SyntheticInputState.recordMouse(button, action);
     MouseHandler mouse = mc().mouseHandler;
     long handle = mc().getWindow().handle();
     onClientThread(
@@ -1330,6 +1334,7 @@ public class FabricClientPlatform implements ClientPlatform {
               net.minecheck.platform.api.InjectedInput.end();
             }
           } catch (ReflectiveOperationException e) {
+            net.minecheck.platform.api.SyntheticInputState.clear();
             LOG.log(Level.SEVERE, String.format("mouse: failed to dispatch button %s", button), e);
           }
         });
@@ -1349,6 +1354,7 @@ public class FabricClientPlatform implements ClientPlatform {
 //?}
 //? if 26.3 {
   private void dispatchKey(InputConstants.Key key, int action) {
+    net.minecheck.platform.api.SyntheticInputState.recordKey(key.getValue(), action);
     if (key.getType() == InputConstants.Type.MOUSE) {
       dispatchMouse(key.getValue(), action);
       return;
@@ -1397,6 +1403,7 @@ public class FabricClientPlatform implements ClientPlatform {
   }
 
   private void dispatchMouse(int button, int action) {
+    net.minecheck.platform.api.SyntheticInputState.recordMouse(button, action);
     MouseHandler mouse = mc().mouseHandler;
     long handle = mc().getWindow().handle();
     onClientThread(

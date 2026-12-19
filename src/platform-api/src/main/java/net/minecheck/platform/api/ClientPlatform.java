@@ -208,6 +208,14 @@ public interface ClientPlatform {
   void mouseUp(int button);
 
   /**
+   * Scroll the wheel by {@code deltaX}/{@code deltaY} notches. Returns {@code false} when the
+   * platform cannot dispatch scroll events.
+   */
+  default boolean scroll(double deltaY, double deltaX) {
+    return ScrollDispatch.dispatch(deltaY, deltaX);
+  }
+
+  /**
    * The local player: name, position (feet block coords), and dimension id. May return {@code null}
    * when not in a world (no player yet).
    */
@@ -391,6 +399,15 @@ public interface ClientPlatform {
    * loader entrypoint next to {@link #pinClientClock()}.
    */
   default void pinRenderTickDelta() {}
+
+  /**
+   * Pin the render state that vanilla varies by frame (lightmap flicker, camera eye height,
+   * vignette) and sync the client's game time with the integrated server. Called once per client
+   * tick next to {@link #pinClientClock()}.
+   */
+  default void pinCaptureState() {
+    CaptureStatePins.pin();
+  }
 
   /**
    * Publish a progress sample for the game-window overlay. Called from the script's coroutine
