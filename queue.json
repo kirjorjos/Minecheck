@@ -1,13 +1,6 @@
 {
   "entries": [],
-  "holder": {
-    "granted_at": "2026-12-19T23:21:14Z",
-    "id": "e-204",
-    "kind": "chore",
-    "lease_until": "2026-12-20T00:51:14Z",
-    "pr": "",
-    "sha": "95797b03ebed0df501b26e7a14ecc56faf8502f0"
-  },
+  "holder": null,
   "last_runs": {
     "403": {
       "at": "2026-12-05T21:43:48Z",
