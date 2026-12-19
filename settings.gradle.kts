@@ -95,7 +95,7 @@ fun nodesForTask(task: String): List<String>? {
   // of them reads no node at all. Without this, `./gradlew :common:test` named nothing the tree
   // recognises and configured every node's Minecraft just to run the shared unit tests.
   if (task.substringBefore(':') in
-      setOf("common", "platform-api"))
+      setOf("common", "platform-api", "publish-release"))
     return emptyList()
 
   val named =
@@ -130,6 +130,10 @@ fun nodesForTask(task: String): List<String>? {
         "tasks",
         "projects",
         "help",
+        // The root `publish` task uploads the release workflow's staged jars and the included
+        // plugin; it reads `versions.json` itself, so configuring the Unimined nodes would only
+        // rebuild what is already staged.
+        "publish",
       )
   )
     return emptyList()
@@ -208,9 +212,9 @@ include(":platform-api")
 
 project(":platform-api").projectDir = file("src/platform-api")
 
+include(":publish-release")
 
-
-
+project(":publish-release").projectDir = file("publish")
 
 includeBuild("src/plugin")
 
