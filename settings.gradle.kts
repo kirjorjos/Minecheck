@@ -1,5 +1,14 @@
 pluginManagement {
   repositories {
+    // The Gradle plugin portal intermittently fails to resolve the foojay resolver plugin on CI
+    // runners, stalling release node builds in the retry loop. Both mirrors carry the plugin
+    // marker and implementation, so resolution does not depend on the portal's single host.
+    maven("https://maven.aliyun.com/repository/gradle-plugin") {
+      content { includeGroupByRegex("org\\.gradle\\.toolchains(\\..*)?") }
+    }
+    maven("https://repo.huaweicloud.com/repository/maven") {
+      content { includeGroupByRegex("org\\.gradle\\.toolchains(\\..*)?") }
+    }
     maven("https://maven.kikugie.dev/releases")
     maven("https://maven.wagyourtail.xyz/releases")
     maven("https://maven.wagyourtail.xyz/snapshots")
