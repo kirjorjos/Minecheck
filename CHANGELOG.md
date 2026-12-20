@@ -18,6 +18,3 @@ Suggested shape, delete what you do not use:
 
 ## Fixed
 -->
-
-## Fixed
-- Releases publish every node's regular and `-deobf` jars, plus the `net.minecheck` Gradle plugin, to GitHub Packages alongside the GitHub Release assets.
