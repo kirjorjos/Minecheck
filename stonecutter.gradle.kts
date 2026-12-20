@@ -76,6 +76,16 @@ tasks.register("checkModule") {
   )
 }
 
+// GitHub Packages: the :publish-release project publishes every node's remapped jar and its
+// `-deobf` twin from `build/artifacts` without configuring all 93 Unimined nodes; the Gradle plugin
+// publishes from its own included build. Both run behind the release workflow's `publish` probe.
+tasks.register("publish") {
+  group = "publishing"
+  description =
+    "Publishes the staged Minecheck jars and the Gradle plugin to GitHub Packages"
+  dependsOn(":publish-release:publish", pluginBuild.task(":publish"))
+}
+
 val loaders = listOf("fabric", "quilt", "forge", "neoforge", "legacyfabric")
 
 /** Where one loader's nodes drop their jars: every node of that loader, which all write their own. */
