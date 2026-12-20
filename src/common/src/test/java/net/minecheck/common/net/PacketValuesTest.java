@@ -58,6 +58,8 @@ class PacketValuesTest {
     assertEquals(4, new PacketValue.Double(1.5).tag());
     assertEquals(5, new PacketValue.Str("s").tag());
     assertEquals(6, new PacketValue.Bytes(new byte[0]).tag());
+    assertEquals(7, new PacketValue.List(List.of()).tag());
+    assertEquals(8, new PacketValue.Map(java.util.Map.of()).tag());
 
     // The human-readable names logs and errors are built from, including the unknown-tag form a
     // newer sender produces.
@@ -68,6 +70,8 @@ class PacketValuesTest {
     assertEquals("f64", PacketValue.tagName(new PacketValue.Double(1.5).tag()));
     assertEquals("string", PacketValue.tagName(new PacketValue.Str("s").tag()));
     assertEquals("bytes", PacketValue.tagName(new PacketValue.Bytes(new byte[0]).tag()));
+    assertEquals("list", PacketValue.tagName(new PacketValue.List(List.of()).tag()));
+    assertEquals("map", PacketValue.tagName(new PacketValue.Map(java.util.Map.of()).tag()));
     assertEquals("unknown(99)", PacketValue.tagName(99));
   }
 
@@ -239,15 +243,85 @@ class PacketValuesTest {
   }
 
   @Test
-  void tablesAndFunctionsAreRejectedWithTheActionNameInTheMessage() {
-    LuaError table =
-        assertThrows(LuaError.class, () -> PacketValues.toWire(CONTEXT, new LuaTable()));
+  void ambiguousTablesAndFunctionsAreRejectedWithTheActionNameInTheMessage() {
+    LuaTable mixed = new LuaTable();
+    mixed.set(1, "array entry");
+    mixed.set("name", "map entry");
+    LuaError table = assertThrows(LuaError.class, () -> PacketValues.toWire(CONTEXT, mixed));
     assertTrue(table.getMessage().contains(CONTEXT), table.getMessage());
-    assertTrue(table.getMessage().contains("minecheck.bytes()"), table.getMessage());
+    assertTrue(table.getMessage().contains("contiguous integers 1..n"), table.getMessage());
+
+    LuaTable sparse = new LuaTable();
+    sparse.set(1, "a");
+    sparse.set(3, "c");
+    LuaError hole = assertThrows(LuaError.class, () -> PacketValues.toWire(CONTEXT, sparse));
+    assertTrue(hole.getMessage().contains("contiguous integers 1..n"), hole.getMessage());
 
     LuaError function = assertThrows(LuaError.class, () -> PacketValues.toWire(CONTEXT, fn()));
     assertTrue(function.getMessage().contains(CONTEXT), function.getMessage());
     assertTrue(function.getMessage().contains("function"), function.getMessage());
+
+    LuaTable withFunction = new LuaTable();
+    withFunction.set("callback", fn());
+    LuaError nested =
+        assertThrows(LuaError.class, () -> PacketValues.toWire(CONTEXT, withFunction));
+    assertTrue(nested.getMessage().contains("function"), nested.getMessage());
+  }
+
+  @Test
+  void stringKeyedTablesBecomeMapsAndSequencesBecomeLists() {
+    LuaTable map = new LuaTable();
+    map.set("id", "minecraft:chest");
+    map.set("count", 3);
+    PacketValue.Map wireMap = assertInstanceOf(PacketValue.Map.class, wire(map));
+    assertEquals("minecraft:chest", ((PacketValue.Str) wireMap.entries().get("id")).value());
+    assertEquals(3, ((PacketValue.Int) wireMap.entries().get("count")).value());
+
+    LuaTable array = new LuaTable();
+    array.set(1, "first");
+    array.set(2, "second");
+    PacketValue.List wireList = assertInstanceOf(PacketValue.List.class, wire(array));
+    assertEquals(2, wireList.items().size());
+    assertEquals("first", ((PacketValue.Str) wireList.items().get(0)).value());
+    assertEquals("second", ((PacketValue.Str) wireList.items().get(1)).value());
+
+    LuaTable empty = new LuaTable();
+    PacketValue.Map emptyMap = assertInstanceOf(PacketValue.Map.class, wire(empty));
+    assertTrue(emptyMap.entries().isEmpty());
+  }
+
+  @Test
+  void nestedTablesAndBytesRoundTripThroughTheWire() {
+    byte[] raw = {0x00, (byte) 0x80, (byte) 0xFF};
+    LuaTable stack = new LuaTable();
+    stack.set("Slot", 0);
+    stack.set("id", "minecraft:stone");
+    stack.set("Count", 64);
+    LuaTable items = new LuaTable();
+    items.set(1, stack);
+    LuaTable nbt = new LuaTable();
+    nbt.set("Items", items);
+    nbt.set("energy", LuaInt64.parse("72623859790382856"));
+    nbt.set("rawBytes", PacketValues.bytesMarker(LuaString.valueOf(raw)));
+    nbt.set("empty", new LuaTable());
+    LuaTable block = new LuaTable();
+    block.set("id", "minecraft:chest");
+    block.set("nbt", nbt);
+
+    LuaValue back = throughTheWire(block);
+    assertTrue(back.istable());
+    assertEquals("minecraft:chest", back.get("id").tojstring());
+    LuaValue backNbt = back.get("nbt");
+    assertTrue(backNbt.istable());
+    LuaValue backItems = backNbt.get("Items");
+    assertEquals(1, backItems.length());
+    assertEquals("minecraft:stone", backItems.get(1).get("id").tojstring());
+    assertEquals(64, backItems.get(1).get("Count").toint());
+    assertEquals(
+        "72623859790382856", backNbt.get("energy").tojstring(), "nested int64 stays exact");
+    assertArrayEquals(raw, PacketValues.bytesOf("test", backNbt.get("rawBytes")));
+    assertTrue(backNbt.get("empty").istable());
+    assertEquals(0, backNbt.get("empty").length());
   }
 
   // ------------------------------------------------------------ bytesOf

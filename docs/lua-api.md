@@ -861,12 +861,24 @@ These actions work on both sides, which is what lets one script body express a c
 | string | `string` |
 | `minecheck.bytes(s)` | `bytes` |
 | [int64](#64-bit-integers) | `i64` when the value is outside the `i32` range, else `i32` |
+| table with string keys | `map` (recursive values) |
+| table with keys `1..n` | `list` (recursive elements) |
 
-A plain integer number larger than 2^53 cannot be expressed in Lua at all, and is sent as `f64` rather than as a rounded integer; use `minecheck.int64` when the low bits matter. The value is exact in both directions: an incoming `i64` arrives as an int64 and a small one arrives as a plain number.
+A plain integer number larger than 2^53 cannot be expressed in Lua at all, and is sent as `f64`
+rather than as a rounded integer; use `minecheck.int64` when the low bits matter. The value is exact in both directions: an incoming `i64` arrives as an int64 and a small one arrives as a plain number.
 
 > **The received Lua type follows the magnitude, not the sender's type.** An integer is sent with the smallest tag that holds it, so `minecheck.int64("5")` travels as `i32` and the peer's script sees the number `5` — while `minecheck.int64("72623859790382856")` travels as `i64` and the peer sees an int64. Nothing is rounded either way, but do not branch on `type(v)`: compare with `==`/`tostring` instead.
 
 Incoming bytes arrive as a plain Lua string — Lua strings *are* byte sequences, so a payload can be indexed, sliced and compared directly. A value whose tag this Minecheck build does not know is skipped (and logged) rather than failing the packet, so a newer peer cannot break an older reader.
+
+Tables travel recursively as maps or lists: a table whose keys are all strings becomes a `map`, a
+table whose keys are exactly `1..n` becomes a `list`, and either arrives on the other side as the
+equivalent Lua table at any nesting depth. This is the same shape `getBlockData(...).nbt` uses for
+NBT compounds (maps) and NBT lists/arrays (lists of numbers), so a script can send that structured
+data straight across the channel without flattening it. Nested `minecheck.int64` and
+`minecheck.bytes` values keep their exact types; `nil` fields are simply absent; an empty table
+travels as an empty map and comes back as `{}`. A table mixing string and integer keys or with gaps
+in its array indices raises a Lua error, as do functions, threads and userdata at any depth.
 
 > **Handlers must not yield.** `onPacket` handlers and channel decoders run on the game thread between script steps. Calling `sleep`/`waitFor`/any waiting action inside one would park the game thread; do that work in the main script body instead. An error inside a handler fails the run with a clear message.
 
