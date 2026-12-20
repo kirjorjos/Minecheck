@@ -2046,7 +2046,7 @@ public class NeoForgeClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            WorldDataConfiguration.DEFAULT);
+            net.minecheck.loader.neoforge.CreateWorldData.configuration(options));
     Minecraft mc = mc();
     onClientThread(
         () ->
@@ -2163,7 +2163,7 @@ public class NeoForgeClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            WorldDataConfiguration.DEFAULT);
+            net.minecheck.loader.neoforge.CreateWorldData.configuration(options));
     Minecraft mc = mc();
     onClientThread(
         () ->
@@ -2281,7 +2281,7 @@ public class NeoForgeClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            WorldDataConfiguration.DEFAULT);
+            net.minecheck.loader.neoforge.CreateWorldData.configuration(options));
     Minecraft mc = mc();
     onClientThread(
         () ->
@@ -2409,7 +2409,7 @@ public class NeoForgeClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            WorldDataConfiguration.DEFAULT);
+            net.minecheck.loader.neoforge.CreateWorldData.configuration(options));
     Minecraft mc = mc();
     onClientThread(
         () ->
@@ -2538,7 +2538,7 @@ public class NeoForgeClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            WorldDataConfiguration.DEFAULT);
+            net.minecheck.loader.neoforge.CreateWorldData.configuration(options));
     Minecraft mc = mc();
     onClientThread(
         () ->
@@ -2672,7 +2672,7 @@ public class NeoForgeClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            WorldDataConfiguration.DEFAULT);
+            net.minecheck.loader.neoforge.CreateWorldData.configuration(options));
     Minecraft mc = mc();
     onClientThread(
         () ->
@@ -2807,7 +2807,7 @@ public class NeoForgeClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            WorldDataConfiguration.DEFAULT);
+            net.minecheck.loader.neoforge.CreateWorldData.configuration(options));
     Minecraft mc = mc();
     onClientThread(
         () ->
@@ -2954,7 +2954,7 @@ public class NeoForgeClientPlatform implements ClientPlatform {
             gameMode(options.gamemode()),
             new LevelSettings.DifficultySettings(difficulty(options.difficulty()), false, false),
             options.allowCheats(),
-            WorldDataConfiguration.DEFAULT);
+            net.minecheck.loader.neoforge.CreateWorldData.configuration(options));
     Minecraft mc = mc();
     onClientThread(
         () ->
@@ -3101,7 +3101,7 @@ public class NeoForgeClientPlatform implements ClientPlatform {
             gameMode(options.gamemode()),
             new LevelSettings.DifficultySettings(difficulty(options.difficulty()), false, false),
             options.allowCheats(),
-            WorldDataConfiguration.DEFAULT);
+            net.minecheck.loader.neoforge.CreateWorldData.configuration(options));
     Minecraft mc = mc();
     onClientThread(
         () ->

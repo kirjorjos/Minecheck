@@ -2767,7 +2767,7 @@ public class YarnClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            DataPackSettings.SAFE_MODE);
+            net.minecheck.platform.yarn.CreateWorldData.packs(options));
     MinecraftClient mc = mc();
     onClientThread(
         () -> {
@@ -2903,7 +2903,7 @@ public class YarnClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            DataPackSettings.SAFE_MODE);
+            net.minecheck.platform.yarn.CreateWorldData.packs(options));
     MinecraftClient mc = mc();
     onClientThread(
         () -> {
@@ -3039,7 +3039,7 @@ public class YarnClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            DataPackSettings.SAFE_MODE);
+            net.minecheck.platform.yarn.CreateWorldData.packs(options));
     MinecraftClient mc = mc();
     onClientThread(
         () -> {
@@ -3168,7 +3168,7 @@ public class YarnClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            DataPackSettings.SAFE_MODE);
+            net.minecheck.platform.yarn.CreateWorldData.packs(options));
     MinecraftClient mc = mc();
     onClientThread(
         () -> {
@@ -3303,7 +3303,7 @@ public class YarnClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            DataPackSettings.SAFE_MODE);
+            net.minecheck.platform.yarn.CreateWorldData.packs(options));
     MinecraftClient mc = mc();
     onClientThread(
         () -> {
@@ -3412,7 +3412,7 @@ public class YarnClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            DataConfiguration.SAFE_MODE);
+            net.minecheck.platform.yarn.CreateWorldData.configuration(options));
     MinecraftClient mc = mc();
     onClientThread(
         () ->
@@ -3522,7 +3522,7 @@ public class YarnClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            DataConfiguration.SAFE_MODE);
+            net.minecheck.platform.yarn.CreateWorldData.configuration(options));
     MinecraftClient mc = mc();
     onClientThread(
         () ->
@@ -3632,7 +3632,7 @@ public class YarnClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            DataConfiguration.SAFE_MODE);
+            net.minecheck.platform.yarn.CreateWorldData.configuration(options));
     MinecraftClient mc = mc();
     onClientThread(
         () ->
@@ -3743,7 +3743,7 @@ public class YarnClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            DataConfiguration.SAFE_MODE);
+            net.minecheck.platform.yarn.CreateWorldData.configuration(options));
     MinecraftClient mc = mc();
     onClientThread(
         () ->
@@ -3865,7 +3865,7 @@ public class YarnClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            DataConfiguration.SAFE_MODE);
+            net.minecheck.platform.yarn.CreateWorldData.configuration(options));
     MinecraftClient mc = mc();
     onClientThread(
         () ->
@@ -3990,7 +3990,7 @@ public class YarnClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            DataConfiguration.SAFE_MODE);
+            net.minecheck.platform.yarn.CreateWorldData.configuration(options));
     MinecraftClient mc = mc();
     onClientThread(
         () ->
@@ -4115,7 +4115,7 @@ public class YarnClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            DataConfiguration.SAFE_MODE);
+            net.minecheck.platform.yarn.CreateWorldData.configuration(options));
     MinecraftClient mc = mc();
     onClientThread(
         () ->

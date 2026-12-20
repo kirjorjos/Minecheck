@@ -754,7 +754,8 @@ public final class LuaMinecheck {
    * <p>opts: name (default "minecheck_world"), seed (number|string, default 0), gamemode (default
    * "creative"), difficulty (default "normal"), structures (default false), mobSpawning (default
    * false), allowCheats (default true), daylightCycle (default false), weatherCycle (default
-   * false), insomnia (default false).
+   * false), insomnia (default false), datapacks (list of datapack ids to enable), disabledDatapacks
+   * (list of datapack ids to disable), features (list of feature flag ids to enable).
    *
    * <p>Deterministic defaults: superflat, no structures, no mob spawning, no daylight/weather
    * cycle, no insomnia — so nothing random can happen (spec §9.3). The client auto-joins once the
@@ -811,6 +812,20 @@ public final class LuaMinecheck {
       boolean daylightCycle = opts.get("daylightCycle").optboolean(false);
       boolean weatherCycle = opts.get("weatherCycle").optboolean(false);
       boolean insomnia = opts.get("insomnia").optboolean(false);
+      java.util.List<String> datapacks = parseStringList(opts.get("datapacks"), "datapacks");
+      java.util.List<String> disabledDatapacks =
+          parseStringList(opts.get("disabledDatapacks"), "disabledDatapacks");
+      java.util.List<String> features = parseStringList(opts.get("features"), "features");
+      String version = services.minecraftVersion();
+      if ((!datapacks.isEmpty() || !disabledDatapacks.isEmpty())
+          && !versionAtLeast(version, 1, 16, 4)) {
+        throw new LuaError(
+            "createWorld: datapacks require Minecraft 1.16.4 or newer (this is " + version + ")");
+      }
+      if (!features.isEmpty() && !versionAtLeast(version, 1, 19, 3)) {
+        throw new LuaError(
+            "createWorld: features require Minecraft 1.19.3 or newer (this is " + version + ")");
+      }
       return new CreateWorldOptions(
           name,
           seed,
@@ -821,7 +836,53 @@ public final class LuaMinecheck {
           allowCheats,
           daylightCycle,
           weatherCycle,
-          insomnia);
+          insomnia,
+          datapacks,
+          disabledDatapacks,
+          features);
+    }
+
+    private java.util.List<String> parseStringList(LuaValue value, String field) {
+      if (value.isnil()) {
+        return java.util.List.of();
+      }
+      if (!value.istable()) {
+        throw new LuaError("createWorld: " + field + " must be a list of strings");
+      }
+      LuaTable table = value.checktable();
+      java.util.List<String> out = new java.util.ArrayList<>();
+      for (int i = 1; i <= table.length(); i++) {
+        LuaValue entry = table.get(i);
+        if (!entry.isstring()) {
+          throw new LuaError(
+              "createWorld: "
+                  + field
+                  + " entry "
+                  + i
+                  + " must be a string, got "
+                  + entry.typename());
+        }
+        out.add(entry.tojstring());
+      }
+      return java.util.List.copyOf(out);
+    }
+
+    private boolean versionAtLeast(String version, int major, int minor, int patch) {
+      String[] parts = version.split("\\.");
+      try {
+        int a = parts.length > 0 ? Integer.parseInt(parts[0]) : 0;
+        int b = parts.length > 1 ? Integer.parseInt(parts[1]) : 0;
+        int c = parts.length > 2 ? Integer.parseInt(parts[2]) : 0;
+        if (a != major) {
+          return a > major;
+        }
+        if (b != minor) {
+          return b > minor;
+        }
+        return c >= patch;
+      } catch (NumberFormatException e) {
+        return true;
+      }
     }
 
     private long parseSeed(LuaValue v) {
