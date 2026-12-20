@@ -18,3 +18,13 @@ Suggested shape, delete what you do not use:
 
 ## Fixed
 -->
+
+## Added
+- `minecheck.client.createWorld` accepts `datapacks`, `disabledDatapacks` and `features` lists, so
+  optional data packs can load on the first join and feature flags can be enabled at world creation.
+  Empty lists leave the vanilla configuration unchanged, and a non-empty option unsupported by the
+  running Minecraft version (1.16.4+ for datapacks, 1.19.3+ for features) raises a clear Lua error.
+- `minecheck.sendPacket`, `sendPacketTo` and `waitForPacket` carry nested Lua tables as maps (all
+  string keys) or lists (contiguous `1..n` keys) at any depth, preserving nested
+  `minecheck.int64` and `minecheck.bytes` values. Mixed or sparse tables raise a Lua error,
+  unknown wire tags are still skipped, and nesting is capped at 64 levels.
