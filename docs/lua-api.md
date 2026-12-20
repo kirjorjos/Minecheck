@@ -2082,6 +2082,123 @@ refused, and a missing file raises rather than silently doing nothing.
 
 ---
 
+## Extended harness API
+
+These add-only helpers extend command/chat/log capture, player and entity state, block state and
+interactions, screens and widgets, client feedback, semantic recipe-viewer queries, foreign channel
+payloads, server registries/resources/reloads and deterministic tick stepping. They are safe on every
+loader through the shared platform defaults; the concrete implementation is wired for Fabric 1.21.4
+(and falls back to `false`/empty results elsewhere where the loader hook is unavailable).
+
+### Command, chat and logs
+
+- `minecheck.runCommand(cmd[, options])` / `minecheck.server.runCommandAs(player, cmd[, options])` —
+  pass `{ capture = true }` (or `{ as = player }`) to receive `{ success, result, error, output, lines }`
+  where each output line is `{ text, role, raw? }`. `minecheck.lastCommandOutput()` returns the most
+  recent captured result.
+- `minecheck.client.getChat([options])` — recent chat/command feedback lines oldest first.
+- `minecheck.client.chat(text)` / `minecheck.chat.send(text)`, `minecheck.client.clearChat()`.
+- `minecheck.chat.waitFor(pattern | predicate[, timeout])` — waits for a matching chat line; a string
+  is a substring match, `/pattern/` is a regex, and a predicate receives the line table.
+- `minecheck.logs.tail(kind[, n])`, `minecheck.logs.find(kind, pattern | predicate)`,
+  `minecheck.logs.waitFor(kind, pattern | predicate[, timeout])`, `minecheck.logs.clear(kind)` —
+  `kind` selects `client`, `server`, `startup` or a log file under `logs/`. `clear` records the
+  current offset so later `waitFor` calls ignore boot noise.
+
+### Player, entity, block and interaction state
+
+- Player queries: `minecheck.client.getInventory()`, `getInventorySlot(index)`,
+  `setInventorySlot(index, stack)`, `getHeldItem()`, `setSelectedSlot(index)`, `getEquipment()`,
+  `getArmor()`, `getPlayerState()`, `respawn()` and server counterparts `server.getPlayerState(name)`,
+  `getPlayerInventory(name)`, `setPlayerInventorySlot(name, index, stack)`,
+  `setPlayerSelectedSlot(name, index)`, `give(name, stack[, slot])`, `clearInventory(name)`,
+  `killPlayer(name)`, `setGameMode(name, mode)`, `setPlayerPermission(name, level)`,
+  `teleport(name, pos[, dimension])`, `addEffect(...)`, `clearEffects(target)`. Stacks use the same
+  shape as `getSlot` (`{ id, count, nbt? }` or empty).
+- Entity queries/actions: `server.getEntityData(id | uuid | selector | tag)` returns type, UUID,
+  position, health, effects, attributes, equipment, tags, item stack for item entities and saved NBT.
+  `server.findEntity(target)`, `setEntityNbt(target, nbt)`, `hurtEntity(target, amount[, damageSource])`,
+  `healEntity`, `killEntity`, `removeEntity`, `setEquipment(target, slot, stack)` and
+  `setAttribute(target, attribute, value)` accept the same targets.
+- Block state: `client.getBlockState(pos[, dimension])` / `server.getBlockState(pos[, dimension])`
+  returns `{ id, properties, fluid = { id, amount }, light = { block, sky },
+  redstone = { power, signal }, nbt? }`, or `nil` when the chunk is not loaded.
+  `server.setBlockState(pos, id, properties[, nbt][, replace][, fluidId])` and
+  `spawnBlock` accept state properties/fluid; `getBiome(pos[, dimension])`, `listDimensions()` and
+  `server.getDimension(id)` cover environment metadata.
+- Interaction: `client.useOnBlock(pos[, face][, options])`, `client.useItem([options])`,
+  `client.attackBlock(pos[, face][, options])`, `client.breakBlock(pos[, options])`,
+  `client.clickSlot(slot, button[, options][, screen])` (shift/ctrl/alt/double/drag/split/swap/throw),
+  `client.closeScreen()`, `client.openMenu(menuId[, pos][, entityId])` and
+  `server.simulateUse(player, pos, face[, hand[, sneaking]])`. Options accept `hand`, `sneaking`,
+  `slot`, `face`, `instant` and `ticks`.
+
+### Screens, widgets, tooltips and feedback
+
+- `minecheck.client.openScreen({ menuId | blockPos | pos | entityId | class })` in addition to the
+  existing string shorthand; `client.waitForScreen(id | menuId | predicate[, timeout])`,
+  `client.getScreen()` (`{ id, menuId, class, title, widgets, slots }`), `client.getWidgets()`,
+  `client.findWidget({ label | type | text | predicate })`, `client.clickWidget(widgetOrId[, button])`,
+  `client.setWidgetText(widgetOrId, text)`.
+- `client.getTooltip(hoverTarget)` / `getTooltipLines(...)` accept a slot index, a stack shape item
+  id, or `{ pos = { x, y, z } }` plus `{ shift = true }` and return normalized tooltip line tables.
+- `client.getToasts()`, `client.waitForToast(name | predicate[, timeout])`, `client.getActionBar()`,
+  `client.getTitle()`, `client.getDebugInfo()`, `client.getActivePostShader()`,
+  `client.getPlayingSounds()`, `client.getSoundEvents()`, `client.playSound(id[, pos][, volume][, pitch])`,
+  `client.getParticles()`, `client.countParticles([id][, pos][, radius])`, `client.getAtlasSprites()`,
+  `client.hasAtlasSprite(id)`.
+
+### Recipe viewers
+
+`minecheck.client.listCategories([viewerId])`, `listEntries(categoryId[, viewerId])`,
+`listRecipes(query[, viewerId])`, `hasRecipe(recipeId[, viewerId])`,
+`isRecipeHidden(recipeId[, viewerId])`, `getRecipe(recipeId[, viewerId])`,
+`getItemInfo(item[, viewerId])`, `getFluidInfo(fluid[, viewerId])`, `getSubtypes(item[, viewerId])`,
+`getGroups([viewerId])`, `isIndexed([viewerId])`, `openCategory(categoryId[, viewerId])`,
+`showRecipe(recipeId[, viewerId])` and `waitForViewerIndex([viewerId][, timeout])`. Every semantic
+method is also attached to the handle returned by `recipeViewer([viewerId])`, with the viewer id
+bound. When no viewer is installed or ready, queries return `false`/`nil`/`{}` gracefully.
+
+### Modded channels
+
+- `minecheck.sendChannelPayload(channel, bytes[, options])` /
+  `sendRawPayload(...)` / `sendMalformedPayload(...)` — `options` may carry `{ target = ... }`;
+  an explicit target may also be passed as the second argument. Client defaults to `server`, server
+  defaults to `@a`. Teleports/typed loaders that cannot send foreign payloads return `false` and log
+  why.
+- `minecheck.watchPacketChannel(channel[, direction | { direction = ... }])` observes an external
+  channel and records raw payloads even without a decoder.
+- `minecheck.waitForChannelPacket(channel[, predicate][, timeout])` returns
+  `{ channel, direction, phase, bytes, value?, sequence }` (the predicate receives the packet table);
+  `minecheck.channelHistory(channel[, limit])` returns recent raw packets in order.
+
+### Server registries, resources and reloads
+
+- `minecheck.registry(registryId[, entryId])` / `server.listRegistry(registryId)` /
+  `server.registryEntry(registryId, entryId)`.
+- `server.hasResource(packType, id)`, `server.readResource(packType, id)`,
+  `server.listResources(packType[, prefix])` where `packType` is `data`/`server` or
+  `assets`/`client`.
+- `server.recipe(id)`, `server.recipes()`, `server.lootTable(id)`, `server.tags(registry[, tagId])`.
+- `server.reloadResources([timeout])`, `server.isReloading()`, `server.waitForReload([timeout])` —
+  trigger a reload (or `/reload` fallback) and wait until the server finishes.
+
+### Tick barriers and synchronized stepping
+
+- `server.pauseTicks()`, `server.stepTicks(ticks[, timeout])`, `server.resumeTicks()`,
+  `server.ownTickClock([enabled])` are explicit aliases for the dedicated server process; matching
+  `client.*` aliases exist for integrated worlds.
+- `minecheck.waitForTicks(n[, timeout])` waits `n` engine ticks (or the live server tick clock when
+  present) and returns a boolean; `minecheck.stepUntil(condition, maxTicks[, timeout])` steps or waits
+  one tick at a time until the condition is truthy, returning `true` on success and `false` when the
+  budget/timeout runs out.
+- `minecheck.harness.pauseTicks()`, `stepTicks(ticks[, timeout])`, `resumeTicks()`,
+  `waitForTicks` and `stepUntil` are harness-level aliases; on a side whose server clock is owned by
+  another process they log which side is not steppable and return `false` instead of hanging.
+  `minecheck.clock` exposes the same helpers as `pause`/`step`/`resume`/`waitForTicks`/`stepUntil`.
+
+---
+
 ## Platform notes
 
 | Feature | Fabric | Quilt | Forge | NeoForge |

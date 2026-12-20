@@ -64,4 +64,21 @@ public interface NetworkPlatform {
   default boolean observeChannel(String channel, Consumer<byte[]> receiver) {
     return false;
   }
+
+  /**
+   * Sends raw payload bytes on an arbitrary channel. {@code target} is {@code null}/empty for the
+   * server from a client or every player from a server, or a player name when the server addresses
+   * one player. Returns false when the loader cannot send on foreign channels.
+   */
+  default boolean sendChannelPayload(String channel, String target, byte[] payload) {
+    return false;
+  }
+
+  /**
+   * Direction-aware channel observation: {@code direction} is {@code clientbound}, {@code
+   * serverbound}, or {@code null}/empty for whatever the loader can capture.
+   */
+  default boolean observeChannel(String channel, String direction, Consumer<byte[]> receiver) {
+    return observeChannel(channel, receiver);
+  }
 }

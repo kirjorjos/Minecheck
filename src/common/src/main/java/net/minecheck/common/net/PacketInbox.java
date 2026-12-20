@@ -23,7 +23,11 @@ public final class PacketInbox {
   public record Received(String name, List<PacketValue> args) {}
 
   /** A raw payload captured from another mod's channel (undecoded; the script decodes it). */
-  public record Raw(String channel, byte[] payload) {}
+  public record Raw(String channel, byte[] payload, String direction, String phase) {
+    public Raw(String channel, byte[] payload) {
+      this(channel, payload, "", "play");
+    }
+  }
 
   private static final PacketInbox INSTANCE = new PacketInbox();
 
@@ -44,7 +48,17 @@ public final class PacketInbox {
 
   /** Called on the network thread for each payload received on an observed foreign channel. */
   public void deliverRaw(String channel, byte[] payload) {
-    raw.add(new Raw(channel, payload));
+    raw.add(new Raw(channel, payload, "", "play"));
+  }
+
+  /** Direction/phase-aware variant used by channel taps that can report both. */
+  public void deliverRaw(String channel, String direction, String phase, byte[] payload) {
+    raw.add(
+        new Raw(
+            channel,
+            payload,
+            direction == null ? "" : direction,
+            phase == null || phase.isEmpty() ? "play" : phase));
   }
 
   /** Removes and returns the pending Minecheck packets, oldest first. */

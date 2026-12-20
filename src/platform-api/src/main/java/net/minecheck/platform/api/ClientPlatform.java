@@ -704,4 +704,232 @@ public interface ClientPlatform {
    * first slot). Throws {@link IllegalStateException} when no matching screen is open.
    */
   SlotInfo getSlot(int index, String screenId);
+
+  // ---------------------------------------------------------- command, chat and log capture
+
+  /**
+   * Execute a command as the local player and return its result with any captured feedback lines.
+   * The default keeps the old send-only behaviour and reports an empty capture.
+   */
+  default CommandResult runCommandCaptured(String command) {
+    runCommand(command);
+    return CommandResult.ok(0);
+  }
+
+  /** The most recent chat/command feedback lines known to the client, oldest first. */
+  default java.util.List<CommandLine> getChat(int maxLines) {
+    return java.util.List.of();
+  }
+
+  /** Send a plain chat message as the local player. */
+  default boolean sendChatMessage(String text) {
+    return false;
+  }
+
+  /** Clear the client's visible chat history. */
+  default void clearChat() {}
+
+  // ---------------------------------------------------------- player inventory, state and actions
+
+  /** The local player's inventory in the portable slot layout. */
+  default InventorySnapshot getInventory() {
+    return new InventorySnapshot(java.util.List.of(), 0);
+  }
+
+  /** Read one portable inventory slot (0-based; see {@link InventorySnapshot}). */
+  default SlotInfo getInventorySlot(int index) {
+    InventorySnapshot snapshot = getInventory();
+    if (index < 0 || index >= snapshot.slots().size()) {
+      return new SlotInfo(true, null, 0, null);
+    }
+    return snapshot.slots().get(index);
+  }
+
+  /** Put a stack into one portable inventory slot; empty stack clears it. */
+  default boolean setInventorySlot(int index, SlotInfo stack) {
+    return false;
+  }
+
+  /** The stack currently in the player's main hand. */
+  default SlotInfo getHeldItem() {
+    return new SlotInfo(true, null, 0, null);
+  }
+
+  /** Select a hotbar slot (0..8). */
+  default boolean setSelectedSlot(int index) {
+    return false;
+  }
+
+  /** Equipment by slot name: mainhand, offhand, head, chest, legs, feet, body. */
+  default java.util.Map<String, SlotInfo> getEquipment() {
+    return java.util.Map.of();
+  }
+
+  /** Armor pieces by slot name: head, chest, legs, feet, body. */
+  default java.util.Map<String, SlotInfo> getArmor() {
+    return java.util.Map.of();
+  }
+
+  /**
+   * The local player's runtime state: health, maxHealth, food, saturation, xp, level, gameMode,
+   * abilities, permissionLevel, op, effects, attributes and dimension.
+   */
+  default java.util.Map<String, Object> getPlayerState() {
+    return java.util.Map.of();
+  }
+
+  /** Ask the client player to respawn after death. */
+  default boolean respawn() {
+    return false;
+  }
+
+  // ---------------------------------------------------------- block state and environment
+
+  /** Full block state at a position, including properties, fluid, light and redstone. */
+  default BlockStateInfo getBlockState(BlockPosition pos, String dimension) {
+    BlockInfo info = getBlock(pos);
+    if (info == null) {
+      return null;
+    }
+    return new BlockStateInfo(info.id(), java.util.Map.of(), null, 0, 0, 0, 0, 0, info.nbt());
+  }
+
+  /** Biome registry id at a position, or {@code null} when unloaded/unavailable. */
+  default String getBiome(BlockPosition pos, String dimension) {
+    return null;
+  }
+
+  /** The dimensions this side knows about. */
+  default java.util.List<String> listDimensions() {
+    return java.util.List.of();
+  }
+
+  // ---------------------------------------------------------- interaction simulation
+
+  /** Use a block at a position with a chosen face/hand/slot/sneak state. */
+  default boolean useOnBlock(
+      BlockPosition pos, String face, String hand, boolean sneaking, int slot) {
+    return false;
+  }
+
+  /** Use the held item (right click in air) with a chosen hand/slot/sneak state. */
+  default boolean useItem(String hand, boolean sneaking, int slot) {
+    return false;
+  }
+
+  /** Attack a block at a position with a chosen face/hand/slot/sneak state. */
+  default boolean attackBlock(
+      BlockPosition pos, String face, String hand, boolean sneaking, int slot) {
+    return false;
+  }
+
+  /** Break a block at a position, either instantly or through a controlled number of ticks. */
+  default boolean breakBlock(BlockPosition pos, boolean instant, int ticks) {
+    return false;
+  }
+
+  /** Container click with extra options (shift/ctrl/alt/double/drag/swap/throw). */
+  default boolean clickSlot(
+      int slot, int button, String actionType, java.util.Map<String, Object> options) {
+    return clickSlot(slot, button, actionType);
+  }
+
+  /** Close the currently open screen. */
+  default boolean closeScreen() {
+    return false;
+  }
+
+  /** Open a screen/menu identified by a registry menu id, optionally at a block position. */
+  default boolean openMenu(String menuId, BlockPosition pos, Integer entityId) {
+    return false;
+  }
+
+  // ---------------------------------------------------------- generic screen, widget and tooltip
+  // inspection
+
+  /** Describe the currently open screen, or {@code null} when none is open. */
+  default ScreenInfo getScreenInfo() {
+    return null;
+  }
+
+  /** The open screen's widgets in child order. */
+  default java.util.List<WidgetInfo> getWidgets() {
+    ScreenInfo screen = getScreenInfo();
+    return screen == null ? java.util.List.of() : screen.widgets();
+  }
+
+  /** Click a widget by its id (label, type or generated id). */
+  default boolean clickWidget(String widgetId, int button) {
+    return false;
+  }
+
+  /** Set a text field widget's text. */
+  default boolean setWidgetText(String widgetId, String text) {
+    return false;
+  }
+
+  /**
+   * Read item/block tooltip lines for a hover target. Request keys: {@code pos}, {@code slot},
+   * {@code item}, {@code shift}.
+   */
+  default java.util.List<CommandLine> getTooltip(java.util.Map<String, Object> request) {
+    return java.util.List.of();
+  }
+
+  // ---------------------------------------------------------- client feedback and visual state
+
+  /** Currently visible toast notifications. */
+  default java.util.List<ToastInfo> getToasts() {
+    return java.util.List.of();
+  }
+
+  /** Current action-bar text, or {@code null}. */
+  default String getActionBar() {
+    return null;
+  }
+
+  /** Current title/subtitle state, or {@code null}. */
+  default TitleInfo getTitle() {
+    return null;
+  }
+
+  /** F3 debug lines currently rendered. */
+  default java.util.List<String> getDebugInfo() {
+    return java.util.List.of();
+  }
+
+  /** Active post-processing shader id, or {@code null}. */
+  default String getActivePostShader() {
+    return null;
+  }
+
+  /** Sounds currently playing on the client. */
+  default java.util.List<SoundInfo> getPlayingSounds() {
+    return java.util.List.of();
+  }
+
+  /** Registered sound event ids known to the client. */
+  default java.util.List<String> getSoundEvents() {
+    return java.util.List.of();
+  }
+
+  /** Play a client-side sound fixture. */
+  default boolean playSound(String id, double x, double y, double z, double volume, double pitch) {
+    return false;
+  }
+
+  /** Particles currently alive on the client. */
+  default java.util.List<ParticleInfo> getParticles() {
+    return java.util.List.of();
+  }
+
+  /** Atlas sprite ids loaded by the client. */
+  default java.util.List<String> getAtlasSprites() {
+    return java.util.List.of();
+  }
+
+  /** True when the client has loaded an atlas sprite with that id. */
+  default boolean hasAtlasSprite(String id) {
+    return false;
+  }
 }
