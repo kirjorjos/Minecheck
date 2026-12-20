@@ -26,6 +26,8 @@ public sealed interface PacketValue {
   int TAG_F64 = 4;
   int TAG_STRING = 5;
   int TAG_BYTES = 6;
+  int TAG_LIST = 7;
+  int TAG_MAP = 8;
 
   /** The wire tag of this value. */
   int tag();
@@ -40,6 +42,8 @@ public sealed interface PacketValue {
       case TAG_F64 -> "f64";
       case TAG_STRING -> "string";
       case TAG_BYTES -> "bytes";
+      case TAG_LIST -> "list";
+      case TAG_MAP -> "map";
       default -> "unknown(" + tag + ")";
     };
   }
@@ -104,6 +108,37 @@ public sealed interface PacketValue {
     @Override
     public int tag() {
       return TAG_BYTES;
+    }
+  }
+
+  /**
+   * An ordered Lua array (or NBT list/array): elements are framed values in order and arrive in Lua
+   * as indices {@code 1..n}. Nested values are encoded recursively, so lists of compounds and
+   * compounds holding lists round-trip without flattening.
+   */
+  record List(java.util.List<PacketValue> items) implements PacketValue {
+    public List {
+      items = java.util.List.copyOf(items);
+    }
+
+    @Override
+    public int tag() {
+      return TAG_LIST;
+    }
+  }
+
+  /**
+   * A Lua object / NBT compound: string keys to framed values. Order is preserved on the wire and
+   * in the decoded map so nested data reads back the way it was built.
+   */
+  record Map(java.util.Map<String, PacketValue> entries) implements PacketValue {
+    public Map {
+      entries = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(entries));
+    }
+
+    @Override
+    public int tag() {
+      return TAG_MAP;
     }
   }
 

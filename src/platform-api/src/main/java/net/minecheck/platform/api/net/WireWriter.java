@@ -94,6 +94,14 @@ public final class WireWriter {
 
   /** Writes one wire value (tag + payload) with its length frame (see {@link MinecheckPacket}). */
   public WireWriter writeValue(PacketValue value) {
+    return writeValue(value, 0);
+  }
+
+  private WireWriter writeValue(PacketValue value, int depth) {
+    if (depth > MinecheckPacket.MAX_NESTING) {
+      throw new WireFormatException(
+          "packet value nesting deeper than " + MinecheckPacket.MAX_NESTING);
+    }
     WireWriter payload = new WireWriter();
     payload.writeByte(value.tag());
     if (value instanceof PacketValue.Bool b) {
@@ -108,6 +116,17 @@ public final class WireWriter {
       payload.writeString(s.value());
     } else if (value instanceof PacketValue.Bytes b) {
       payload.writeBytes(b.value());
+    } else if (value instanceof PacketValue.List l) {
+      payload.writeVarInt(l.items().size());
+      for (PacketValue item : l.items()) {
+        payload.writeValue(item, depth + 1);
+      }
+    } else if (value instanceof PacketValue.Map m) {
+      payload.writeVarInt(m.entries().size());
+      for (java.util.Map.Entry<String, PacketValue> entry : m.entries().entrySet()) {
+        payload.writeString(entry.getKey());
+        payload.writeValue(entry.getValue(), depth + 1);
+      }
     } else if (value instanceof PacketValue.Skipped s) {
       payload.writeRaw(s.payload());
     }

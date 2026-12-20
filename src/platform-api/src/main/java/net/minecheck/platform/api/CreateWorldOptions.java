@@ -16,6 +16,9 @@ package net.minecheck.platform.api;
  * @param daylightCycle allow the daylight cycle (default false — deterministic)
  * @param weatherCycle allow the weather cycle (default false — deterministic)
  * @param insomnia allow phantoms to spawn for sleepless players (default false — deterministic)
+ * @param datapacks datapack ids to enable when the world is created (1.16.4+)
+ * @param disabledDatapacks datapack ids to disable when the world is created (1.16.4+)
+ * @param features feature flag ids to enable when the world is created (1.19.3+)
  */
 public record CreateWorldOptions(
     String name,
@@ -27,4 +30,7 @@ public record CreateWorldOptions(
     boolean allowCheats,
     boolean daylightCycle,
     boolean weatherCycle,
-    boolean insomnia) {}
+    boolean insomnia,
+    java.util.List<String> datapacks,
+    java.util.List<String> disabledDatapacks,
+    java.util.List<String> features) {}

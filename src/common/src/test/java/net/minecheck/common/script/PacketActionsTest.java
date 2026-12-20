@@ -106,6 +106,10 @@ class PacketActionsTest {
         sb.append(s.value());
       } else if (arg instanceof PacketValue.Bytes b) {
         sb.append(b.value().length);
+      } else if (arg instanceof PacketValue.List l) {
+        sb.append(l.items().size());
+      } else if (arg instanceof PacketValue.Map m) {
+        sb.append(m.entries().size());
       }
     }
     return sb.toString();
@@ -597,14 +601,59 @@ class PacketActionsTest {
   }
 
   @Test
-  void sendingATableWithoutTheBytesMarkerIsRejected() throws Exception {
+  void sendPacketMarshalsStructuredTables() throws Exception {
     FakeNetwork network = new FakeNetwork();
     ScriptEngine engine =
-        engine(network, "minecheck.sendPacket('oops', { 1, 2 })\n", new AtomicLong());
+        engine(
+            network,
+            "minecheck.sendPacket('block', { id = 'minecraft:chest', nbt = {"
+                + " Items = { { Slot = 0, id = 'minecraft:stone', Count = 64 } }, energy = 42 } })\n"
+                + "minecheck.sendPacket('array', { 1, 'two', true })\n",
+            new AtomicLong());
     runUntilFinished(engine, 10);
-    assertTrue(engine.isFailed());
-    assertTrue(
-        String.valueOf(engine.failureMessage()).contains("cannot send a table"),
-        String.valueOf(engine.failureMessage()));
+
+    assertFalse(engine.isFailed(), String.valueOf(engine.failureMessage()));
+    assertEquals(List.of("block|map:2", "array|list:3"), network.sent);
+  }
+
+  @Test
+  void structuredTablesArriveAsNestedLuaTables() throws Exception {
+    FakeNetwork network = new FakeNetwork();
+    PacketInbox.instance()
+        .deliver(
+            new MinecheckPacket(
+                "block",
+                List.of(
+                    new PacketValue.Map(
+                        java.util.Map.of(
+                            "id", new PacketValue.Str("minecraft:chest"),
+                            "nbt",
+                                new PacketValue.Map(
+                                    java.util.Map.of(
+                                        "Items",
+                                            new PacketValue.List(
+                                                List.of(
+                                                    new PacketValue.Map(
+                                                        java.util.Map.of(
+                                                            "Slot", new PacketValue.Int(0),
+                                                            "Count", new PacketValue.Int(64))))),
+                                        "energy", new PacketValue.Long(72623859790382856L))))))));
+
+    ScriptEngine engine =
+        engine(
+            network,
+            "local p = minecheck.waitForPacket('block', 5)\n"
+                + "assert(p ~= false, 'got the packet')\n"
+                + "local b = p.args[1]\n"
+                + "assert(b.id == 'minecraft:chest', 'block id')\n"
+                + "assert(b.nbt.Items[1].Slot == 0, 'nested list/map')\n"
+                + "assert(b.nbt.Items[1].Count == 64, 'nested count')\n"
+                + "assert(tostring(b.nbt.energy) == '72623859790382856', 'nested int64 exact')\n"
+                + "minecheck.sendPacket('reply', b)\n",
+            new AtomicLong());
+    runUntilFinished(engine, 10);
+
+    assertFalse(engine.isFailed(), String.valueOf(engine.failureMessage()));
+    assertEquals(List.of("reply|map:2"), network.sent);
   }
 }

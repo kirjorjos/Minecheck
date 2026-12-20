@@ -888,7 +888,7 @@ public class FabricClientPlatform implements ClientPlatform {
             gameMode(options.gamemode()),
             new LevelSettings.DifficultySettings(difficulty(options.difficulty()), false, false),
             options.allowCheats(),
-            WorldDataConfiguration.DEFAULT);
+            net.minecheck.loader.fabric.CreateWorldData.configuration(options));
     Minecraft mc = mc();
     onClientThread(
         () ->
@@ -948,7 +948,7 @@ public class FabricClientPlatform implements ClientPlatform {
             gameMode(options.gamemode()),
             new LevelSettings.DifficultySettings(difficulty(options.difficulty()), false, false),
             options.allowCheats(),
-            WorldDataConfiguration.DEFAULT);
+            net.minecheck.loader.fabric.CreateWorldData.configuration(options));
     Minecraft mc = mc();
     onClientThread(
         () ->
