@@ -27,6 +27,9 @@ public final class MinecheckPacket {
   /** Largest accepted frame, as a sanity bound on hostile/garbage input. */
   public static final int MAX_FRAME_BYTES = 1 << 16;
 
+  /** Deepest nesting accepted for table/list packet values. */
+  public static final int MAX_NESTING = 64;
+
   private final int discriminator;
   private final String name;
   private final List<PacketValue> args;
@@ -110,6 +113,13 @@ public final class MinecheckPacket {
    * sender cannot break an older reader.
    */
   private static PacketValue readValue(WireReader in) {
+    return readValue(in, 0);
+  }
+
+  private static PacketValue readValue(WireReader in, int depth) {
+    if (depth > MAX_NESTING) {
+      throw new WireFormatException("packet value nesting deeper than " + MAX_NESTING);
+    }
     int frameLength = in.readVarInt();
     if (frameLength <= 0 || frameLength > in.remaining()) {
       throw new WireFormatException("bad value frame length " + frameLength);
@@ -124,7 +134,34 @@ public final class MinecheckPacket {
       case PacketValue.TAG_F64 -> new PacketValue.Double(frame.readDouble());
       case PacketValue.TAG_STRING -> new PacketValue.Str(frame.readString());
       case PacketValue.TAG_BYTES -> new PacketValue.Bytes(frame.readBytes());
+      case PacketValue.TAG_LIST -> {
+        int count = readContainerCount(frame);
+        List<PacketValue> items = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+          items.add(readValue(frame, depth + 1));
+        }
+        yield new PacketValue.List(items);
+      }
+      case PacketValue.TAG_MAP -> {
+        int count = readContainerCount(frame);
+        java.util.Map<String, PacketValue> entries = new java.util.LinkedHashMap<>(count);
+        for (int i = 0; i < count; i++) {
+          String key = frame.readString();
+          entries.put(key, readValue(frame, depth + 1));
+        }
+        yield new PacketValue.Map(entries);
+      }
       default -> new PacketValue.Skipped(tag, frame.readRemaining());
     };
+  }
+
+  private static int readContainerCount(WireReader frame) {
+    int count = frame.readVarInt();
+    // Every nested value is framed with at least one length byte and one tag byte, so a count
+    // larger than the remaining frame bytes is necessarily truncated or hostile.
+    if (count < 0 || count > frame.remaining()) {
+      throw new WireFormatException("bad container count " + count);
+    }
+    return count;
   }
 }

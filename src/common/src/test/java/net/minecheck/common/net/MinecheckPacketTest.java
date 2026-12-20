@@ -47,6 +47,54 @@ class MinecheckPacketTest {
   }
 
   @Test
+  void roundTripsNestedListsAndMaps() {
+    PacketValue nested =
+        new PacketValue.Map(
+            java.util.Map.of(
+                "name", new PacketValue.Str("chest"),
+                "items",
+                    new PacketValue.List(
+                        java.util.List.of(
+                            new PacketValue.Map(
+                                java.util.Map.of(
+                                    "slot", new PacketValue.Int(0),
+                                    "count", new PacketValue.Int(64)))))));
+    MinecheckPacket received =
+        MinecheckPacket.decode(new MinecheckPacket("structured", List.of(nested)).encode());
+
+    PacketValue.Map map = assertInstanceOf(PacketValue.Map.class, received.args().get(0));
+    assertEquals("chest", ((PacketValue.Str) map.entries().get("name")).value());
+    PacketValue.List items = assertInstanceOf(PacketValue.List.class, map.entries().get("items"));
+    PacketValue.Map stack = assertInstanceOf(PacketValue.Map.class, items.items().get(0));
+    assertEquals(64, ((PacketValue.Int) stack.entries().get("count")).value());
+  }
+
+  @Test
+  void skipsAnUnknownTagInsideAListWithoutLosingTheRest() {
+    WireWriter inner = new WireWriter();
+    inner.writeByte(99).writeRaw(new byte[] {1, 2});
+    byte[] unknown = inner.toByteArray();
+    WireWriter list = new WireWriter();
+    list.writeByte(PacketValue.TAG_LIST);
+    list.writeVarInt(2);
+    list.writeVarInt(unknown.length).writeRaw(unknown);
+    list.writeValue(new PacketValue.Str("after"));
+    byte[] listBytes = list.toByteArray();
+
+    WireWriter writer = new WireWriter();
+    writer.writeInt(MinecheckPacket.DISCRIMINATOR_RENDEZVOUS);
+    writer.writeString("mixed");
+    writer.writeVarInt(1);
+    writer.writeVarInt(listBytes.length).writeRaw(listBytes);
+
+    MinecheckPacket decoded = MinecheckPacket.decode(writer.toByteArray());
+    PacketValue.List value = assertInstanceOf(PacketValue.List.class, decoded.args().get(0));
+    assertEquals(2, value.items().size());
+    assertInstanceOf(PacketValue.Skipped.class, value.items().get(0));
+    assertEquals("after", ((PacketValue.Str) value.items().get(1)).value());
+  }
+
+  @Test
   void keepsLargeLongsExact() {
     MinecheckPacket sent =
         new MinecheckPacket("big", List.of(new PacketValue.Long(Long.MAX_VALUE)));

@@ -4622,8 +4622,9 @@ public final class LuaMinecheck {
    * minecheck.sendPacket(name, ...) -> boolean
    *
    * <p>Sends a packet on the Minecheck channel: client -> server, or server -> every connected
-   * player. Arguments may be nil/boolean/number/string, or a string wrapped with {@code
-   * minecheck.bytes}. Returns false when the channel is unavailable or the connection is not up.
+   * player. Arguments may be nil/boolean/number/string, a string wrapped with {@code
+   * minecheck.bytes}, or structured tables (string-keyed maps and 1..n arrays, recursively).
+   * Returns false when the channel is unavailable or the connection is not up.
    */
   private final class SendPacket extends VarArgFunction {
     @Override
