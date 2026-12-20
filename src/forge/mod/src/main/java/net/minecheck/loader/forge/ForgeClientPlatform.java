@@ -23666,7 +23666,7 @@ public class ForgeClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            DataPackConfig.DEFAULT);
+            net.minecheck.loader.forge.CreateWorldData.packs(options));
     Minecraft mc = mc();
     onClientThread(
         () -> {
@@ -25195,7 +25195,7 @@ public class ForgeClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            DataPackConfig.DEFAULT);
+            net.minecheck.loader.forge.CreateWorldData.packs(options));
     Minecraft mc = mc();
     onClientThread(
         () -> {
@@ -26720,7 +26720,7 @@ public class ForgeClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            DataPackConfig.DEFAULT);
+            net.minecheck.loader.forge.CreateWorldData.packs(options));
     Minecraft mc = mc();
     onClientThread(
         () -> {
@@ -28230,7 +28230,7 @@ public class ForgeClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            DataPackConfig.DEFAULT);
+            net.minecheck.loader.forge.CreateWorldData.packs(options));
     Minecraft mc = mc();
     onClientThread(
         () -> {
@@ -29741,7 +29741,7 @@ public class ForgeClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            DataPackConfig.DEFAULT);
+            net.minecheck.loader.forge.CreateWorldData.packs(options));
     Minecraft mc = mc();
     onClientThread(
         () -> {
@@ -31252,7 +31252,7 @@ public class ForgeClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            WorldDataConfiguration.DEFAULT);
+            net.minecheck.loader.forge.CreateWorldData.configuration(options));
     Minecraft mc = mc();
     onClientThread(
         () ->
@@ -32767,7 +32767,7 @@ public class ForgeClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            WorldDataConfiguration.DEFAULT);
+            net.minecheck.loader.forge.CreateWorldData.configuration(options));
     Minecraft mc = mc();
     onClientThread(
         () ->
@@ -34282,7 +34282,7 @@ public class ForgeClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            WorldDataConfiguration.DEFAULT);
+            net.minecheck.loader.forge.CreateWorldData.configuration(options));
     Minecraft mc = mc();
     onClientThread(
         () ->
@@ -35804,7 +35804,7 @@ public class ForgeClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            WorldDataConfiguration.DEFAULT);
+            net.minecheck.loader.forge.CreateWorldData.configuration(options));
     Minecraft mc = mc();
     onClientThread(
         () ->
@@ -37301,7 +37301,7 @@ public class ForgeClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            WorldDataConfiguration.DEFAULT);
+            net.minecheck.loader.forge.CreateWorldData.configuration(options));
     Minecraft mc = mc();
     onClientThread(
         () ->
@@ -38839,7 +38839,7 @@ public class ForgeClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            WorldDataConfiguration.DEFAULT);
+            net.minecheck.loader.forge.CreateWorldData.configuration(options));
     Minecraft mc = mc();
     onClientThread(
         () ->
@@ -40427,7 +40427,7 @@ public class ForgeClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            WorldDataConfiguration.DEFAULT);
+            net.minecheck.loader.forge.CreateWorldData.configuration(options));
     Minecraft mc = mc();
     onClientThread(
         () ->
@@ -42026,7 +42026,7 @@ public class ForgeClientPlatform implements ClientPlatform {
             difficulty(options.difficulty()),
             options.allowCheats(),
             rules,
-            WorldDataConfiguration.DEFAULT);
+            net.minecheck.loader.forge.CreateWorldData.configuration(options));
     Minecraft mc = mc();
     onClientThread(
         () ->
@@ -43641,7 +43641,7 @@ public class ForgeClientPlatform implements ClientPlatform {
             gameMode(options.gamemode()),
             new LevelSettings.DifficultySettings(difficulty(options.difficulty()), false, false),
             options.allowCheats(),
-            WorldDataConfiguration.DEFAULT);
+            net.minecheck.loader.forge.CreateWorldData.configuration(options));
     Minecraft mc = mc();
     onClientThread(
         () ->
@@ -45287,7 +45287,7 @@ public class ForgeClientPlatform implements ClientPlatform {
             gameMode(options.gamemode()),
             new LevelSettings.DifficultySettings(difficulty(options.difficulty()), false, false),
             options.allowCheats(),
-            WorldDataConfiguration.DEFAULT);
+            net.minecheck.loader.forge.CreateWorldData.configuration(options));
     Minecraft mc = mc();
     onClientThread(
         () ->
@@ -46959,7 +46959,7 @@ public class ForgeClientPlatform implements ClientPlatform {
             gameMode(options.gamemode()),
             new LevelSettings.DifficultySettings(difficulty(options.difficulty()), false, false),
             options.allowCheats(),
-            WorldDataConfiguration.DEFAULT);
+            net.minecheck.loader.forge.CreateWorldData.configuration(options));
     Minecraft mc = mc();
     onClientThread(
         () ->

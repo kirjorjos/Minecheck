@@ -194,9 +194,19 @@ minecheck.client.createWorld({
     daylightCycle = false,      -- true | false (deterministic default)
     weatherCycle = false,       -- true | false (deterministic default)
     insomnia = false,           -- true | false (deterministic default)
+    datapacks = {},             -- datapack ids to enable (1.16.4+)
+    disabledDatapacks = {},     -- datapack ids to disable (1.16.4+)
+    features = {},              -- feature flag ids to enable (1.19.3+)
     reuse = false,              -- true | false: join the existing world of that name
 })
 ```
+
+`datapacks` and `disabledDatapacks` select data packs in the world's creation configuration,
+so a pack that is optional and disabled by default — for example a mod's bundled templates — can
+load on the first join instead of needing a `/datapack enable` and rejoin. `features` enables
+feature flags from the world-creation configuration. Both default to empty, leaving the vanilla
+configuration unchanged; on versions older than the stated minimum a non-empty list raises an
+error rather than being ignored.
 
 With `reuse = true`, a world of that name that is already on disk is joined instead of created over
 — the "pay world creation once" half of a suite that keeps its world between runs. The lifecycle

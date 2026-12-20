@@ -890,13 +890,19 @@ class ScriptEngineTest {
 
   private ScriptEngine engine(FakeClient client, ConfigData config, String script)
       throws Exception {
+    return engine(client, config, script, "1.21.1");
+  }
+
+  private ScriptEngine engine(
+      FakeClient client, ConfigData config, String script, String minecraftVersion)
+      throws Exception {
     Path scriptFile = tempDir.resolve("script.lua");
     Files.writeString(scriptFile, script);
     PlatformServices services =
         new PlatformServices() {
           @Override
           public String minecraftVersion() {
-            return "1.21.1";
+            return minecraftVersion;
           }
 
           @Override
@@ -1421,6 +1427,46 @@ class ScriptEngineTest {
     assertEquals("minecheck_world", client.createdWorld.name());
     assertEquals("creative", client.createdWorld.gamemode());
     assertTrue(client.createdWorld.allowCheats(), "dev helper default: cheats on");
+    assertTrue(client.createdWorld.datapacks().isEmpty(), "no datapacks selected by default");
+    assertTrue(client.createdWorld.disabledDatapacks().isEmpty());
+    assertTrue(client.createdWorld.features().isEmpty());
+  }
+
+  @Test
+  void createWorldParsesDatapackOptions() throws Exception {
+    FakeClient client = new FakeClient();
+    ScriptEngine engine =
+        engine(
+            client,
+            ConfigData.defaults(),
+            "local ok = minecheck.client.createWorld({ name = 'packed', datapacks = {"
+                + " 'examplemod:data/examplemod/datapacks/templates' },"
+                + " disabledDatapacks = { 'minecraft:unused' },"
+                + " features = { 'minecraft:trade_rebalance' } })\n"
+                + "assert(ok)\n");
+    runUntilFinished(engine, 20);
+    assertTrue(engine.isFinished());
+    assertFalse(engine.isFailed(), engine.failureMessage());
+    assertEquals(
+        List.of("examplemod:data/examplemod/datapacks/templates"), client.createdWorld.datapacks());
+    assertEquals(List.of("minecraft:unused"), client.createdWorld.disabledDatapacks());
+    assertEquals(List.of("minecraft:trade_rebalance"), client.createdWorld.features());
+  }
+
+  @Test
+  void createWorldRejectsFeaturesBefore1193() throws Exception {
+    FakeClient client = new FakeClient();
+    ScriptEngine engine =
+        engine(
+            client,
+            ConfigData.defaults(),
+            "local ok, err = pcall(function() minecheck.client.createWorld({ features = {"
+                + " 'minecraft:trade_rebalance' } }) end)\n"
+                + "assert(not ok)\n"
+                + "assert(string.find(err, 'features require Minecraft 1.19.3', 1, true), err)\n",
+            "1.19.2");
+    runUntilFinished(engine, 20);
+    assertFalse(engine.isFailed(), engine.failureMessage());
   }
 
   @Test
