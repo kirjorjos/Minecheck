@@ -27,7 +27,15 @@ final class ReflectiveClient {
     String playerName = McAccess.playerName(localPlayer);
     Object server = integratedServer(mc);
     if (server != null) {
-      return ReflectiveServer.runCommandCapturedServer(server, cmd, playerName);
+      Object result =
+          ReflectiveServer.onServerThread(
+              platform,
+              server,
+              () -> ReflectiveServer.runCommandCapturedServer(platform, server, cmd, playerName));
+      if (result instanceof CommandResult) {
+        return (CommandResult) result;
+      }
+      return new CommandResult(false, 0, "command dispatch failed", Collections.emptyList());
     }
     try {
       sendChat(mc, "/" + cmd);

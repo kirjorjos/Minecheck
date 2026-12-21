@@ -37,68 +37,108 @@ final class ReflectiveServer {
       }
       return new CommandResult(false, 0, "server unavailable", Collections.emptyList());
     }
-    return runCommandCapturedServer(server, command, playerName);
-  }
-
-  static CommandResult runCommandCapturedServer(Object server, String command, String playerName) {
-    if (server == null) {
-      return new CommandResult(false, 0, "server unavailable", Collections.emptyList());
-    }
     Object result =
-        McAccess.onServerThread(
+        onServerThread(
+            platform,
             server,
-            () -> {
-              String cmd =
-                  command == null ? "" : command.startsWith("/") ? command.substring(1) : command;
-              Object source = null;
-              if (playerName != null && !playerName.isBlank()) {
-                Object player = McAccess.playerByName(server, playerName);
-                if (player == null) {
-                  return new CommandResult(
-                      false, 0, "player not online: " + playerName, Collections.emptyList());
-                }
-                source = commandSourceOf(player, true);
-              } else {
-                source = commandSourceOf(server, false);
-              }
-              if (source == null) {
-                return new CommandResult(
-                    false, 0, "command source unavailable", Collections.emptyList());
-              }
-              List<CommandLine> lines = new ArrayList<>();
-              Object output = captureProxy(source, lines);
-              if (output != null) {
-                Object wrapped =
-                    Reflect.callOpt(
-                        source, new String[] {"withOutput", "withCallback", "withSource"}, output);
-                if (wrapped != null && wrapped != Reflect.MISSING) {
-                  source = wrapped;
-                }
-              }
-              if (playerName != null && !playerName.isBlank()) {
-                Object withLevel =
-                    Reflect.callOpt(source, new String[] {"withLevel", "withPermissionLevel"}, 4);
-                if (withLevel != null && withLevel != Reflect.MISSING) {
-                  source = withLevel;
-                }
-              }
-              try {
-                Object execution = dispatchCommand(server, source, cmd);
-                if (execution instanceof CommandResult) {
-                  return (CommandResult) execution;
-                }
-                if (execution instanceof Number) {
-                  return new CommandResult(true, ((Number) execution).intValue(), null, lines);
-                }
-                return new CommandResult(true, 0, null, lines);
-              } catch (Throwable t) {
-                String message = unwrapMessage(t);
-                return new CommandResult(false, 0, message, lines);
-              }
-            });
+            () -> runCommandCapturedServer(platform, server, command, playerName));
     return result instanceof CommandResult
         ? (CommandResult) result
         : new CommandResult(false, 0, "command dispatch failed", Collections.emptyList());
+  }
+
+  static Object onServerThread(
+      Object platform, Object server, java.util.function.Supplier<Object> action) {
+    if (platform != null) {
+      Object viaPlatform = Reflect.call(platform, new String[] {"onServerThread"}, action);
+      if (viaPlatform != Reflect.MISSING) {
+        return viaPlatform;
+      }
+    }
+    return McAccess.onServerThread(server, action);
+  }
+
+  private static Object findDispatcher(Object server) {
+    Object manager =
+        Reflect.callOpt(
+            server, new String[] {"getCommandManager", "getCommands", "getCommandHandler"});
+    Object dispatcher =
+        manager == null || manager == Reflect.MISSING
+            ? null
+            : Reflect.callOpt(manager, new String[] {"getDispatcher"});
+    if (dispatcher == null || dispatcher == Reflect.MISSING) {
+      dispatcher = Reflect.callOpt(server, new String[] {"getCommandDispatcher"});
+    }
+    return dispatcher == null || dispatcher == Reflect.MISSING ? null : dispatcher;
+  }
+
+  static CommandResult runCommandCapturedServer(
+      Object platform, Object server, String command, String playerName) {
+    if (server == null) {
+      return new CommandResult(false, 0, "server unavailable", Collections.emptyList());
+    }
+    String raw = command == null ? "" : command;
+    // Before Brigadier (1.13) the vanilla command manager has no dispatcher and the older command
+    // spellings/ids are handled by each platform's own translated runCommand implementation, so
+    // execute through that rather than the raw dispatcher path.
+    if (findDispatcher(server) == null && platform != null) {
+      try {
+        Object ran = Reflect.call(platform, new String[] {"runCommand"}, raw);
+        if (ran instanceof Number) {
+          return new CommandResult(true, ((Number) ran).intValue(), null, Collections.emptyList());
+        }
+      } catch (Throwable t) {
+        return new CommandResult(false, 0, unwrapMessage(t), Collections.emptyList());
+      }
+    }
+    String cmd = raw.startsWith("/") ? raw.substring(1) : raw;
+    Object source = null;
+    if (playerName != null && !playerName.isBlank()) {
+      Object player = McAccess.playerByName(server, playerName);
+      if (player == null) {
+        return new CommandResult(
+            false, 0, "player not online: " + playerName, Collections.emptyList());
+      }
+      source = commandSourceOf(player, true);
+    } else {
+      source = commandSourceOf(server, false);
+    }
+    if (source == null) {
+      return new CommandResult(false, 0, "command source unavailable", Collections.emptyList());
+    }
+    List<CommandLine> lines = new ArrayList<>();
+    Object output = captureProxy(source, lines);
+    if (output != null) {
+      Object wrapped =
+          Reflect.callOpt(
+              source, new String[] {"withOutput", "withCallback", "withSource"}, output);
+      if (wrapped != null && wrapped != Reflect.MISSING) {
+        source = wrapped;
+      }
+    }
+    if (playerName != null && !playerName.isBlank()) {
+      Object withLevel =
+          Reflect.callOpt(
+              source, new String[] {"withLevel", "withPermissionLevel", "withPermission"}, 4);
+      if (withLevel != null && withLevel != Reflect.MISSING) {
+        source = withLevel;
+      }
+    }
+    try {
+      Object execution = dispatchCommand(server, source, cmd);
+      if (execution instanceof CommandResult) {
+        return (CommandResult) execution;
+      }
+      if (execution instanceof Number) {
+        return new CommandResult(true, ((Number) execution).intValue(), null, lines);
+      }
+      if (execution instanceof Boolean) {
+        return new CommandResult(true, ((Boolean) execution) ? 1 : 0, null, lines);
+      }
+      return new CommandResult(true, 0, null, lines);
+    } catch (Throwable t) {
+      return new CommandResult(false, 0, unwrapMessage(t), lines);
+    }
   }
 
   private static String unwrapMessage(Throwable t) {
@@ -176,34 +216,46 @@ final class ReflectiveServer {
     return Reflect.proxy(
         iface,
         (proxy, method, args) -> {
-          String name = method.getName();
-          if (name.contains("Feedback")
-              || name.contains("TrackOutput")
-              || name.contains("Broadcast")
-              || name.contains("Accept")
-              || name.contains("accepts")
-              || name.contains("send")) {
-            if (name.equalsIgnoreCase("shouldBroadcastConsoleToOps")
-                || name.equalsIgnoreCase("shouldBroadcastCommands")) {
-              return false;
-            }
-            if (method.getReturnType() == boolean.class
-                || method.getReturnType() == Boolean.class) {
-              return true;
-            }
-          }
-          if (args != null && args.length > 0) {
-            String lower = name.toLowerCase(Locale.ROOT);
-            if (lower.contains("message")
-                || lower.contains("send")
-                || lower.contains("feedback")
-                || lower.contains("success")
-                || lower.contains("failure")) {
-              String text = Reflect.text(args[0]);
-              if (text != null) {
-                lines.add(new CommandLine(text, "command"));
+          try {
+            String name = method.getName();
+            if (name.contains("Feedback")
+                || name.contains("TrackOutput")
+                || name.contains("Broadcast")
+                || name.contains("Accept")
+                || name.contains("accepts")
+                || name.contains("send")) {
+              if (name.equalsIgnoreCase("shouldBroadcastConsoleToOps")
+                  || name.equalsIgnoreCase("shouldBroadcastCommands")) {
+                return false;
+              }
+              if (method.getReturnType() == boolean.class
+                  || method.getReturnType() == Boolean.class) {
+                return true;
               }
             }
+            if (args != null && args.length > 0) {
+              String lower = name.toLowerCase(Locale.ROOT);
+              if (lower.contains("message")
+                  || lower.contains("send")
+                  || lower.contains("feedback")
+                  || lower.contains("success")
+                  || lower.contains("failure")) {
+                Object arg = args[0];
+                if (arg instanceof java.util.function.Supplier<?>) {
+                  try {
+                    arg = ((java.util.function.Supplier<?>) arg).get();
+                  } catch (Throwable ignored) {
+                    // leave the supplier itself to text()
+                  }
+                }
+                String text = Reflect.text(arg);
+                if (text != null) {
+                  lines.add(new CommandLine(text, "command"));
+                }
+              }
+            }
+          } catch (Throwable ignored) {
+            // never let feedback capture break command execution
           }
           return defaultValue(method.getReturnType());
         });
@@ -225,25 +277,29 @@ final class ReflectiveServer {
     Object manager =
         Reflect.callOpt(
             server, new String[] {"getCommandManager", "getCommands", "getCommandHandler"});
-    Object dispatcher =
-        manager == null ? null : Reflect.callOpt(manager, new String[] {"getDispatcher"});
-    if (dispatcher == null)
-      dispatcher = Reflect.callOpt(server, new String[] {"getCommandDispatcher"});
+    if (manager == Reflect.MISSING) manager = null;
+    Object dispatcher = findDispatcher(server);
     if (dispatcher != null) {
-      Object result = Reflect.callOpt(dispatcher, new String[] {"execute"}, cmd, source);
+      // Do not use callOpt here: a command syntax error must be reported as a failed command and
+      // never re-run through a second dispatch attempt.
+      Object result = Reflect.call(dispatcher, new String[] {"execute"}, cmd, source);
       if (result != Reflect.MISSING) return result;
-      result = Reflect.callOpt(dispatcher, new String[] {"execute"}, source, cmd);
+      result = Reflect.call(dispatcher, new String[] {"execute"}, source, cmd);
       if (result != Reflect.MISSING) return result;
     }
     if (manager != null) {
       Object result =
-          Reflect.callOpt(manager, new String[] {"executeCommand", "execute"}, source, cmd);
+          Reflect.call(
+              manager, new String[] {"executeCommand", "execute", "performCommand"}, source, cmd);
       if (result != Reflect.MISSING) return result;
-      result = Reflect.callOpt(manager, new String[] {"executeCommand", "execute"}, cmd, source);
+      result =
+          Reflect.call(
+              manager, new String[] {"executeCommand", "execute", "performCommand"}, cmd, source);
       if (result != Reflect.MISSING) return result;
     }
     // Some old servers execute commands directly on the server object.
-    Object result = Reflect.callOpt(server, new String[] {"executeCommand", "runCommand"}, cmd);
+    Object result =
+        Reflect.call(server, new String[] {"executeCommand", "runCommand", "performCommand"}, cmd);
     if (result != Reflect.MISSING) return result;
     throw new IllegalStateException("command dispatcher unavailable");
   }

@@ -175,14 +175,14 @@ public final class NetworkSupport {
     try {
       if (!serverSide(platform)) {
         if (client == null) return false;
-        Object result = Reflect.call(client, new String[] {"send"}, id, buf);
+        Object result = Reflect.callStatic(client, new String[] {"send"}, id, buf);
         return result != Reflect.MISSING;
       }
       if (server == null) return false;
       if (target != null && !target.isEmpty()) {
         for (Object player : players(platform)) {
           if (target.equals(playerName(player))) {
-            Object result = Reflect.call(server, new String[] {"send"}, player, id, buf);
+            Object result = Reflect.callStatic(server, new String[] {"send"}, player, id, buf);
             return result != Reflect.MISSING;
           }
         }
@@ -191,7 +191,7 @@ public final class NetworkSupport {
       List<Object> list = players(platform);
       if (list.isEmpty()) return false;
       for (Object player : list) {
-        Object result = Reflect.call(server, new String[] {"send"}, player, id, buf);
+        Object result = Reflect.callStatic(server, new String[] {"send"}, player, id, buf);
         if (result == Reflect.MISSING) return false;
       }
       return true;
@@ -267,7 +267,7 @@ public final class NetworkSupport {
   }
 
   private static Object codecFor(boolean mojang, Consumer<byte[]> receiver, Object type) {
-    Object codecIface =
+    Class<?> codecIface =
         Reflect.findClass(
             mojang
                 ? "net.minecraft.network.codec.StreamCodec"
@@ -328,10 +328,10 @@ public final class NetworkSupport {
               return null;
             });
     try {
-      return Reflect.call(codecIface, new String[] {"of"}, encoder, decoder);
+      return Reflect.callStatic(codecIface, new String[] {"of"}, encoder, decoder);
     } catch (Throwable ignored) {
       try {
-        return Reflect.call(codecIface, new String[] {"ofStatic"}, encoder, decoder);
+        return Reflect.callStatic(codecIface, new String[] {"ofStatic"}, encoder, decoder);
       } catch (Throwable ignoredToo) {
         return null;
       }
@@ -393,8 +393,9 @@ public final class NetworkSupport {
     boolean mojang =
         Reflect.findClass("net.minecraft.network.protocol.common.custom.CustomPacketPayload")
             != null;
-    // Register the outbound type so Fabric's packet encoder knows the channel.
-    Object type = fabricTypedType(platform, channel, !server, null);
+    // Register the outbound type so Fabric's packet encoder knows the channel: a client sends
+    // serverbound and a server sends clientbound.
+    Object type = fabricTypedType(platform, channel, server, null);
     if (type == null) return false;
     Object body = payloadInstance(type, payload);
     if (body == null) return false;
@@ -403,7 +404,7 @@ public final class NetworkSupport {
           Reflect.findClass("net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking");
       if (client == null) return false;
       try {
-        Object result = Reflect.call(client, new String[] {"send"}, body);
+        Object result = Reflect.callStatic(client, new String[] {"send"}, body);
         return result != Reflect.MISSING;
       } catch (Throwable ignored) {
         return false;
@@ -425,7 +426,7 @@ public final class NetworkSupport {
     if (targets.isEmpty()) return false;
     try {
       for (Object player : targets) {
-        Object result = Reflect.call(srv, new String[] {"send"}, player, body);
+        Object result = Reflect.callStatic(srv, new String[] {"send"}, player, body);
         if (result == Reflect.MISSING) return false;
       }
       return true;
@@ -496,8 +497,27 @@ public final class NetworkSupport {
     if (networking == null) return false;
     try {
       Object result =
-          Reflect.call(networking, new String[] {"registerGlobalReceiver"}, type, handler);
-      return result != Reflect.MISSING && !Boolean.FALSE.equals(result);
+          Reflect.callStatic(networking, new String[] {"registerGlobalReceiver"}, type, handler);
+      if (result == Reflect.MISSING || Boolean.FALSE.equals(result)) return false;
+      if (serverSide(platform) && clientbound == false) {
+        // Existing connections may already have snapshotted the global receiver table; register
+        // the same handler on each of them too, mirroring the pre-1.21 per-connection path.
+        for (Object player : players(platform)) {
+          Object connection =
+              Reflect.callQuiet(player, new String[] {"networkHandler", "connection"});
+          if (connection == null)
+            connection = Reflect.field(player, "networkHandler", "connection");
+          if (connection != null) {
+            try {
+              Reflect.callStatic(
+                  networking, new String[] {"registerReceiver"}, connection, type, handler);
+            } catch (Throwable ignored) {
+              // best effort: the global receiver still applies to new joins
+            }
+          }
+        }
+      }
+      return true;
     } catch (Throwable ignored) {
       return false;
     }
@@ -693,7 +713,7 @@ public final class NetworkSupport {
               });
       try {
         Object result =
-            Reflect.call(networking, new String[] {"registerGlobalReceiver"}, id, handler);
+            Reflect.callStatic(networking, new String[] {"registerGlobalReceiver"}, id, handler);
         return result != Reflect.MISSING && !Boolean.FALSE.equals(result);
       } catch (Throwable ignored) {
         return false;
@@ -716,10 +736,23 @@ public final class NetworkSupport {
             });
     try {
       Object result =
-          Reflect.call(networking, new String[] {"registerGlobalReceiver"}, id, handler);
+          Reflect.callStatic(networking, new String[] {"registerGlobalReceiver"}, id, handler);
       return result != Reflect.MISSING && !Boolean.FALSE.equals(result);
     } catch (Throwable ignored) {
       return false;
     }
+  }
+
+  /**
+   * Registers a raw channel observer without consulting the loader's own two-argument {@link
+   * NetworkPlatform#observeChannel(String, Consumer)} override. Used by loader platforms whose own
+   * override implements the pre-typed receiver API but needs the typed payload path on 1.21+.
+   */
+  public static boolean observeChannelDirect(
+      NetworkPlatform platform, String channel, Consumer<byte[]> receiver) {
+    if (platform == null || channel == null || channel.isEmpty() || receiver == null) return false;
+    boolean server = serverSide(platform);
+    if (fabricTypedObserve(platform, channel, !server, receiver)) return true;
+    return fabricLegacyObserve(platform, channel, receiver);
   }
 }

@@ -78,19 +78,62 @@ final class McAccess {
       return action.get();
     }
     Object onThread =
-        Reflect.callQuiet(server, new String[] {"isOnThread", "isSameThread", "isServerThread"});
-    if (Reflect.toBool(onThread, true)) {
+        Reflect.callOpt(
+            server,
+            new String[] {"isOnThread", "isSameThread", "isServerThread", "isOnServerThread"});
+    if (onThread != Reflect.MISSING && onThread != null) {
+      if (Reflect.toBool(onThread, false)) {
+        return action.get();
+      }
+    } else if (Thread.currentThread()
+        .getName()
+        .toLowerCase(java.util.Locale.ROOT)
+        .contains("server")) {
+      // No thread predicate available on this version; avoid queueing onto ourselves.
       return action.get();
     }
     try {
       Object result =
-          Reflect.callQuiet(
-              server,
-              new String[] {"submit", "execute"},
-              (java.util.concurrent.Callable<Object>) action::get);
+          Reflect.callOpt(
+              server, new String[] {"submit"}, (java.util.concurrent.Callable<Object>) action::get);
       if (result instanceof java.util.concurrent.Future<?>) {
         return ((java.util.concurrent.Future<?>) result).get();
       }
+    } catch (Throwable ignored) {
+      // try execute(Runnable) below
+    }
+    try {
+      Object[] value = new Object[1];
+      Throwable[] failure = new Throwable[1];
+      java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+      Runnable task =
+          () -> {
+            try {
+              value[0] = action.get();
+            } catch (Throwable t) {
+              failure[0] = t;
+            } finally {
+              done.countDown();
+            }
+          };
+      Object result = Reflect.callOpt(server, new String[] {"execute"}, task);
+      if (result != Reflect.MISSING) {
+        if (!done.await(30, java.util.concurrent.TimeUnit.SECONDS)) {
+          throw new IllegalStateException("the server did not reach the action in time");
+        }
+        if (failure[0] != null) {
+          if (failure[0] instanceof RuntimeException) {
+            throw (RuntimeException) failure[0];
+          }
+          if (failure[0] instanceof Error) {
+            throw (Error) failure[0];
+          }
+          throw new IllegalStateException(failure[0]);
+        }
+        return value[0];
+      }
+    } catch (RuntimeException e) {
+      throw e;
     } catch (Throwable ignored) {
       // fall through and execute directly
     }
