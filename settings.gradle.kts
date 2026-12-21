@@ -11,24 +11,16 @@ pluginManagement {
         includeGroupByRegex("dev\\.kikugie(\\..*)?")
       }
     }
-    // Maven Central also rate-limits cold CI runners with HTTP 429, most visibly when a node's
-    // buildscript resolves log4j-core. Both Maven Central mirrors carry the log4j artefacts, so
-    // keep that group off Central first.
-    maven("https://maven.aliyun.com/repository/public") {
-      content { includeGroupByRegex("org\\.apache\\.logging\\.log4j(\\..*)?") }
-    }
-    maven("https://repo.huaweicloud.com/repository/maven") {
-      content {
-        includeGroupByRegex("org\\.gradle\\.toolchains.*")
-        includeGroupByRegex("org\\.apache\\.logging\\.log4j(\\..*)?")
-      }
-    }
     maven("https://maven.kikugie.dev/releases")
     maven("https://maven.wagyourtail.xyz/releases")
     maven("https://maven.wagyourtail.xyz/snapshots")
+    // Cold CI runners are rate-limited by Maven Central (HTTP 429) often enough to stall builds in
+    // the retry loop. Aliyun and Huawei mirror all of Central, so put them first for every group
+    // and keep Central only as a last-resort fallback.
+    maven("https://maven.aliyun.com/repository/public")
+    maven("https://repo.huaweicloud.com/repository/maven")
     mavenCentral {
       content {
-        // Keep Maven Central's 429 out of plugin resolution for groups the mirrors already carry.
         excludeGroupByRegex("org\\.gradle\\.toolchains.*")
         excludeGroupByRegex("dev\\.kikugie(\\..*)?")
       }
@@ -51,12 +43,11 @@ buildscript {
         includeGroupByRegex("dev\\.kikugie(\\..*)?")
       }
     }
-    maven("https://maven.aliyun.com/repository/public") {
-      content { includeGroupByRegex("org\\.apache\\.logging\\.log4j(\\..*)?") }
-    }
-    maven("https://repo.huaweicloud.com/repository/maven") {
-      content { includeGroupByRegex("org\\.apache\\.logging\\.log4j(\\..*)?") }
-    }
+    maven("https://maven.kikugie.dev/releases")
+    maven("https://maven.wagyourtail.xyz/releases")
+    maven("https://maven.wagyourtail.xyz/snapshots")
+    maven("https://maven.aliyun.com/repository/public")
+    maven("https://repo.huaweicloud.com/repository/maven")
     mavenCentral {
       content {
         excludeGroupByRegex("org\\.gradle\\.toolchains.*")
@@ -68,16 +59,12 @@ buildscript {
 }
 
 // Node scripts declare their own repositories, and Unimined adds Maven Central while applying the
-// plugin. Put the log4j mirrors in front for both project and buildscript classpaths so a rate
-// limit on Central cannot stall a node configuration.
+// plugin. Put the Central mirrors in front for both project and buildscript classpaths so a rate
+// limit on Central cannot stall a node configuration or its dependency downloads.
 gradle.beforeProject {
   repositories {
-    maven("https://maven.aliyun.com/repository/public") {
-      content { includeGroupByRegex("org\\.apache\\.logging\\.log4j(\\..*)?") }
-    }
-    maven("https://repo.huaweicloud.com/repository/maven") {
-      content { includeGroupByRegex("org\\.apache\\.logging\\.log4j(\\..*)?") }
-    }
+    maven("https://maven.aliyun.com/repository/public")
+    maven("https://repo.huaweicloud.com/repository/maven")
   }
   buildscript.repositories {
     maven("https://maven.aliyun.com/repository/gradle-plugin") {
@@ -86,12 +73,11 @@ gradle.beforeProject {
         includeGroupByRegex("dev\\.kikugie(\\..*)?")
       }
     }
-    maven("https://maven.aliyun.com/repository/public") {
-      content { includeGroupByRegex("org\\.apache\\.logging\\.log4j(\\..*)?") }
-    }
-    maven("https://repo.huaweicloud.com/repository/maven") {
-      content { includeGroupByRegex("org\\.apache\\.logging\\.log4j(\\..*)?") }
-    }
+    maven("https://maven.kikugie.dev/releases")
+    maven("https://maven.wagyourtail.xyz/releases")
+    maven("https://maven.wagyourtail.xyz/snapshots")
+    maven("https://maven.aliyun.com/repository/public")
+    maven("https://repo.huaweicloud.com/repository/maven")
   }
 }
 
