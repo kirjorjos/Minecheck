@@ -42,13 +42,27 @@ pluginManagement {
 // 1.6+ JsonBuilder API, so resolve the classpath to a release that satisfies both.
 buildscript {
   repositories {
+    // Settings script classpath resolution consults this repository set too; without the plugin
+    // mirrors and Central exclusions here, Gradle still HEADs Central for the foojay marker and
+    // Stonecutter after resolving them from pluginManagement, and a 429 fails the build.
+    maven("https://maven.aliyun.com/repository/gradle-plugin") {
+      content {
+        includeGroupByRegex("org\\.gradle\\.toolchains.*")
+        includeGroupByRegex("dev\\.kikugie(\\..*)?")
+      }
+    }
     maven("https://maven.aliyun.com/repository/public") {
       content { includeGroupByRegex("org\\.apache\\.logging\\.log4j(\\..*)?") }
     }
     maven("https://repo.huaweicloud.com/repository/maven") {
       content { includeGroupByRegex("org\\.apache\\.logging\\.log4j(\\..*)?") }
     }
-    mavenCentral()
+    mavenCentral {
+      content {
+        excludeGroupByRegex("org\\.gradle\\.toolchains.*")
+        excludeGroupByRegex("dev\\.kikugie(\\..*)?")
+      }
+    }
   }
   configurations.classpath { resolutionStrategy.force("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1") }
 }
@@ -66,6 +80,12 @@ gradle.beforeProject {
     }
   }
   buildscript.repositories {
+    maven("https://maven.aliyun.com/repository/gradle-plugin") {
+      content {
+        includeGroupByRegex("org\\.gradle\\.toolchains.*")
+        includeGroupByRegex("dev\\.kikugie(\\..*)?")
+      }
+    }
     maven("https://maven.aliyun.com/repository/public") {
       content { includeGroupByRegex("org\\.apache\\.logging\\.log4j(\\..*)?") }
     }
