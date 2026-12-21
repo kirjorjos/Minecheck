@@ -30,4 +30,71 @@ public interface RecipeViewer {
    * default. Returns {@code true} when the viewer accepted the request.
    */
   boolean fillFromRecipe(String recipeId, int maxItems);
+
+  // ------------------------------------------------ semantic viewer queries (default unavailable)
+
+  /** Categories exposed by the viewer: {@code { id, title, icon, ... }}. */
+  default List<java.util.Map<String, Object>> listCategories() {
+    return List.of();
+  }
+
+  /** Entries indexed in a category. */
+  default List<java.util.Map<String, Object>> listEntries(String categoryId) {
+    return List.of();
+  }
+
+  /** Recipes indexed for a category id or item/fluid id. */
+  default List<java.util.Map<String, Object>> listRecipes(String query) {
+    return List.of();
+  }
+
+  /** True when the viewer knows the recipe. */
+  default boolean hasRecipe(String recipeId) {
+    return !recipeSlots(recipeId).isEmpty();
+  }
+
+  /** True when the viewer hides/removes the recipe. */
+  default boolean isRecipeHidden(String recipeId) {
+    return false;
+  }
+
+  /** Normalized recipe/display data for a recipe id, or {@code null}. */
+  default java.util.Map<String, Object> getRecipe(String recipeId) {
+    return null;
+  }
+
+  /** Item information pages added by scripts, or {@code null}. */
+  default java.util.Map<String, Object> getItemInfo(String itemId) {
+    return null;
+  }
+
+  /** Fluid information pages added by scripts, or {@code null}. */
+  default java.util.Map<String, Object> getFluidInfo(String fluidId) {
+    return null;
+  }
+
+  /** Subtypes registered for an item. */
+  default List<java.util.Map<String, Object>> getSubtypes(String itemId) {
+    return List.of();
+  }
+
+  /** Lookup groups registered by scripts. */
+  default List<java.util.Map<String, Object>> getGroups() {
+    return List.of();
+  }
+
+  /** True when the viewer's recipe index has finished loading. */
+  default boolean isIndexed() {
+    return isAvailable();
+  }
+
+  /** Navigate the viewer to a category; default unsupported. */
+  default boolean openCategory(String categoryId) {
+    return false;
+  }
+
+  /** Navigate the viewer to a recipe; default unsupported. */
+  default boolean showRecipe(String recipeId) {
+    return false;
+  }
 }

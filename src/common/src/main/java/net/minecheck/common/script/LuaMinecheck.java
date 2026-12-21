@@ -83,6 +83,12 @@ public final class LuaMinecheck {
   private final net.minecheck.common.server.ServerProcess dedicatedServer =
       net.minecheck.common.server.ServerProcess.fromSystemProperties();
 
+  /** Most recent captured command result, for minecheck.lastCommandOutput(). */
+  private volatile net.minecheck.platform.api.CommandResult lastCommandOutput;
+
+  /** Shared context for the extended Lua action groups. */
+  private LuaApiContext api;
+
   public LuaMinecheck(
       Globals globals,
       PlatformServices services,
@@ -282,6 +288,11 @@ public final class LuaMinecheck {
     // Live session: a script-owned loopback socket, plus the builtin served breakpoint on top.
     minecheck.set("listen", new Listen());
     minecheck.set("liveAttach", new LiveAttach());
+
+    // Extended actions: capture, players, entities, block state, interaction, screens, feedback,
+    // recipe viewers, channels, server queries and tick stepping.
+    api = new LuaApiContext(globals, services, config, clock, engine, packets);
+    LuaApiExtensions.register(api, minecheck, clientSide, serverSide);
 
     // Third-party plugins (registered last so their names can be checked against every built-in):
     // flat minecheck.<name> plus the minecheck.ext[<plugin>][<name>] index.
@@ -2815,6 +2826,38 @@ public final class LuaMinecheck {
     @Override
     public Varargs invoke(Varargs args) {
       requireClient();
+      if (args.arg1().istable()) {
+        LuaTable opts = args.arg1().checktable();
+        String menuId =
+            opts.get("menuId").isnil()
+                ? opts.get("id").optjstring(null)
+                : opts.get("menuId").optjstring(null);
+        net.minecheck.platform.api.BlockPosition blockPos = null;
+        LuaValue p = opts.get("blockPos").isnil() ? opts.get("pos") : opts.get("blockPos");
+        if (p.istable()) {
+          blockPos = LuaApiContext.blockPos(p);
+        }
+        Integer entityId = opts.get("entityId").isnil() ? null : opts.get("entityId").optint(0);
+        net.minecheck.platform.api.BlockPosition targetPos = blockPos;
+        String targetMenu = menuId;
+        long menuDeadline = deadline(args, 2);
+        boolean opened;
+        try {
+          opened = callOnClientThread(() -> client.openMenu(targetMenu, targetPos, entityId));
+        } catch (RuntimeException e) {
+          throw wrap("openScreen", e);
+        }
+        if (!opened) {
+          return LuaValue.FALSE;
+        }
+        while (menuId != null && !client.isScreenOpen(menuId)) {
+          if (clock.getAsLong() > menuDeadline) {
+            return LuaValue.FALSE;
+          }
+          globals.yield(LuaValue.NIL);
+        }
+        return LuaValue.TRUE;
+      }
       String id = args.arg1().checkjstring();
       LuaValue pos = args.arg(2);
       long deadline = deadline(args, 3);
@@ -3305,6 +3348,26 @@ public final class LuaMinecheck {
       }
       LuaTable t = new LuaTable();
       t.set("id", LuaValue.valueOf(viewer.id()));
+      // Semantic queries attached to the viewer handle (#538), bound to this viewer id.
+      for (String name :
+          new String[] {
+            "listCategories",
+            "listEntries",
+            "listRecipes",
+            "hasRecipe",
+            "isRecipeHidden",
+            "getRecipe",
+            "getItemInfo",
+            "getFluidInfo",
+            "getSubtypes",
+            "getGroups",
+            "isIndexed",
+            "openCategory",
+            "showRecipe",
+            "waitForViewerIndex"
+          }) {
+        t.set(name, new ViewerAction(api, name, viewer.id()));
+      }
       return t;
     }
   }
@@ -4326,30 +4389,59 @@ public final class LuaMinecheck {
     @Override
     public Varargs invoke(Varargs args) {
       String cmd = args.arg1().checkjstring();
-      LuaTable t = new LuaTable();
+      boolean capture = false;
+      String asPlayer = null;
+      LuaValue options = args.arg(2);
+      if (options.istable()) {
+        LuaTable o = options.checktable();
+        capture = o.get("capture").optboolean(false);
+        asPlayer = o.get("as").isnil() ? null : o.get("as").optjstring(null);
+        if (!capture && (o.get("capture").isnil() || o.get("capture").istable())) {
+          capture = true;
+        }
+      } else if (options.isboolean()) {
+        capture = options.toboolean();
+      } else if (options.isstring()) {
+        asPlayer = options.tojstring();
+      }
       try {
+        net.minecheck.platform.api.CommandResult result;
         // A client publishes a server platform too - it answers its integrated server's queries -
-        // so `server != null` alone does not mean a console exists. On a client joined to a
-        // dedicated server there is no MinecraftServer at all, and the console call throws
-        // "MinecraftServer not available yet": the client script died there and the server it was
-        // driving was left waiting for cues that never came. Only a dedicated server has a console;
-        // a client sends the command as its player, which its platform routes to the world it is
-        // in.
+        // so `server != null` alone does not mean a console exists. Only a dedicated server has a
+        // console; a client sends the command as its player.
         if (server != null && services.dedicatedServer()) {
-          // The verdict has to be on disk before the server is told to go: its stop saves the world
-          // and then exits the JVM, which can beat the write the engine does when the script
-          // returns, and the harness then has a server that exited with no result to read.
           if (engine != null && cmd.trim().equals("stop")) {
             engine.flushResult();
           }
-          t.set("result", LuaValue.valueOf(server.runCommand(cmd)));
+          result = server.runCommandCaptured(cmd, asPlayer);
         } else {
+          requireClient();
+          java.util.List<net.minecheck.platform.api.CommandLine> before =
+              capture ? client.getChat(1000) : java.util.List.of();
           onClientThread(() -> client.runCommand(cmd));
-          t.set("result", LuaValue.valueOf(0));
+          result = new net.minecheck.platform.api.CommandResult(true, 0, null, java.util.List.of());
+          if (capture) {
+            long captureDeadline = Math.min(deadline(args, 3), clock.getAsLong() + 1_500L);
+            // Two engine ticks, then whatever feedback arrived since the pre-call chat size.
+            globals.yield(LuaValue.NIL);
+            globals.yield(LuaValue.NIL);
+            while (clock.getAsLong() < captureDeadline) {
+              java.util.List<net.minecheck.platform.api.CommandLine> after = client.getChat(1000);
+              if (after.size() > before.size()) {
+                result =
+                    new net.minecheck.platform.api.CommandResult(
+                        true, 0, null, after.subList(before.size(), after.size()));
+                break;
+              }
+              globals.yield(LuaValue.NIL);
+            }
+          }
         }
-        t.set("success", LuaValue.TRUE);
-        t.set("error", LuaValue.NIL);
-        return t;
+        lastCommandOutput = result;
+        if (api != null) {
+          api.lastCommandOutput = result;
+        }
+        return LuaApiContext.commandResultToLua(result);
       } catch (LuaError e) {
         throw e;
       } catch (RuntimeException e) {
@@ -4720,8 +4812,19 @@ public final class LuaMinecheck {
     @Override
     public Varargs invoke(Varargs args) {
       String channel = args.arg1().checkjstring();
+      String direction = null;
+      LuaValue extra = args.arg(2);
+      if (extra.isstring()) {
+        direction = extra.checkjstring();
+      } else if (extra.istable()) {
+        LuaTable opts = extra.checktable();
+        direction = opts.get("direction").optjstring(null);
+        if (direction == null) {
+          direction = opts.get("phase").optjstring(null);
+        }
+      }
       try {
-        return LuaValue.valueOf(packets.observe(channel));
+        return LuaValue.valueOf(packets.observe(channel, direction));
       } catch (RuntimeException e) {
         throw wrap("watchPacketChannel", e);
       }

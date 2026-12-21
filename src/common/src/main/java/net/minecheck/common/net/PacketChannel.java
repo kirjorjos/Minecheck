@@ -34,6 +34,26 @@ public final class PacketChannel {
   /** How many received packets to keep for {@code waitForPacket}/{@code onPacket}. */
   public static final int MAX_HISTORY = 256;
 
+  /** One raw payload observed on a channel, with its direction/phase and decoded value. */
+  public record RawPacket(
+      String channel, String direction, String phase, byte[] bytes, LuaValue value, int sequence) {
+
+    public LuaTable toLua() {
+      LuaTable table = new LuaTable();
+      table.set("channel", LuaValue.valueOf(channel));
+      table.set("direction", LuaValue.valueOf(direction));
+      table.set("phase", LuaValue.valueOf(phase));
+      table.set("bytes", LuaString.valueOf(bytes));
+      if (value == null || value.isnil()) {
+        table.set("value", LuaValue.NIL);
+      } else {
+        table.set("value", value);
+      }
+      table.set("sequence", LuaValue.valueOf(sequence));
+      return table;
+    }
+  }
+
   /** One received packet: its name and the Lua values of its arguments. */
   public record Packet(String name, List<LuaValue> args) {
 
@@ -60,8 +80,10 @@ public final class PacketChannel {
   private final Consumer<String> failureSink;
 
   private final List<Packet> history = new ArrayList<>();
+  private final List<RawPacket> rawHistory = new ArrayList<>();
   private final Map<String, List<LuaValue>> handlers = new LinkedHashMap<>();
   private final Map<String, LuaValue> decoders = new LinkedHashMap<>();
+  private int nextSequence = 1;
 
   public PacketChannel(NetworkPlatform network, PacketInbox inbox, Consumer<String> failureSink) {
     this.network = network;
@@ -115,10 +137,52 @@ public final class PacketChannel {
    * {@link #tick()} runs the channel's decoder on them.
    */
   public boolean observe(String channel) {
+    return observe(channel, null);
+  }
+
+  /** Direction-aware channel observation; {@code direction} may be null/empty. */
+  public boolean observe(String channel, String direction) {
     if (network == null) {
       return false;
     }
-    return network.observeChannel(channel, payload -> inbox.deliverRaw(channel, payload));
+    String dir = direction == null ? "" : direction;
+    String normalized =
+        dir.isEmpty()
+            ? ""
+            : switch (dir.toLowerCase(java.util.Locale.ROOT)) {
+              case "clientbound", "s2c", "server_to_client" -> "clientbound";
+              case "serverbound", "c2s", "client_to_server" -> "serverbound";
+              default -> dir;
+            };
+    if (normalized.isEmpty()) {
+      return network.observeChannel(
+          channel, payload -> inbox.deliverRaw(channel, normalized, "play", payload));
+    }
+    return network.observeChannel(
+        channel, normalized, payload -> inbox.deliverRaw(channel, normalized, "play", payload));
+  }
+
+  /** Sends raw bytes on an arbitrary channel through the loader transport. */
+  public boolean sendChannelPayload(String channel, String target, byte[] payload) {
+    if (network == null) {
+      return false;
+    }
+    try {
+      return network.sendChannelPayload(channel, target, payload);
+    } catch (RuntimeException e) {
+      return false;
+    }
+  }
+
+  /** Observed channel payloads matching a channel, oldest first. */
+  public List<RawPacket> rawReceived(String channel) {
+    List<RawPacket> out = new ArrayList<>();
+    for (RawPacket packet : rawHistory) {
+      if (packet.channel().equals(channel)) {
+        out.add(packet);
+      }
+    }
+    return out;
   }
 
   /** Received packets with the given name, oldest first (may be empty). */
@@ -146,20 +210,37 @@ public final class PacketChannel {
     }
     for (PacketInbox.Raw raw : inbox.drainRaw()) {
       LuaValue decoder = decoders.get(raw.channel());
-      if (decoder == null) {
+      LuaValue value = null;
+      if (decoder != null) {
+        try {
+          value = decoder.call(LuaString.valueOf(raw.payload()));
+        } catch (RuntimeException e) {
+          failureSink.accept(
+              String.format(
+                  "packet decoder for %s failed: %s",
+                  raw.channel(), String.valueOf(e.getMessage())));
+          value = LuaValue.NIL;
+        }
+      } else {
         LOG.warning(
             String.format(
                 "Minecheck: payload on observed channel %s but no decoder registered (minecheck.registerPacketDecoder)",
                 raw.channel()));
-        continue;
       }
-      try {
-        LuaValue decoded = decoder.call(LuaString.valueOf(raw.payload()));
-        record(new Packet(raw.channel(), List.of(decoded)));
-      } catch (RuntimeException e) {
-        failureSink.accept(
-            String.format(
-                "packet decoder for %s failed: %s", raw.channel(), String.valueOf(e.getMessage())));
+      RawPacket recorded =
+          new RawPacket(
+              raw.channel(),
+              raw.direction(),
+              raw.phase(),
+              raw.payload().clone(),
+              value,
+              nextSequence++);
+      rawHistory.add(recorded);
+      if (rawHistory.size() > MAX_HISTORY) {
+        rawHistory.remove(0);
+      }
+      if (decoder != null) {
+        record(new Packet(raw.channel(), List.of(value == null ? LuaValue.NIL : value)));
       }
     }
   }
@@ -187,5 +268,6 @@ public final class PacketChannel {
   /** Ignores anything still queued; used by tests. */
   public void clearHistory() {
     history.clear();
+    rawHistory.clear();
   }
 }

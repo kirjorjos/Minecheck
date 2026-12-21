@@ -227,4 +227,236 @@ public interface ServerPlatform {
   default boolean isWorldGenSettled() {
     return true;
   }
+
+  // ---------------------------------------------------------- command, chat and log capture
+
+  /**
+   * Execute a command from the console or as a named player and return the result with captured
+   * feedback lines. The default delegates to {@link #runCommand(String)} without capture.
+   */
+  default CommandResult runCommandCaptured(String command, String playerName) {
+    int result = runCommand(command);
+    return new CommandResult(true, result, null, java.util.List.of());
+  }
+
+  /** Execute a command as a named player, returning the command result count. */
+  default int runCommandAs(String playerName, String command) {
+    return runCommand(command);
+  }
+
+  // ---------------------------------------------------------- player inventory, state and actions
+
+  /** Runtime state of an online player, keyed like {@link ClientPlatform#getPlayerState()}. */
+  default java.util.Map<String, Object> getPlayerState(String name) {
+    return java.util.Map.of();
+  }
+
+  /** An online player's inventory in the portable slot layout. */
+  default java.util.List<SlotInfo> getPlayerInventory(String name) {
+    return java.util.List.of();
+  }
+
+  /** Set one portable inventory slot of an online player. */
+  default boolean setPlayerInventorySlot(String name, int index, SlotInfo stack) {
+    return false;
+  }
+
+  /** Select an online player's hotbar slot (0..8). */
+  default boolean setPlayerSelectedSlot(String name, int index) {
+    return false;
+  }
+
+  /** Give a stack to a player, optionally to a specific slot (-1 = any free slot). */
+  default boolean givePlayer(String name, SlotInfo stack, int slot) {
+    return false;
+  }
+
+  /** Clear an online player's inventory. */
+  default boolean clearPlayerInventory(String name) {
+    return false;
+  }
+
+  /** Kill an online player. */
+  default boolean killPlayer(String name) {
+    return false;
+  }
+
+  /** Set an online player's game mode (survival/creative/adventure/spectator). */
+  default boolean setPlayerGameMode(String name, String gamemode) {
+    return false;
+  }
+
+  /** Set a player's permission level (op level 0..4). */
+  default boolean setPlayerPermission(String name, int level) {
+    return false;
+  }
+
+  /** Teleport a player or entity to a position, optionally in another dimension. */
+  default boolean teleport(String target, double x, double y, double z, String dimension) {
+    return false;
+  }
+
+  /** Add a status effect to a player or entity. */
+  default boolean addEffect(
+      String target,
+      String effect,
+      int duration,
+      int amplifier,
+      boolean ambient,
+      boolean showParticles) {
+    return false;
+  }
+
+  /** Clear all status effects from a player or entity. */
+  default boolean clearEffects(String target) {
+    return false;
+  }
+
+  // ---------------------------------------------------------- entity data and actions
+
+  /**
+   * Read an entity by network id, UUID, selector or scoreboard tag. Returns saved NBT plus runtime
+   * fields (type, uuid, pos, health, effects, attributes, equipment, customName, owner/passengers,
+   * and item stack for item entities), or {@code null} when no entity matches.
+   */
+  default java.util.Map<String, Object> getEntityData(String target) {
+    return null;
+  }
+
+  /** Merge/apply an SNBT compound onto an entity (may be a no-op on platforms that cannot). */
+  default boolean setEntityNbt(String target, String snbt) {
+    return false;
+  }
+
+  /** Damage an entity with a damage source expression (e.g. {@code minecraft:generic}). */
+  default boolean hurtEntity(String target, double amount, String damageSource) {
+    return false;
+  }
+
+  /** Heal an entity by an amount. */
+  default boolean healEntity(String target, double amount) {
+    return false;
+  }
+
+  /** Kill an entity outright. */
+  default boolean killEntity(String target) {
+    return false;
+  }
+
+  /** Remove an entity from the world without drops/death processing. */
+  default boolean removeEntity(String target) {
+    return false;
+  }
+
+  /** Put an item stack into an entity equipment slot (mainhand/offhand/head/chest/legs/feet). */
+  default boolean setEntityEquipment(String target, String slot, SlotInfo stack) {
+    return false;
+  }
+
+  /** Set an entity attribute's base value. */
+  default boolean setEntityAttribute(String target, String attribute, double value) {
+    return false;
+  }
+
+  // ---------------------------------------------------------- block state and environment
+
+  /** Full block state at a position in the named dimension (or overworld when {@code null}). */
+  default BlockStateInfo getBlockState(BlockPosition pos, String dimension) {
+    BlockInfo info = getBlock(pos, dimension);
+    if (info == null) {
+      return null;
+    }
+    return new BlockStateInfo(info.id(), java.util.Map.of(), null, 0, 0, 0, 0, 0, info.nbt());
+  }
+
+  /** Set a block state with optional properties/fluid; default delegates to spawnBlock. */
+  default boolean setBlockState(
+      String id,
+      int x,
+      int y,
+      int z,
+      String nbt,
+      boolean replace,
+      java.util.Map<String, String> properties,
+      String fluidId) {
+    return spawnBlock(id, x, y, z, nbt, replace);
+  }
+
+  /** Biome registry id at a position, or {@code null} when unloaded/unavailable. */
+  default String getBiome(BlockPosition pos, String dimension) {
+    return null;
+  }
+
+  /** The dimensions this server has loaded. */
+  default java.util.List<String> listDimensions() {
+    return java.util.List.of();
+  }
+
+  /** Metadata for one dimension id (name, type, seed, time, ...), or empty when unknown. */
+  default java.util.Map<String, Object> getDimension(String id) {
+    return java.util.Map.of();
+  }
+
+  /** Simulate a server-side block use for a named player (dedicated-server suites). */
+  default boolean simulateUse(
+      String player, BlockPosition pos, String face, String hand, boolean sneaking) {
+    return false;
+  }
+
+  // ---------------------------------------------------------- registries, resources and reloads
+
+  /** Entry ids in a registry (e.g. {@code minecraft:item}), or empty when unknown. */
+  default java.util.List<String> listRegistry(String registryId) {
+    return java.util.List.of();
+  }
+
+  /** Metadata for one registry entry, or {@code null} when absent. */
+  default java.util.Map<String, Object> getRegistryEntry(String registryId, String entryId) {
+    return null;
+  }
+
+  /** True when a resource (recipe/tag/loot table/asset, etc.) exists in loaded packs. */
+  default boolean hasResource(String packType, String id) {
+    return false;
+  }
+
+  /** Raw text of a loaded resource, or {@code null} when absent. */
+  default String readResource(String packType, String id) {
+    return null;
+  }
+
+  /** Resource ids under a pack type, optionally filtered by prefix. */
+  default java.util.List<String> listResources(String packType, String prefix) {
+    return java.util.List.of();
+  }
+
+  /** Parsed/queried recipe by id, or {@code null} when absent. */
+  default java.util.Map<String, Object> getRecipe(String id) {
+    return null;
+  }
+
+  /** Ids of all loaded recipes. */
+  default java.util.List<String> listRecipes() {
+    return java.util.List.of();
+  }
+
+  /** Parsed loot table by id, or {@code null} when absent. */
+  default java.util.Map<String, Object> getLootTable(String id) {
+    return null;
+  }
+
+  /** Tags for a registry/tag query: entries list plus tag metadata. */
+  default java.util.Map<String, Object> getTags(String registryId, String tagId) {
+    return java.util.Map.of();
+  }
+
+  /** True while a server resource/script reload is in flight. */
+  default boolean isReloading() {
+    return false;
+  }
+
+  /** Trigger a server resource reload (or {@code /reload} fallback). */
+  default boolean startReload() {
+    return false;
+  }
 }
