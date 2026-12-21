@@ -2001,7 +2001,30 @@ final class ReflectiveClient {
     return atlas;
   }
 
-  // ------------------------------------------------------------------ integrated server reads
+  // ------------------------------------------------------------------ chunk state / integrated
+  // server reads
+
+  static boolean isChunkLoaded(Object platform, int chunkX, int chunkZ, String dimension) {
+    Object mc = McAccess.rawClient(platform);
+    if (mc == null) return false;
+    Object world = McAccess.clientWorld(mc);
+    String current = McAccess.worldId(world);
+    if (dimension == null
+        || dimension.isBlank()
+        || dimension.equals(current)
+        || (current != null
+            && normalizedDimension(dimension).equals(normalizedDimension(current)))) {
+      if (world == null) return false;
+      return McAccess.chunkLoaded(world, chunkX, chunkZ);
+    }
+    Object server = integratedServer(mc);
+    if (server == null) return false;
+    Object targetWorld = McAccess.serverWorld(server, dimension);
+    if (targetWorld == null) return false;
+    Object value =
+        McAccess.onServerThread(server, () -> McAccess.chunkLoaded(targetWorld, chunkX, chunkZ));
+    return Boolean.TRUE.equals(value);
+  }
 
   static BlockInfo serverBlock(Object platform, BlockPosition pos, String dimension) {
     Object mc = McAccess.rawClient(platform);
@@ -2021,5 +2044,12 @@ final class ReflectiveClient {
     Object mc = McAccess.rawClient(platform);
     Object player = mc == null ? null : McAccess.clientPlayer(mc);
     return McAccess.playerName(player);
+  }
+
+  private static String normalizedDimension(String dimension) {
+    if (dimension == null) return "";
+    String trimmed = dimension.trim().toLowerCase(Locale.ROOT);
+    if (trimmed.startsWith("minecraft:")) return trimmed.substring("minecraft:".length());
+    return trimmed;
   }
 }

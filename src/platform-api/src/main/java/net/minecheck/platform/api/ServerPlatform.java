@@ -130,6 +130,27 @@ public interface ServerPlatform {
   boolean isChunkLoaded(int chunkX, int chunkZ);
 
   /**
+   * Whether the dimension {@code dimension} (or the overworld when null/blank) has the chunk at
+   * chunk coordinates {@code (chunkX, chunkZ)} loaded.
+   */
+  default boolean isChunkLoaded(int chunkX, int chunkZ, String dimension) {
+    if (dimension == null || dimension.isBlank()) {
+      return isChunkLoaded(chunkX, chunkZ);
+    }
+    return ReflectiveServer.isChunkLoaded(this, chunkX, chunkZ, dimension);
+  }
+
+  /** Inverse of {@link #isChunkLoaded(int, int)}. */
+  default boolean isChunkUnloaded(int chunkX, int chunkZ) {
+    return !isChunkLoaded(chunkX, chunkZ);
+  }
+
+  /** Inverse of {@link #isChunkLoaded(int, int, String)}. */
+  default boolean isChunkUnloaded(int chunkX, int chunkZ, String dimension) {
+    return !isChunkLoaded(chunkX, chunkZ, dimension);
+  }
+
+  /**
    * Force-load the chunk at chunk coordinates {@code (chunkX, chunkZ)} in the overworld and return
    * true once it is loaded.
    *
