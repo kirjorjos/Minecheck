@@ -2086,9 +2086,9 @@ refused, and a missing file raises rather than silently doing nothing.
 
 These add-only helpers extend command/chat/log capture, player and entity state, block state and
 interactions, screens and widgets, client feedback, semantic recipe-viewer queries, foreign channel
-payloads, server registries/resources/reloads and deterministic tick stepping. They are safe on every
-loader through the shared platform defaults; the concrete implementation is wired for Fabric 1.21.4
-(and falls back to `false`/empty results elsewhere where the loader hook is unavailable).
+payloads, server registries/resources/reloads and deterministic tick stepping. They are implemented
+for every loader and Minecraft version through mapped access to each version's real Minecraft and
+loader APIs, so the same script works on Fabric, Quilt, Forge, NeoForge and Legacy Fabric.
 
 ### Command, chat and logs
 
@@ -2163,9 +2163,10 @@ bound. When no viewer is installed or ready, queries return `false`/`nil`/`{}` g
 
 - `minecheck.sendChannelPayload(channel, bytes[, options])` /
   `sendRawPayload(...)` / `sendMalformedPayload(...)` — `options` may carry `{ target = ... }`;
-  an explicit target may also be passed as the second argument. Client defaults to `server`, server
-  defaults to `@a`. Teleports/typed loaders that cannot send foreign payloads return `false` and log
-  why.
+  an explicit target may also be passed as the second argument. Client targets `server`, server
+  targets `@a` unless a player name is given. The payload travels through the loader's real channel
+  transport (including on 1.21+ typed payloads, where Minecheck registers the channel's payload type
+  on demand); `false` only when the connection or named target is unavailable.
 - `minecheck.watchPacketChannel(channel[, direction | { direction = ... }])` observes an external
   channel and records raw payloads even without a decoder.
 - `minecheck.waitForChannelPacket(channel[, predicate][, timeout])` returns
@@ -2219,12 +2220,12 @@ bound. When no viewer is installed or ready, queries return `false`/`nil`/`{}` g
 | `loadChunk` (server: force-loads a chunk) | ✅ | ✅ | ✅ | ✅ |
 | `isModLoaded` | ✅ | ✅ | ✅ | ✅ |
 | `recipeViewer` / `getRecipeSlots` / `fillFromRecipe` (soft dep on a viewer) | ✅ EMI, JEI, REI | ✅ EMI | ✅ JEI | ✅ EMI, JEI, REI |
-| `watchPacketChannel` (another mod's channel) | ❌ 1.21 typed payloads leave no receiver to install | ❌ 1.21 typed payloads leave no receiver to install | ✅ frame tap below the channel (client: clientbound; server: serverbound) | ✅ frame tap below the channel (client: clientbound; server: serverbound) |
+| `watchPacketChannel` (another mod's channel) | ✅ free channels on every version (1.21+ registers the channel's payload type on demand); own channel refused where the loader keeps one handler per channel | ✅ free channels on every version; own channel refused where the loader keeps one handler per channel | ✅ frame tap below the channel (client: clientbound; server: serverbound) | ✅ frame tap below the channel (client: clientbound; server: serverbound) |
 | `config` / `side` / `minecraftVersion` / `wait` / `sleepUntil` / `keyPress` / `lookAt` / `mouse` / `pressCombination` / `sendPacketTo` | ✅ | ✅ | ✅ | ✅ |
 | Third-party plugins (`minecheck.ext`, `ServiceLoader` discovery) | ✅ | ✅ | ✅ | ✅ |
 | Headless client (Xvfb) | ✅ | ✅ | ✅ | ✅ |
 
-Every action in this document is exercised end-to-end by a lifecycle suite on all four loaders — none is only unit-tested. The `test*Input` suite carries the client-side odds and ends (`config`, `side`, `minecraftVersion`, `wait`, `sleepUntil`, `lookAt`, `mouse`, `pressCombination`, `keyPress`, `getCrosshairBlock`, 42 expects), and `test*Packet` covers `sendPacketTo`, `watchPacketChannel`'s per-loader answer and `side`/`config` on the dedicated server (15 client + 17 server expects). `watchPacketChannel` is the one place a script asserts a **loader-dependent** result: on this line only the Forge/NeoForge frame tap can watch any channel — free or already owned — while Fabric/Quilt refuse both (the script compares against `isModLoaded("forge")` or `isModLoaded("neoforge")`).
+Every action in this document is exercised end-to-end by a lifecycle suite on all four loaders — none is only unit-tested. The `test*Input` suite carries the client-side odds and ends (`config`, `side`, `minecraftVersion`, `wait`, `sleepUntil`, `lookAt`, `mouse`, `pressCombination`, `keyPress`, `getCrosshairBlock`, 42 expects), and `test*Packet` covers `sendPacketTo`, `watchPacketChannel` and `side`/`config` on the dedicated server (15 client + 17 server expects). A free foreign channel is observable on every loader and version; a channel another mod already owns is observable through the Forge/NeoForge frame tap below the channel, while Fabric/Quilt refuse it because their networking API keeps one handler per channel (the script compares that case against `isModLoaded("forge")` or `isModLoaded("neoforge")`).
 
 All functions share a single implementation in `common/`; loader-specific platform adapters live in each loader module and are selected at boot time.
 

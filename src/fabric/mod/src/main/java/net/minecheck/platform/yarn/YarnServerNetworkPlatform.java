@@ -370,12 +370,8 @@ public class YarnServerNetworkPlatform implements NetworkPlatform {
 
   @Override
   public boolean observeChannel(String channel, Consumer<byte[]> observer) {
-    LOG.warning(
-        String.format(
-            "Minecheck: cannot watch %s — 1.21 play payloads are typed, so a channel needs a codec"
-                + " registered by the mod that owns it",
-            channel));
-    return false;
+    return net.minecheck.platform.api.NetworkSupport.observeChannelDirect(
+        this, channel, observer);
   }
 
   private void deliver(byte[] payload) {
@@ -444,12 +440,8 @@ public class YarnServerNetworkPlatform implements NetworkPlatform {
 
   @Override
   public boolean observeChannel(String channel, Consumer<byte[]> observer) {
-    LOG.warning(
-        String.format(
-            "Minecheck: cannot watch %s — 1.21 play payloads are typed, so a channel needs a codec"
-                + " registered by the mod that owns it",
-            channel));
-    return false;
+    return net.minecheck.platform.api.NetworkSupport.observeChannelDirect(
+        this, channel, observer);
   }
 
   private void deliver(byte[] payload) {
