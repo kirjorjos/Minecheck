@@ -6,8 +6,17 @@ pluginManagement {
     maven("https://maven.aliyun.com/repository/gradle-plugin") {
       content { includeGroupByRegex("org\\.gradle\\.toolchains(\\..*)?") }
     }
+    // Maven Central also rate-limits cold CI runners with HTTP 429, most visibly when a node's
+    // buildscript resolves log4j-core. Both Maven Central mirrors carry the log4j artefacts, so
+    // keep that group off Central first.
+    maven("https://maven.aliyun.com/repository/public") {
+      content { includeGroupByRegex("org\\.apache\\.logging\\.log4j(\\..*)?") }
+    }
     maven("https://repo.huaweicloud.com/repository/maven") {
-      content { includeGroupByRegex("org\\.gradle\\.toolchains(\\..*)?") }
+      content {
+        includeGroupByRegex("org\\.gradle\\.toolchains(\\..*)?")
+        includeGroupByRegex("org\\.apache\\.logging\\.log4j(\\..*)?")
+      }
     }
     maven("https://maven.kikugie.dev/releases")
     maven("https://maven.wagyourtail.xyz/releases")
@@ -21,8 +30,38 @@ pluginManagement {
 // only one of them can run. Stonecutter needs the 1.8 GeneratedSerializer SPI, unimined needs the
 // 1.6+ JsonBuilder API, so resolve the classpath to a release that satisfies both.
 buildscript {
-  repositories { mavenCentral() }
+  repositories {
+    maven("https://maven.aliyun.com/repository/public") {
+      content { includeGroupByRegex("org\\.apache\\.logging\\.log4j(\\..*)?") }
+    }
+    maven("https://repo.huaweicloud.com/repository/maven") {
+      content { includeGroupByRegex("org\\.apache\\.logging\\.log4j(\\..*)?") }
+    }
+    mavenCentral()
+  }
   configurations.classpath { resolutionStrategy.force("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1") }
+}
+
+// Node scripts declare their own repositories, and Unimined adds Maven Central while applying the
+// plugin. Put the log4j mirrors in front for both project and buildscript classpaths so a rate
+// limit on Central cannot stall a node configuration.
+gradle.beforeProject {
+  repositories {
+    maven("https://maven.aliyun.com/repository/public") {
+      content { includeGroupByRegex("org\\.apache\\.logging\\.log4j(\\..*)?") }
+    }
+    maven("https://repo.huaweicloud.com/repository/maven") {
+      content { includeGroupByRegex("org\\.apache\\.logging\\.log4j(\\..*)?") }
+    }
+  }
+  buildscript.repositories {
+    maven("https://maven.aliyun.com/repository/public") {
+      content { includeGroupByRegex("org\\.apache\\.logging\\.log4j(\\..*)?") }
+    }
+    maven("https://repo.huaweicloud.com/repository/maven") {
+      content { includeGroupByRegex("org\\.apache\\.logging\\.log4j(\\..*)?") }
+    }
+  }
 }
 
 plugins {
