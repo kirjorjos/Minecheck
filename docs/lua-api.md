@@ -1711,9 +1711,11 @@ minecheck.server.spawnEntity("minecraft:cow", { x = 0.5, y = surface + 1, z = 0.
 
 Both sides: on the client it reads the client's heightmap (synced from the server, so only for chunks the client has), on a dedicated server the overworld's. Unlike [`getBlock`](#minecheckgetblockpos--table--nil) it is not client-only, which is what lets one fixture script run unchanged on every line.
 
-### `minecheck.client.isChunkLoaded(chunkX, chunkZ)` / `minecheck.server.isChunkLoaded(chunkX, chunkZ) → boolean`
+### `minecheck.client.isChunkLoaded(chunkX, chunkZ[, dimension])` / `minecheck.server.isChunkLoaded(chunkX, chunkZ[, dimension]) → boolean`
 
 Whether this side holds the chunk at those **chunk** coordinates (block `x >> 4`, `z >> 4`) — on the client a chunk the server has sent, on a dedicated server one that is loaded by any route. It is the precondition for a read at those coordinates: `getBlock` and `groundHeight` answer `nil` until this is true.
+
+An optional `dimension` (e.g. `"minecraft:overworld"`) asks about a dimension other than the player's current one. A client queries its integrated server locally, and a client connected to a dedicated server sends the query to the server script over the Minecheck channel. On a server, `dimension` selects the world to check (the overworld when omitted).
 
 ```lua
 minecheck.expect(
@@ -1726,6 +1728,10 @@ minecheck.expect(
 
 Both sides, like `groundHeight`.
 
+### `minecheck.client.isChunkUnloaded(chunkX, chunkZ[, dimension])` / `minecheck.server.isChunkUnloaded(chunkX, chunkZ[, dimension]) → boolean`
+
+The inverse of [`isChunkLoaded`](#minecheckclientischunkloadedchunkx-chunkz-dimension--minecheckserverischunkloadedchunkx-chunkz-dimension--boolean): true when this side does not hold that chunk. Use it with [`waitFor`](#minecheckwaitforcondition-timeout--boolean) or [`waitForChunkUnloaded`](#minecheckclientwaitforchunkunloadedchunkx-chunkz-dimension-timeout--boolean) to wait for a chunk to unload, including in another dimension.
+
 ### `minecheck.server.loadChunk(chunkX, chunkZ) → boolean`
 
 **Server-only.** Force-loads that chunk — the same ticket `forceload add` sets, so it stays loaded for the rest of the run — reads it through so the load is not left to a later tick, and returns `true` once it is loaded.
@@ -1737,11 +1743,11 @@ assert(minecheck.server.loadChunk(0, 0), "the fixture's chunk is loaded")
 local surface = minecheck.client.groundHeight(0, 0)
 ```
 
-A client cannot ask the server for a chunk — vanilla only sends the chunks inside the player's view distance — so calling this from a client raises rather than pretending. On a client, move the player near the column and wait with [`waitForChunk`](#minecheckwaitforchunkchunkx-chunkz-timeout--boolean).
+A client cannot ask the server for a chunk — vanilla only sends the chunks inside the player's view distance — so calling this from a client raises rather than pretending. On a client, move the player near the column and wait with [`waitForChunk`](#minecheckclientwaitforchunkchunkx-chunkz-dimension-timeout--boolean).
 
-### `minecheck.server.waitForChunk(chunkX, chunkZ, [timeout]) → boolean`
+### `minecheck.client.waitForChunk(chunkX, chunkZ, [dimension], [timeout])` / `minecheck.server.waitForChunk(…) → boolean`
 
-Pauses until this side holds that chunk, polling [`isChunkLoaded`](#minecheckischunkloadedchunkx-chunkz--boolean) once per tick, and returns `false` on timeout. It is the client-side companion to `loadChunk`: after moving the player onto a column, this is the wait for the chunk to arrive, instead of hand-rolling `waitFor(function() return minecheck.client.isChunkLoaded(x, z) end)`.
+Pauses until this side holds that chunk, polling [`isChunkLoaded`](#minecheckclientischunkloadedchunkx-chunkz-dimension--minecheckserverischunkloadedchunkx-chunkz-dimension--boolean) once per tick, and returns `false` on timeout. It is the client-side companion to `loadChunk`: after moving the player onto a column, this is the wait for the chunk to arrive, instead of hand-rolling `waitFor(function() return minecheck.client.isChunkLoaded(x, z) end)`. An optional `dimension` waits for a chunk in another dimension; on a dedicated server the client asks the server script over the Minecheck channel.
 
 ```lua
 minecheck.client.runCommand("tp @s 0.5 ~ 0.5") -- move onto the column; the move is what makes the server send it
@@ -1750,6 +1756,29 @@ local surface = minecheck.client.groundHeight(0, 0)
 ```
 
 **Both sides**, like `isChunkLoaded`; on a dedicated server it simply waits for the chunk to be loaded. `timeout` defaults to `config.defaultTimeout`, as for [`waitFor`](#minecheckwaitforcondition-timeout--boolean).
+
+### `minecheck.client.waitForChunkLoaded(chunkX, chunkZ, [dimension], [timeout])` / `minecheck.client.waitForChunkUnloaded(…) → boolean`
+
+Explicit forms of [`waitForChunk`](#minecheckclientwaitforchunkchunkx-chunkz-dimension-timeout--boolean), also available on `minecheck.server`. `waitForChunkLoaded` waits until the chunk is loaded; `waitForChunkUnloaded` waits until it is no longer loaded (including in another dimension). Both return `false` on timeout.
+
+```lua
+-- wait for the overworld machine chunk to unload after entering a compact dimension
+minecheck.expect(
+  minecheck.client.waitForChunkUnloaded(0, 0, "minecraft:overworld", 30),
+  "the overworld chunk unloaded"
+)
+```
+
+### `minecheck.client.waitForConfigReload([timeout])` / `minecheck.client.isConfigReloading() → boolean`
+
+Wait until config files written through `minecheck.files.write` have been picked up by a mod's file watcher and a client resource reload has settled. `waitForConfigReload` pauses until the reload settles (or returns `false` on timeout, defaulting to `config.defaultTimeout`); `isConfigReloading` returns the current state without waiting. Also available on `minecheck.server` for server-side config writes.
+
+```lua
+minecheck.files.write("config/example-client.toml", contents)
+minecheck.expect(minecheck.client.waitForConfigReload(10), "the mod reloaded its config")
+```
+
+**Both sides.** Files written outside the config directory do not trigger a config wait.
 
 ### `minecheck.client.findNearbyEntities([type]) → table`
 
@@ -2216,7 +2245,7 @@ bound. When no viewer is installed or ready, queries return `false`/`nil`/`{}` g
 | `openScreen` / `isScreenOpen` / `slotCount` / `getSlot` / `clickGui` / `moveItem` / `typeText` | ✅ | ✅ | ✅ | ✅ |
 | `press` / `pressCombination` / `mouse` / `keyPress` / `mousePress` | ✅ | ✅ | ✅ | ✅ |
 | `scroll` | ✅ | ✅ | ✅ 1.14.4+ | ✅ |
-| `getPlayer` / `look` / `lookAt` / `getTargetBlock` / `getCrosshairBlock` / `getBlock` / `getBlockData` / `groundHeight` / `isChunkLoaded` / `waitForChunk` | ✅ | ✅ | ✅ | ✅ |
+| `getPlayer` / `look` / `lookAt` / `getTargetBlock` / `getCrosshairBlock` / `getBlock` / `getBlockData` / `groundHeight` / `isChunkLoaded` / `isChunkUnloaded` / `waitForChunk` / `waitForChunkLoaded` / `waitForChunkUnloaded` / `waitForConfigReload` / `isConfigReloading` | ✅ | ✅ | ✅ | ✅ |
 | `loadChunk` (server: force-loads a chunk) | ✅ | ✅ | ✅ | ✅ |
 | `isModLoaded` | ✅ | ✅ | ✅ | ✅ |
 | `recipeViewer` / `getRecipeSlots` / `fillFromRecipe` (soft dep on a viewer) | ✅ EMI, JEI, REI | ✅ EMI | ✅ JEI | ✅ EMI, JEI, REI |

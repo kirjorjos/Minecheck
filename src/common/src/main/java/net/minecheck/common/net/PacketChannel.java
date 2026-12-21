@@ -83,6 +83,8 @@ public final class PacketChannel {
   private final List<RawPacket> rawHistory = new ArrayList<>();
   private final Map<String, List<LuaValue>> handlers = new LinkedHashMap<>();
   private final Map<String, LuaValue> decoders = new LinkedHashMap<>();
+  private final Map<String, java.util.function.Consumer<List<PacketValue>>> internalHandlers =
+      new LinkedHashMap<>();
   private int nextSequence = 1;
 
   public PacketChannel(NetworkPlatform network, PacketInbox inbox, Consumer<String> failureSink) {
@@ -125,6 +127,15 @@ public final class PacketChannel {
   /** Registers an {@code onPacket} handler. Several handlers may watch the same name. */
   public void onPacket(String name, LuaValue handler) {
     handlers.computeIfAbsent(name, k -> new ArrayList<>()).add(handler);
+  }
+
+  /**
+   * Registers a Java-side handler for an internal protocol packet. Internal packets are consumed
+   * here and never recorded in the script-visible history or delivered to Lua handlers.
+   */
+  public void registerInternal(
+      String name, java.util.function.Consumer<List<PacketValue>> handler) {
+    internalHandlers.put(name, handler);
   }
 
   /** Registers the decoder used for an observed foreign channel. */
@@ -202,6 +213,12 @@ public final class PacketChannel {
    */
   public void tick() {
     for (PacketInbox.Received received : inbox.drain()) {
+      java.util.function.Consumer<List<PacketValue>> internal =
+          internalHandlers.get(received.name());
+      if (internal != null) {
+        internal.accept(received.args());
+        continue;
+      }
       List<LuaValue> args = new ArrayList<>(received.args().size());
       for (PacketValue value : received.args()) {
         args.add(PacketValues.toLua(value));

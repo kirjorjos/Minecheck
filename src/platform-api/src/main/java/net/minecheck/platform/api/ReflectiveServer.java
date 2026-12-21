@@ -2451,7 +2451,20 @@ final class ReflectiveServer {
     return null;
   }
 
-  // ------------------------------------------------------------------ reload
+  // ------------------------------------------------------------------ chunk state / reload
+
+  static boolean isChunkLoaded(Object platform, int chunkX, int chunkZ, String dimension) {
+    Object server = McAccess.rawServer(platform);
+    if (server == null) return false;
+    Object value =
+        McAccess.onServerThread(
+            server,
+            () -> {
+              Object world = McAccess.serverWorld(server, dimension);
+              return world != null && McAccess.chunkLoaded(world, chunkX, chunkZ);
+            });
+    return Boolean.TRUE.equals(value);
+  }
 
   private static volatile boolean reloading;
 

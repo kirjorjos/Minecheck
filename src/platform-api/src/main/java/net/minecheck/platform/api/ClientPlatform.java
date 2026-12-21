@@ -565,6 +565,33 @@ public interface ClientPlatform {
   boolean isChunkLoaded(int chunkX, int chunkZ);
 
   /**
+   * Whether this side holds the chunk at chunk coordinates {@code (chunkX, chunkZ)} in {@code
+   * dimension} (a dimension id such as {@code "minecraft:the_nether"}; {@code null} means the
+   * dimension the player is currently in).
+   *
+   * <p>On a client the current dimension is read from the client world, an integrated server is
+   * queried through its world, and a remote dedicated server is queried over the Minecheck channel
+   * by the script layer when needed. Returns {@code false} when that dimension is not loaded by
+   * this side.
+   */
+  default boolean isChunkLoaded(int chunkX, int chunkZ, String dimension) {
+    if (dimension == null || dimension.isBlank()) {
+      return isChunkLoaded(chunkX, chunkZ);
+    }
+    return ReflectiveClient.isChunkLoaded(this, chunkX, chunkZ, dimension);
+  }
+
+  /** Inverse of {@link #isChunkLoaded(int, int)}. */
+  default boolean isChunkUnloaded(int chunkX, int chunkZ) {
+    return !isChunkLoaded(chunkX, chunkZ);
+  }
+
+  /** Inverse of {@link #isChunkLoaded(int, int, String)}. */
+  default boolean isChunkUnloaded(int chunkX, int chunkZ, String dimension) {
+    return !isChunkLoaded(chunkX, chunkZ, dimension);
+  }
+
+  /**
    * The world's daylight time in ticks: {@code 0} is sunrise, {@code 6000} noon, {@code 18000}
    * midnight. {@code null} outside a world. This is the time the client sees, which vanilla keeps
    * in step with the server's.
