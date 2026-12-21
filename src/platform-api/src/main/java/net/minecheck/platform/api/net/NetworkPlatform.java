@@ -71,7 +71,8 @@ public interface NetworkPlatform {
    * one player. Returns false when the loader cannot send on foreign channels.
    */
   default boolean sendChannelPayload(String channel, String target, byte[] payload) {
-    return false;
+    return net.minecheck.platform.api.NetworkSupport.sendChannelPayload(
+        this, channel, target, payload);
   }
 
   /**
@@ -79,6 +80,7 @@ public interface NetworkPlatform {
    * serverbound}, or {@code null}/empty for whatever the loader can capture.
    */
   default boolean observeChannel(String channel, String direction, Consumer<byte[]> receiver) {
-    return observeChannel(channel, receiver);
+    return net.minecheck.platform.api.NetworkSupport.observeChannel(
+        this, channel, direction, receiver);
   }
 }

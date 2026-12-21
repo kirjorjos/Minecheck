@@ -47,20 +47,12 @@ minecheck.expect(
   "sendPacketTo to an absent player returns false"
 )
 
--- A free foreign channel is observable on every loader below 1.21: Fabric/Quilt register a
--- play-channel receiver for it (whose success means no other handler owns it), Forge and NeoForge
--- tap each player connection below the payload layer (see packet-tap-server). 1.21 made play
--- payloads typed, so Fabric/Quilt have no receiver to install for a channel whose owning mod
--- registered no codec, and only the frame tap can see it there.
+-- A free foreign channel is observable on every loader and version: Fabric/Quilt register a
+-- play-channel receiver for it, Forge and NeoForge tap each player connection below the payload
+-- layer (see packet-tap-server).
 local taps = minecheck.isModLoaded("forge") or minecheck.isModLoaded("neoforge")
-local major = tonumber((minecheck.minecraftVersion():match("^(%d+)")) or "") or 0
-local typedPayloads = major > 1 or (tonumber((minecheck.minecraftVersion():match("^%d+%.(%d+)")) or "") or 0) >= 21
 local observed = minecheck.watchPacketChannel("other-mod:test")
-if typedPayloads then
-  minecheck.expect(observed == taps, "a free foreign channel is observable only through the frame tap")
-else
-  minecheck.expect(observed, "a free foreign channel is observable on this loader")
-end
+minecheck.expect(observed, "a free foreign channel is observable on this loader")
 
 -- Minecheck's own channel is already owned by its transport. Fabric/Quilt cannot install a second
 -- receiver for it and must say so; Forge's per-player frame tap sits below the channel and says yes.
