@@ -2,9 +2,14 @@ pluginManagement {
   repositories {
     // The Gradle plugin portal intermittently fails to resolve the foojay resolver plugin on CI
     // runners, stalling release node builds in the retry loop. Both mirrors carry the plugin
-    // marker and implementation, so resolution does not depend on the portal's single host.
+    // marker and implementation, so resolution does not depend on the portal's single host. The
+    // marker id `org.gradle.toolchains.foojay-resolver-convention` has a hyphen after `toolchains`,
+    // so the filter has to match the whole prefix, not only a dotted suffix.
     maven("https://maven.aliyun.com/repository/gradle-plugin") {
-      content { includeGroupByRegex("org\\.gradle\\.toolchains(\\..*)?") }
+      content {
+        includeGroupByRegex("org\\.gradle\\.toolchains.*")
+        includeGroupByRegex("dev\\.kikugie(\\..*)?")
+      }
     }
     // Maven Central also rate-limits cold CI runners with HTTP 429, most visibly when a node's
     // buildscript resolves log4j-core. Both Maven Central mirrors carry the log4j artefacts, so
@@ -14,14 +19,20 @@ pluginManagement {
     }
     maven("https://repo.huaweicloud.com/repository/maven") {
       content {
-        includeGroupByRegex("org\\.gradle\\.toolchains(\\..*)?")
+        includeGroupByRegex("org\\.gradle\\.toolchains.*")
         includeGroupByRegex("org\\.apache\\.logging\\.log4j(\\..*)?")
       }
     }
     maven("https://maven.kikugie.dev/releases")
     maven("https://maven.wagyourtail.xyz/releases")
     maven("https://maven.wagyourtail.xyz/snapshots")
-    mavenCentral()
+    mavenCentral {
+      content {
+        // Keep Maven Central's 429 out of plugin resolution for groups the mirrors already carry.
+        excludeGroupByRegex("org\\.gradle\\.toolchains.*")
+        excludeGroupByRegex("dev\\.kikugie(\\..*)?")
+      }
+    }
     gradlePluginPortal { content { excludeGroup("org.apache.logging.log4j") } }
   }
 }
