@@ -1711,9 +1711,11 @@ minecheck.server.spawnEntity("minecraft:cow", { x = 0.5, y = surface + 1, z = 0.
 
 Both sides: on the client it reads the client's heightmap (synced from the server, so only for chunks the client has), on a dedicated server the overworld's. Unlike [`getBlock`](#minecheckgetblockpos--table--nil) it is not client-only, which is what lets one fixture script run unchanged on every line.
 
-### `minecheck.client.isChunkLoaded(chunkX, chunkZ)` / `minecheck.server.isChunkLoaded(chunkX, chunkZ) → boolean`
+### `minecheck.client.isChunkLoaded(chunkX, chunkZ[, dimension])` / `minecheck.server.isChunkLoaded(chunkX, chunkZ[, dimension]) → boolean`
 
 Whether this side holds the chunk at those **chunk** coordinates (block `x >> 4`, `z >> 4`) — on the client a chunk the server has sent, on a dedicated server one that is loaded by any route. It is the precondition for a read at those coordinates: `getBlock` and `groundHeight` answer `nil` until this is true.
+
+An optional `dimension` (e.g. `"minecraft:overworld"`) asks about a dimension other than the player's current one. A client queries its integrated server locally, and a client connected to a dedicated server sends the query to the server script over the Minecheck channel. On a server, `dimension` selects the world to check (the overworld when omitted).
 
 ```lua
 minecheck.expect(
@@ -1726,6 +1728,10 @@ minecheck.expect(
 
 Both sides, like `groundHeight`.
 
+### `minecheck.client.isChunkUnloaded(chunkX, chunkZ[, dimension])` / `minecheck.server.isChunkUnloaded(chunkX, chunkZ[, dimension]) → boolean`
+
+The inverse of [`isChunkLoaded`](#minecheckclientischunkloadedchunkx-chunkz-dimension--minecheckserverischunkloadedchunkx-chunkz-dimension--boolean): true when this side does not hold that chunk. Use it with [`waitFor`](#minecheckwaitforcondition-timeout--boolean) or [`waitForChunkUnloaded`](#minecheckclientwaitforchunkunloadedchunkx-chunkz-dimension-timeout--boolean) to wait for a chunk to unload, including in another dimension.
+
 ### `minecheck.server.loadChunk(chunkX, chunkZ) → boolean`
 
 **Server-only.** Force-loads that chunk — the same ticket `forceload add` sets, so it stays loaded for the rest of the run — reads it through so the load is not left to a later tick, and returns `true` once it is loaded.
@@ -1737,11 +1743,11 @@ assert(minecheck.server.loadChunk(0, 0), "the fixture's chunk is loaded")
 local surface = minecheck.client.groundHeight(0, 0)
 ```
 
-A client cannot ask the server for a chunk — vanilla only sends the chunks inside the player's view distance — so calling this from a client raises rather than pretending. On a client, move the player near the column and wait with [`waitForChunk`](#minecheckwaitforchunkchunkx-chunkz-timeout--boolean).
+A client cannot ask the server for a chunk — vanilla only sends the chunks inside the player's view distance — so calling this from a client raises rather than pretending. On a client, move the player near the column and wait with [`waitForChunk`](#minecheckclientwaitforchunkchunkx-chunkz-dimension-timeout--boolean).
 
-### `minecheck.server.waitForChunk(chunkX, chunkZ, [timeout]) → boolean`
+### `minecheck.client.waitForChunk(chunkX, chunkZ, [dimension], [timeout])` / `minecheck.server.waitForChunk(…) → boolean`
 
-Pauses until this side holds that chunk, polling [`isChunkLoaded`](#minecheckischunkloadedchunkx-chunkz--boolean) once per tick, and returns `false` on timeout. It is the client-side companion to `loadChunk`: after moving the player onto a column, this is the wait for the chunk to arrive, instead of hand-rolling `waitFor(function() return minecheck.client.isChunkLoaded(x, z) end)`.
+Pauses until this side holds that chunk, polling [`isChunkLoaded`](#minecheckclientischunkloadedchunkx-chunkz-dimension--minecheckserverischunkloadedchunkx-chunkz-dimension--boolean) once per tick, and returns `false` on timeout. It is the client-side companion to `loadChunk`: after moving the player onto a column, this is the wait for the chunk to arrive, instead of hand-rolling `waitFor(function() return minecheck.client.isChunkLoaded(x, z) end)`. An optional `dimension` waits for a chunk in another dimension; on a dedicated server the client asks the server script over the Minecheck channel.
 
 ```lua
 minecheck.client.runCommand("tp @s 0.5 ~ 0.5") -- move onto the column; the move is what makes the server send it
@@ -1750,6 +1756,29 @@ local surface = minecheck.client.groundHeight(0, 0)
 ```
 
 **Both sides**, like `isChunkLoaded`; on a dedicated server it simply waits for the chunk to be loaded. `timeout` defaults to `config.defaultTimeout`, as for [`waitFor`](#minecheckwaitforcondition-timeout--boolean).
+
+### `minecheck.client.waitForChunkLoaded(chunkX, chunkZ, [dimension], [timeout])` / `minecheck.client.waitForChunkUnloaded(…) → boolean`
+
+Explicit forms of [`waitForChunk`](#minecheckclientwaitforchunkchunkx-chunkz-dimension-timeout--boolean), also available on `minecheck.server`. `waitForChunkLoaded` waits until the chunk is loaded; `waitForChunkUnloaded` waits until it is no longer loaded (including in another dimension). Both return `false` on timeout.
+
+```lua
+-- wait for the overworld machine chunk to unload after entering a compact dimension
+minecheck.expect(
+  minecheck.client.waitForChunkUnloaded(0, 0, "minecraft:overworld", 30),
+  "the overworld chunk unloaded"
+)
+```
+
+### `minecheck.client.waitForConfigReload([timeout])` / `minecheck.client.isConfigReloading() → boolean`
+
+Wait until config files written through `minecheck.files.write` have been picked up by a mod's file watcher and a client resource reload has settled. `waitForConfigReload` pauses until the reload settles (or returns `false` on timeout, defaulting to `config.defaultTimeout`); `isConfigReloading` returns the current state without waiting. Also available on `minecheck.server` for server-side config writes.
+
+```lua
+minecheck.files.write("config/example-client.toml", contents)
+minecheck.expect(minecheck.client.waitForConfigReload(10), "the mod reloaded its config")
+```
+
+**Both sides.** Files written outside the config directory do not trigger a config wait.
 
 ### `minecheck.client.findNearbyEntities([type]) → table`
 
@@ -2082,6 +2111,124 @@ refused, and a missing file raises rather than silently doing nothing.
 
 ---
 
+## Extended harness API
+
+These add-only helpers extend command/chat/log capture, player and entity state, block state and
+interactions, screens and widgets, client feedback, semantic recipe-viewer queries, foreign channel
+payloads, server registries/resources/reloads and deterministic tick stepping. They are implemented
+for every loader and Minecraft version through mapped access to each version's real Minecraft and
+loader APIs, so the same script works on Fabric, Quilt, Forge, NeoForge and Legacy Fabric.
+
+### Command, chat and logs
+
+- `minecheck.runCommand(cmd[, options])` / `minecheck.server.runCommandAs(player, cmd[, options])` —
+  pass `{ capture = true }` (or `{ as = player }`) to receive `{ success, result, error, output, lines }`
+  where each output line is `{ text, role, raw? }`. `minecheck.lastCommandOutput()` returns the most
+  recent captured result.
+- `minecheck.client.getChat([options])` — recent chat/command feedback lines oldest first.
+- `minecheck.client.chat(text)` / `minecheck.chat.send(text)`, `minecheck.client.clearChat()`.
+- `minecheck.chat.waitFor(pattern | predicate[, timeout])` — waits for a matching chat line; a string
+  is a substring match, `/pattern/` is a regex, and a predicate receives the line table.
+- `minecheck.logs.tail(kind[, n])`, `minecheck.logs.find(kind, pattern | predicate)`,
+  `minecheck.logs.waitFor(kind, pattern | predicate[, timeout])`, `minecheck.logs.clear(kind)` —
+  `kind` selects `client`, `server`, `startup` or a log file under `logs/`. `clear` records the
+  current offset so later `waitFor` calls ignore boot noise.
+
+### Player, entity, block and interaction state
+
+- Player queries: `minecheck.client.getInventory()`, `getInventorySlot(index)`,
+  `setInventorySlot(index, stack)`, `getHeldItem()`, `setSelectedSlot(index)`, `getEquipment()`,
+  `getArmor()`, `getPlayerState()`, `respawn()` and server counterparts `server.getPlayerState(name)`,
+  `getPlayerInventory(name)`, `setPlayerInventorySlot(name, index, stack)`,
+  `setPlayerSelectedSlot(name, index)`, `give(name, stack[, slot])`, `clearInventory(name)`,
+  `killPlayer(name)`, `setGameMode(name, mode)`, `setPlayerPermission(name, level)`,
+  `teleport(name, pos[, dimension])`, `addEffect(...)`, `clearEffects(target)`. Stacks use the same
+  shape as `getSlot` (`{ id, count, nbt? }` or empty).
+- Entity queries/actions: `server.getEntityData(id | uuid | selector | tag)` returns type, UUID,
+  position, health, effects, attributes, equipment, tags, item stack for item entities and saved NBT.
+  `server.findEntity(target)`, `setEntityNbt(target, nbt)`, `hurtEntity(target, amount[, damageSource])`,
+  `healEntity`, `killEntity`, `removeEntity`, `setEquipment(target, slot, stack)` and
+  `setAttribute(target, attribute, value)` accept the same targets.
+- Block state: `client.getBlockState(pos[, dimension])` / `server.getBlockState(pos[, dimension])`
+  returns `{ id, properties, fluid = { id, amount }, light = { block, sky },
+  redstone = { power, signal }, nbt? }`, or `nil` when the chunk is not loaded.
+  `server.setBlockState(pos, id, properties[, nbt][, replace][, fluidId])` and
+  `spawnBlock` accept state properties/fluid; `getBiome(pos[, dimension])`, `listDimensions()` and
+  `server.getDimension(id)` cover environment metadata.
+- Interaction: `client.useOnBlock(pos[, face][, options])`, `client.useItem([options])`,
+  `client.attackBlock(pos[, face][, options])`, `client.breakBlock(pos[, options])`,
+  `client.clickSlot(slot, button[, options][, screen])` (shift/ctrl/alt/double/drag/split/swap/throw),
+  `client.closeScreen()`, `client.openMenu(menuId[, pos][, entityId])` and
+  `server.simulateUse(player, pos, face[, hand[, sneaking]])`. Options accept `hand`, `sneaking`,
+  `slot`, `face`, `instant` and `ticks`.
+
+### Screens, widgets, tooltips and feedback
+
+- `minecheck.client.openScreen({ menuId | blockPos | pos | entityId | class })` in addition to the
+  existing string shorthand; `client.waitForScreen(id | menuId | predicate[, timeout])`,
+  `client.getScreen()` (`{ id, menuId, class, title, widgets, slots }`), `client.getWidgets()`,
+  `client.findWidget({ label | type | text | predicate })`, `client.clickWidget(widgetOrId[, button])`,
+  `client.setWidgetText(widgetOrId, text)`.
+- `client.getTooltip(hoverTarget)` / `getTooltipLines(...)` accept a slot index, a stack shape item
+  id, or `{ pos = { x, y, z } }` plus `{ shift = true }` and return normalized tooltip line tables.
+- `client.getToasts()`, `client.waitForToast(name | predicate[, timeout])`, `client.getActionBar()`,
+  `client.getTitle()`, `client.getDebugInfo()`, `client.getActivePostShader()`,
+  `client.getPlayingSounds()`, `client.getSoundEvents()`, `client.playSound(id[, pos][, volume][, pitch])`,
+  `client.getParticles()`, `client.countParticles([id][, pos][, radius])`, `client.getAtlasSprites()`,
+  `client.hasAtlasSprite(id)`.
+
+### Recipe viewers
+
+`minecheck.client.listCategories([viewerId])`, `listEntries(categoryId[, viewerId])`,
+`listRecipes(query[, viewerId])`, `hasRecipe(recipeId[, viewerId])`,
+`isRecipeHidden(recipeId[, viewerId])`, `getRecipe(recipeId[, viewerId])`,
+`getItemInfo(item[, viewerId])`, `getFluidInfo(fluid[, viewerId])`, `getSubtypes(item[, viewerId])`,
+`getGroups([viewerId])`, `isIndexed([viewerId])`, `openCategory(categoryId[, viewerId])`,
+`showRecipe(recipeId[, viewerId])` and `waitForViewerIndex([viewerId][, timeout])`. Every semantic
+method is also attached to the handle returned by `recipeViewer([viewerId])`, with the viewer id
+bound. When no viewer is installed or ready, queries return `false`/`nil`/`{}` gracefully.
+
+### Modded channels
+
+- `minecheck.sendChannelPayload(channel, bytes[, options])` /
+  `sendRawPayload(...)` / `sendMalformedPayload(...)` — `options` may carry `{ target = ... }`;
+  an explicit target may also be passed as the second argument. Client targets `server`, server
+  targets `@a` unless a player name is given. The payload travels through the loader's real channel
+  transport (including on 1.21+ typed payloads, where Minecheck registers the channel's payload type
+  on demand); `false` only when the connection or named target is unavailable.
+- `minecheck.watchPacketChannel(channel[, direction | { direction = ... }])` observes an external
+  channel and records raw payloads even without a decoder.
+- `minecheck.waitForChannelPacket(channel[, predicate][, timeout])` returns
+  `{ channel, direction, phase, bytes, value?, sequence }` (the predicate receives the packet table);
+  `minecheck.channelHistory(channel[, limit])` returns recent raw packets in order.
+
+### Server registries, resources and reloads
+
+- `minecheck.registry(registryId[, entryId])` / `server.listRegistry(registryId)` /
+  `server.registryEntry(registryId, entryId)`.
+- `server.hasResource(packType, id)`, `server.readResource(packType, id)`,
+  `server.listResources(packType[, prefix])` where `packType` is `data`/`server` or
+  `assets`/`client`.
+- `server.recipe(id)`, `server.recipes()`, `server.lootTable(id)`, `server.tags(registry[, tagId])`.
+- `server.reloadResources([timeout])`, `server.isReloading()`, `server.waitForReload([timeout])` —
+  trigger a reload (or `/reload` fallback) and wait until the server finishes.
+
+### Tick barriers and synchronized stepping
+
+- `server.pauseTicks()`, `server.stepTicks(ticks[, timeout])`, `server.resumeTicks()`,
+  `server.ownTickClock([enabled])` are explicit aliases for the dedicated server process; matching
+  `client.*` aliases exist for integrated worlds.
+- `minecheck.waitForTicks(n[, timeout])` waits `n` engine ticks (or the live server tick clock when
+  present) and returns a boolean; `minecheck.stepUntil(condition, maxTicks[, timeout])` steps or waits
+  one tick at a time until the condition is truthy, returning `true` on success and `false` when the
+  budget/timeout runs out.
+- `minecheck.harness.pauseTicks()`, `stepTicks(ticks[, timeout])`, `resumeTicks()`,
+  `waitForTicks` and `stepUntil` are harness-level aliases; on a side whose server clock is owned by
+  another process they log which side is not steppable and return `false` instead of hanging.
+  `minecheck.clock` exposes the same helpers as `pause`/`step`/`resume`/`waitForTicks`/`stepUntil`.
+
+---
+
 ## Platform notes
 
 | Feature | Fabric | Quilt | Forge | NeoForge |
@@ -2098,16 +2245,16 @@ refused, and a missing file raises rather than silently doing nothing.
 | `openScreen` / `isScreenOpen` / `slotCount` / `getSlot` / `clickGui` / `moveItem` / `typeText` | ✅ | ✅ | ✅ | ✅ |
 | `press` / `pressCombination` / `mouse` / `keyPress` / `mousePress` | ✅ | ✅ | ✅ | ✅ |
 | `scroll` | ✅ | ✅ | ✅ 1.14.4+ | ✅ |
-| `getPlayer` / `look` / `lookAt` / `getTargetBlock` / `getCrosshairBlock` / `getBlock` / `getBlockData` / `groundHeight` / `isChunkLoaded` / `waitForChunk` | ✅ | ✅ | ✅ | ✅ |
+| `getPlayer` / `look` / `lookAt` / `getTargetBlock` / `getCrosshairBlock` / `getBlock` / `getBlockData` / `groundHeight` / `isChunkLoaded` / `isChunkUnloaded` / `waitForChunk` / `waitForChunkLoaded` / `waitForChunkUnloaded` / `waitForConfigReload` / `isConfigReloading` | ✅ | ✅ | ✅ | ✅ |
 | `loadChunk` (server: force-loads a chunk) | ✅ | ✅ | ✅ | ✅ |
 | `isModLoaded` | ✅ | ✅ | ✅ | ✅ |
 | `recipeViewer` / `getRecipeSlots` / `fillFromRecipe` (soft dep on a viewer) | ✅ EMI, JEI, REI | ✅ EMI | ✅ JEI | ✅ EMI, JEI, REI |
-| `watchPacketChannel` (another mod's channel) | ❌ 1.21 typed payloads leave no receiver to install | ❌ 1.21 typed payloads leave no receiver to install | ✅ frame tap below the channel (client: clientbound; server: serverbound) | ✅ frame tap below the channel (client: clientbound; server: serverbound) |
+| `watchPacketChannel` (another mod's channel) | ✅ free channels on every version (1.21+ registers the channel's payload type on demand); own channel refused where the loader keeps one handler per channel | ✅ free channels on every version; own channel refused where the loader keeps one handler per channel | ✅ frame tap below the channel (client: clientbound; server: serverbound) | ✅ frame tap below the channel (client: clientbound; server: serverbound) |
 | `config` / `side` / `minecraftVersion` / `wait` / `sleepUntil` / `keyPress` / `lookAt` / `mouse` / `pressCombination` / `sendPacketTo` | ✅ | ✅ | ✅ | ✅ |
 | Third-party plugins (`minecheck.ext`, `ServiceLoader` discovery) | ✅ | ✅ | ✅ | ✅ |
 | Headless client (Xvfb) | ✅ | ✅ | ✅ | ✅ |
 
-Every action in this document is exercised end-to-end by a lifecycle suite on all four loaders — none is only unit-tested. The `test*Input` suite carries the client-side odds and ends (`config`, `side`, `minecraftVersion`, `wait`, `sleepUntil`, `lookAt`, `mouse`, `pressCombination`, `keyPress`, `getCrosshairBlock`, 42 expects), and `test*Packet` covers `sendPacketTo`, `watchPacketChannel`'s per-loader answer and `side`/`config` on the dedicated server (15 client + 17 server expects). `watchPacketChannel` is the one place a script asserts a **loader-dependent** result: on this line only the Forge/NeoForge frame tap can watch any channel — free or already owned — while Fabric/Quilt refuse both (the script compares against `isModLoaded("forge")` or `isModLoaded("neoforge")`).
+Every action in this document is exercised end-to-end by a lifecycle suite on all four loaders — none is only unit-tested. The `test*Input` suite carries the client-side odds and ends (`config`, `side`, `minecraftVersion`, `wait`, `sleepUntil`, `lookAt`, `mouse`, `pressCombination`, `keyPress`, `getCrosshairBlock`, 42 expects), and `test*Packet` covers `sendPacketTo`, `watchPacketChannel` and `side`/`config` on the dedicated server (15 client + 17 server expects). A free foreign channel is observable on every loader and version; a channel another mod already owns is observable through the Forge/NeoForge frame tap below the channel, while Fabric/Quilt refuse it because their networking API keeps one handler per channel (the script compares that case against `isModLoaded("forge")` or `isModLoaded("neoforge")`).
 
 All functions share a single implementation in `common/`; loader-specific platform adapters live in each loader module and are selected at boot time.
 

@@ -7062,6 +7062,285 @@ public class YarnServerPlatform implements ServerPlatform {
     StructurePlacementData placementData = new StructurePlacementData().setIgnoreEntities(true);
     return template.place(world, pos, pos, placementData, world.getRandom(), 2);
   }
+
+  // ------------------------------------------------------------ extended APIs (1.21.4)
+
+  private net.minecraft.server.network.ServerPlayerEntity onlinePlayer(String name) {
+    MinecraftServer s = requireServer();
+    return s.getPlayerManager().getPlayer(name);
+  }
+
+  @Override
+  public net.minecheck.platform.api.CommandResult runCommandCaptured(
+      String command, String playerName) {
+    return Yarn141ServerExtras.runCommandCaptured(requireServer(), command, playerName);
+  }
+
+  @Override
+  public int runCommandAs(String playerName, String command) {
+    return runCommandCaptured(command, playerName).result();
+  }
+
+  @Override
+  public java.util.Map<String, Object> getPlayerState(String name) {
+    return onServerThread(
+        () -> {
+          var p = onlinePlayer(name);
+          return p == null ? java.util.Map.of() : Yarn141ServerExtras.playerState(p);
+        });
+  }
+
+  @Override
+  public java.util.List<net.minecheck.platform.api.SlotInfo> getPlayerInventory(String name) {
+    return onServerThread(
+        () -> {
+          var p = onlinePlayer(name);
+          return p == null ? java.util.List.of() : Yarn141ServerExtras.playerInventory(p);
+        });
+  }
+
+  @Override
+  public boolean setPlayerInventorySlot(
+      String name, int index, net.minecheck.platform.api.SlotInfo stack) {
+    return onServerThread(
+        () -> {
+          var p = onlinePlayer(name);
+          return p != null && Yarn141ServerExtras.setPlayerInventorySlot(p, index, stack);
+        });
+  }
+
+  @Override
+  public boolean setPlayerSelectedSlot(String name, int index) {
+    return onServerThread(
+        () -> {
+          var p = onlinePlayer(name);
+          return p != null && Yarn141ServerExtras.setPlayerSelectedSlot(p, index);
+        });
+  }
+
+  @Override
+  public boolean givePlayer(String name, net.minecheck.platform.api.SlotInfo stack, int slot) {
+    return onServerThread(
+        () -> {
+          var p = onlinePlayer(name);
+          return p != null && Yarn141ServerExtras.givePlayer(requireServer(), p, stack, slot);
+        });
+  }
+
+  @Override
+  public boolean clearPlayerInventory(String name) {
+    return onServerThread(
+        () -> {
+          var p = onlinePlayer(name);
+          if (p == null) {
+            return false;
+          }
+          p.getInventory().clear();
+          p.currentScreenHandler.sendContentUpdates();
+          return true;
+        });
+  }
+
+  @Override
+  public boolean killPlayer(String name) {
+    return onServerThread(
+        () -> {
+          var p = onlinePlayer(name);
+          return p != null && Yarn141ServerExtras.killEntity(requireServer(), p.getUuidAsString());
+        });
+  }
+
+  @Override
+  public boolean setPlayerGameMode(String name, String gamemode) {
+    return onServerThread(
+        () -> {
+          var p = onlinePlayer(name);
+          if (p == null) {
+            return false;
+          }
+          net.minecraft.world.GameMode mode =
+              switch (gamemode.toLowerCase(java.util.Locale.ROOT)) {
+                case "survival" -> net.minecraft.world.GameMode.SURVIVAL;
+                case "creative" -> net.minecraft.world.GameMode.CREATIVE;
+                case "adventure" -> net.minecraft.world.GameMode.ADVENTURE;
+                case "spectator" -> net.minecraft.world.GameMode.SPECTATOR;
+                default -> null;
+              };
+          return mode != null && p.changeGameMode(mode);
+        });
+  }
+
+  @Override
+  public boolean setPlayerPermission(String name, int level) {
+    return onServerThread(
+        () -> {
+          var p = onlinePlayer(name);
+          if (p == null) {
+            return false;
+          }
+          int clamped = Math.max(0, Math.min(4, level));
+          if (clamped > 0) {
+            p.getServer().getPlayerManager().addToOperators(p.getGameProfile());
+          } else {
+            p.getServer().getPlayerManager().removeFromOperators(p.getGameProfile());
+          }
+          return true;
+        });
+  }
+
+  @Override
+  public boolean teleport(String target, double x, double y, double z, String dimension) {
+    return Yarn141ServerExtras.teleport(requireServer(), target, x, y, z, dimension);
+  }
+
+  @Override
+  public boolean addEffect(
+      String target, String effect, int duration, int amplifier, boolean ambient, boolean particles) {
+    return Yarn141ServerExtras.addEffect(
+        requireServer(), target, effect, duration, amplifier, ambient, particles);
+  }
+
+  @Override
+  public boolean clearEffects(String target) {
+    return Yarn141ServerExtras.clearEffects(requireServer(), target);
+  }
+
+  @Override
+  public java.util.Map<String, Object> getEntityData(String target) {
+    return Yarn141ServerExtras.entityData(requireServer(), target);
+  }
+
+  @Override
+  public boolean setEntityNbt(String target, String snbt) {
+    return Yarn141ServerExtras.setEntityNbt(requireServer(), target, snbt);
+  }
+
+  @Override
+  public boolean hurtEntity(String target, double amount, String damageSource) {
+    return Yarn141ServerExtras.hurtEntity(requireServer(), target, amount, damageSource);
+  }
+
+  @Override
+  public boolean healEntity(String target, double amount) {
+    return Yarn141ServerExtras.healEntity(requireServer(), target, amount);
+  }
+
+  @Override
+  public boolean killEntity(String target) {
+    return Yarn141ServerExtras.killEntity(requireServer(), target);
+  }
+
+  @Override
+  public boolean removeEntity(String target) {
+    return Yarn141ServerExtras.removeEntity(requireServer(), target);
+  }
+
+  @Override
+  public boolean setEntityEquipment(
+      String target, String slot, net.minecheck.platform.api.SlotInfo stack) {
+    return Yarn141ServerExtras.setEntityEquipment(requireServer(), target, slot, stack);
+  }
+
+  @Override
+  public boolean setEntityAttribute(String target, String attribute, double value) {
+    return Yarn141ServerExtras.setEntityAttribute(requireServer(), target, attribute, value);
+  }
+
+  @Override
+  public net.minecheck.platform.api.BlockStateInfo getBlockState(
+      net.minecheck.platform.api.BlockPosition pos, String dimension) {
+    return Yarn141ServerExtras.getBlockState(requireServer(), pos, dimension);
+  }
+
+  @Override
+  public String getBiome(net.minecheck.platform.api.BlockPosition pos, String dimension) {
+    return Yarn141ServerExtras.getBiome(requireServer(), pos, dimension);
+  }
+
+  @Override
+  public java.util.List<String> listDimensions() {
+    return Yarn141ServerExtras.listDimensions(requireServer());
+  }
+
+  @Override
+  public java.util.Map<String, Object> getDimension(String id) {
+    return Yarn141ServerExtras.getDimension(requireServer(), id);
+  }
+
+  @Override
+  public boolean setBlockState(
+      String id,
+      int x,
+      int y,
+      int z,
+      String nbt,
+      boolean replace,
+      java.util.Map<String, String> properties,
+      String fluidId) {
+    return Yarn141ServerExtras.setBlockState(
+        requireServer(), id, x, y, z, nbt, replace, properties, fluidId);
+  }
+
+  @Override
+  public boolean simulateUse(
+      String player, net.minecheck.platform.api.BlockPosition pos, String face, String hand, boolean sneaking) {
+    return Yarn141ServerExtras.simulateUse(requireServer(), player, pos, face, hand, sneaking);
+  }
+
+  @Override
+  public java.util.List<String> listRegistry(String registryId) {
+    return Yarn141ServerExtras.listRegistry(registryId);
+  }
+
+  @Override
+  public java.util.Map<String, Object> getRegistryEntry(String registryId, String entryId) {
+    return Yarn141ServerExtras.getRegistryEntry(registryId, entryId);
+  }
+
+  @Override
+  public boolean hasResource(String packType, String id) {
+    return Yarn141ServerExtras.hasResource(requireServer(), packType, id);
+  }
+
+  @Override
+  public String readResource(String packType, String id) {
+    return Yarn141ServerExtras.readResource(requireServer(), packType, id);
+  }
+
+  @Override
+  public java.util.List<String> listResources(String packType, String prefix) {
+    return Yarn141ServerExtras.listResources(requireServer(), packType, prefix);
+  }
+
+  @Override
+  public java.util.Map<String, Object> getRecipe(String id) {
+    return Yarn141ServerExtras.getRecipe(requireServer(), id);
+  }
+
+  @Override
+  public java.util.List<String> listRecipes() {
+    return Yarn141ServerExtras.listRecipes(requireServer());
+  }
+
+  @Override
+  public java.util.Map<String, Object> getLootTable(String id) {
+    return Yarn141ServerExtras.getLootTable(requireServer(), id);
+  }
+
+  @Override
+  public java.util.Map<String, Object> getTags(String registryId, String tagId) {
+    return Yarn141ServerExtras.getTags(requireServer(), registryId, tagId);
+  }
+
+  @Override
+  public boolean isReloading() {
+    return Yarn141ServerExtras.isReloading(requireServer());
+  }
+
+  @Override
+  public boolean startReload() {
+    return Yarn141ServerExtras.startReload(requireServer());
+  }
 }
 //?}
 //? if 1.21.6 || 1.21.7 || 1.21.8 || 1.21.10 {

@@ -537,7 +537,7 @@ public interface ClientPlatform {
    *     world, when that dimension is not loaded, or when the position is not loaded in it
    */
   default BlockInfo getServerBlock(BlockPosition pos, String dimension) {
-    return getServerBlock(pos);
+    return ReflectiveClient.serverBlock(this, pos, dimension);
   }
 
   /**
@@ -563,6 +563,33 @@ public interface ClientPlatform {
    * ServerPlatform#loadChunk(int, int)}.
    */
   boolean isChunkLoaded(int chunkX, int chunkZ);
+
+  /**
+   * Whether this side holds the chunk at chunk coordinates {@code (chunkX, chunkZ)} in {@code
+   * dimension} (a dimension id such as {@code "minecraft:the_nether"}; {@code null} means the
+   * dimension the player is currently in).
+   *
+   * <p>On a client the current dimension is read from the client world, an integrated server is
+   * queried through its world, and a remote dedicated server is queried over the Minecheck channel
+   * by the script layer when needed. Returns {@code false} when that dimension is not loaded by
+   * this side.
+   */
+  default boolean isChunkLoaded(int chunkX, int chunkZ, String dimension) {
+    if (dimension == null || dimension.isBlank()) {
+      return isChunkLoaded(chunkX, chunkZ);
+    }
+    return ReflectiveClient.isChunkLoaded(this, chunkX, chunkZ, dimension);
+  }
+
+  /** Inverse of {@link #isChunkLoaded(int, int)}. */
+  default boolean isChunkUnloaded(int chunkX, int chunkZ) {
+    return !isChunkLoaded(chunkX, chunkZ);
+  }
+
+  /** Inverse of {@link #isChunkLoaded(int, int, String)}. */
+  default boolean isChunkUnloaded(int chunkX, int chunkZ, String dimension) {
+    return !isChunkLoaded(chunkX, chunkZ, dimension);
+  }
 
   /**
    * The world's daylight time in ticks: {@code 0} is sunrise, {@code 6000} noon, {@code 18000}
@@ -704,4 +731,224 @@ public interface ClientPlatform {
    * first slot). Throws {@link IllegalStateException} when no matching screen is open.
    */
   SlotInfo getSlot(int index, String screenId);
+
+  // ---------------------------------------------------------- command, chat and log capture
+
+  /**
+   * Execute a command as the local player and return its result with any captured feedback lines.
+   * The default keeps the old send-only behaviour and reports an empty capture.
+   */
+  default CommandResult runCommandCaptured(String command) {
+    return ReflectiveClient.runCommandCaptured(this, command);
+  }
+
+  /** The most recent chat/command feedback lines known to the client, oldest first. */
+  default java.util.List<CommandLine> getChat(int maxLines) {
+    return ReflectiveClient.getChat(this, maxLines);
+  }
+
+  /** Send a plain chat message as the local player. */
+  default boolean sendChatMessage(String text) {
+    return ReflectiveClient.sendChatMessage(this, text);
+  }
+
+  /** Clear the client's visible chat history. */
+  default void clearChat() {
+    ReflectiveClient.clearChat(this);
+  }
+
+  // ---------------------------------------------------------- player inventory, state and actions
+
+  /** The local player's inventory in the portable slot layout. */
+  default InventorySnapshot getInventory() {
+    return ReflectiveClient.inventorySnapshot(this);
+  }
+
+  /** Read one portable inventory slot (0-based; see {@link InventorySnapshot}). */
+  default SlotInfo getInventorySlot(int index) {
+    return ReflectiveClient.inventorySlot(this, index);
+  }
+
+  /** Put a stack into one portable inventory slot; empty stack clears it. */
+  default boolean setInventorySlot(int index, SlotInfo stack) {
+    return ReflectiveClient.setInventorySlot(this, index, stack);
+  }
+
+  /** The stack currently in the player's main hand. */
+  default SlotInfo getHeldItem() {
+    return ReflectiveClient.heldItem(this);
+  }
+
+  /** Select a hotbar slot (0..8). */
+  default boolean setSelectedSlot(int index) {
+    return ReflectiveClient.setSelectedSlot(this, index);
+  }
+
+  /** Equipment by slot name: mainhand, offhand, head, chest, legs, feet, body. */
+  default java.util.Map<String, SlotInfo> getEquipment() {
+    return ReflectiveClient.equipment(this, false);
+  }
+
+  /** Armor pieces by slot name: head, chest, legs, feet, body. */
+  default java.util.Map<String, SlotInfo> getArmor() {
+    return ReflectiveClient.equipment(this, true);
+  }
+
+  /**
+   * The local player's runtime state: health, maxHealth, food, saturation, xp, level, gameMode,
+   * abilities, permissionLevel, op, effects, attributes and dimension.
+   */
+  default java.util.Map<String, Object> getPlayerState() {
+    return ReflectiveClient.playerState(this);
+  }
+
+  /** Ask the client player to respawn after death. */
+  default boolean respawn() {
+    return ReflectiveClient.respawn(this);
+  }
+
+  // ---------------------------------------------------------- block state and environment
+
+  /** Full block state at a position, including properties, fluid, light and redstone. */
+  default BlockStateInfo getBlockState(BlockPosition pos, String dimension) {
+    return ReflectiveClient.blockState(this, pos, dimension);
+  }
+
+  /** Biome registry id at a position, or {@code null} when unloaded/unavailable. */
+  default String getBiome(BlockPosition pos, String dimension) {
+    return ReflectiveClient.biome(this, pos, dimension);
+  }
+
+  /** The dimensions this side knows about. */
+  default java.util.List<String> listDimensions() {
+    return ReflectiveClient.dimensions(this);
+  }
+
+  // ---------------------------------------------------------- interaction simulation
+
+  /** Use a block at a position with a chosen face/hand/slot/sneak state. */
+  default boolean useOnBlock(
+      BlockPosition pos, String face, String hand, boolean sneaking, int slot) {
+    return ReflectiveClient.useOnBlock(this, pos, face, hand, sneaking, slot);
+  }
+
+  /** Use the held item (right click in air) with a chosen hand/slot/sneak state. */
+  default boolean useItem(String hand, boolean sneaking, int slot) {
+    return ReflectiveClient.useItem(this, hand, sneaking, slot);
+  }
+
+  /** Attack a block at a position with a chosen face/hand/slot/sneak state. */
+  default boolean attackBlock(
+      BlockPosition pos, String face, String hand, boolean sneaking, int slot) {
+    return ReflectiveClient.attackBlock(this, pos, face, hand, sneaking, slot);
+  }
+
+  /** Break a block at a position, either instantly or through a controlled number of ticks. */
+  default boolean breakBlock(BlockPosition pos, boolean instant, int ticks) {
+    return ReflectiveClient.breakBlock(this, pos, instant, ticks);
+  }
+
+  /** Container click with extra options (shift/ctrl/alt/double/drag/swap/throw). */
+  default boolean clickSlot(
+      int slot, int button, String actionType, java.util.Map<String, Object> options) {
+    return ReflectiveClient.clickSlot(this, slot, button, actionType, options);
+  }
+
+  /** Close the currently open screen. */
+  default boolean closeScreen() {
+    return ReflectiveClient.closeScreen(this);
+  }
+
+  /** Open a screen/menu identified by a registry menu id, optionally at a block position. */
+  default boolean openMenu(String menuId, BlockPosition pos, Integer entityId) {
+    return ReflectiveClient.openMenu(this, menuId, pos, entityId);
+  }
+
+  // ---------------------------------------------------------- generic screen, widget and tooltip
+  // inspection
+
+  /** Describe the currently open screen, or {@code null} when none is open. */
+  default ScreenInfo getScreenInfo() {
+    return ReflectiveClient.screenInfo(this);
+  }
+
+  /** The open screen's widgets in child order. */
+  default java.util.List<WidgetInfo> getWidgets() {
+    return ReflectiveClient.widgets(this);
+  }
+
+  /** Click a widget by its id (label, type or generated id). */
+  default boolean clickWidget(String widgetId, int button) {
+    return ReflectiveClient.clickWidget(this, widgetId, button);
+  }
+
+  /** Set a text field widget's text. */
+  default boolean setWidgetText(String widgetId, String text) {
+    return ReflectiveClient.setWidgetText(this, widgetId, text);
+  }
+
+  /**
+   * Read item/block tooltip lines for a hover target. Request keys: {@code pos}, {@code slot},
+   * {@code item}, {@code shift}.
+   */
+  default java.util.List<CommandLine> getTooltip(java.util.Map<String, Object> request) {
+    return ReflectiveClient.tooltip(this, request);
+  }
+
+  // ---------------------------------------------------------- client feedback and visual state
+
+  /** Currently visible toast notifications. */
+  default java.util.List<ToastInfo> getToasts() {
+    return ReflectiveClient.toasts(this);
+  }
+
+  /** Current action-bar text, or {@code null}. */
+  default String getActionBar() {
+    return ReflectiveClient.actionBar(this);
+  }
+
+  /** Current title/subtitle state, or {@code null}. */
+  default TitleInfo getTitle() {
+    return ReflectiveClient.title(this);
+  }
+
+  /** F3 debug lines currently rendered. */
+  default java.util.List<String> getDebugInfo() {
+    return ReflectiveClient.debugInfo(this);
+  }
+
+  /** Active post-processing shader id, or {@code null}. */
+  default String getActivePostShader() {
+    return ReflectiveClient.activePostShader(this);
+  }
+
+  /** Sounds currently playing on the client. */
+  default java.util.List<SoundInfo> getPlayingSounds() {
+    return ReflectiveClient.playingSounds(this);
+  }
+
+  /** Registered sound event ids known to the client. */
+  default java.util.List<String> getSoundEvents() {
+    return ReflectiveClient.soundEvents(this);
+  }
+
+  /** Play a client-side sound fixture. */
+  default boolean playSound(String id, double x, double y, double z, double volume, double pitch) {
+    return ReflectiveClient.playSound(this, id, x, y, z, volume, pitch);
+  }
+
+  /** Particles currently alive on the client. */
+  default java.util.List<ParticleInfo> getParticles() {
+    return ReflectiveClient.particles(this);
+  }
+
+  /** Atlas sprite ids loaded by the client. */
+  default java.util.List<String> getAtlasSprites() {
+    return ReflectiveClient.atlasSprites(this);
+  }
+
+  /** True when the client has loaded an atlas sprite with that id. */
+  default boolean hasAtlasSprite(String id) {
+    return ReflectiveClient.hasAtlasSprite(this, id);
+  }
 }

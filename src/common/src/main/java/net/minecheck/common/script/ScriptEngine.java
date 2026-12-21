@@ -3,6 +3,10 @@ package net.minecheck.common.script;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.function.LongSupplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -18,6 +22,7 @@ import net.minecheck.platform.api.ClientPlatform;
 import net.minecheck.platform.api.PlatformServices;
 import net.minecheck.platform.api.ProgressSnapshot;
 import net.minecheck.platform.api.ServerPlatform;
+import net.minecheck.platform.api.net.PacketValue;
 import org.luaj.vm2.Globals;
 import org.luaj.vm2.LuaThread;
 import org.luaj.vm2.LuaValue;
@@ -48,6 +53,17 @@ public final class ScriptEngine {
 
   /** The script-facing packet surface; drains the loader-fed inbox once per tick. */
   private final PacketChannel packets;
+
+  private static final String INTERNAL_CHUNK_QUERY = "__minecheck_internal_chunk_query";
+  private static final String INTERNAL_CHUNK_RESPONSE = "__minecheck_internal_chunk_response";
+
+  /** Remote chunk-state query bridge between a client and a dedicated server script. */
+  private final Map<String, String> chunkQueryByKey = new HashMap<>();
+
+  private final Map<String, String> chunkQueryKeyById = new HashMap<>();
+  private final Map<String, Boolean> freshRemoteChunkResults = new HashMap<>();
+  private final Map<String, Boolean> lastRemoteChunkResults = new HashMap<>();
+  private long chunkQuerySequence;
 
   /** Third-party actions/wait conditions exposed as {@code minecheck.ext} (empty when none). */
   private final PluginRegistry plugins;
@@ -120,6 +136,111 @@ public final class ScriptEngine {
     this.clock = pacedClock(clock);
     this.plugins = plugins == null ? new PluginRegistry(services.dedicatedServer()) : plugins;
     this.packets = new PacketChannel(services.network(), PacketInbox.instance(), this::failScript);
+    packets.registerInternal(INTERNAL_CHUNK_QUERY, this::handleInternalChunkQuery);
+    packets.registerInternal(INTERNAL_CHUNK_RESPONSE, this::handleInternalChunkResponse);
+  }
+
+  /**
+   * Sends a chunk-state query to the dedicated server when the client cannot answer it locally.
+   * Returns null when the transport refused to send; otherwise the query id for {@link
+   * #pollRemoteChunkLoaded(int, int, String)} is tracked by key.
+   */
+  public Boolean requestRemoteChunkLoaded(int chunkX, int chunkZ, String dimension) {
+    String key = chunkKey(chunkX, chunkZ, dimension);
+    Boolean fresh = freshRemoteChunkResults.remove(key);
+    if (fresh != null) return fresh;
+    if (chunkQueryByKey.containsKey(key)) return null;
+    String id = Long.toString(++chunkQuerySequence);
+    List<PacketValue> args = new ArrayList<>();
+    args.add(new PacketValue.Str(id));
+    args.add(PacketValue.number(chunkX));
+    args.add(PacketValue.number(chunkZ));
+    if (dimension == null || dimension.isBlank()) {
+      args.add(new PacketValue.Nil());
+    } else {
+      args.add(new PacketValue.Str(dimension));
+    }
+    boolean sent = packets.send(INTERNAL_CHUNK_QUERY, args);
+    if (!sent) {
+      return null;
+    }
+    chunkQueryByKey.put(key, id);
+    chunkQueryKeyById.put(id, key);
+    return null;
+  }
+
+  /**
+   * Issues a request if one is not already in flight and returns a fresh answered value, else null.
+   */
+  public Boolean pollRemoteChunkLoaded(int chunkX, int chunkZ, String dimension) {
+    Boolean fresh = requestRemoteChunkLoaded(chunkX, chunkZ, dimension);
+    return fresh;
+  }
+
+  /** Triggers an asynchronous query and returns the last known answer for a predicate read. */
+  public Boolean remoteChunkLoadedPredicate(int chunkX, int chunkZ, String dimension) {
+    Boolean fresh = freshRemoteChunkResults.remove(chunkKey(chunkX, chunkZ, dimension));
+    if (fresh != null) {
+      lastRemoteChunkResults.put(chunkKey(chunkX, chunkZ, dimension), fresh);
+      return fresh;
+    }
+    requestRemoteChunkLoaded(chunkX, chunkZ, dimension);
+    return lastRemoteChunkResults.get(chunkKey(chunkX, chunkZ, dimension));
+  }
+
+  private static String chunkKey(int chunkX, int chunkZ, String dimension) {
+    return chunkX + "," + chunkZ + "," + (dimension == null ? "" : dimension);
+  }
+
+  private void handleInternalChunkQuery(List<PacketValue> args) {
+    if (server == null || args.size() < 4) return;
+    String id = stringArg(args.get(0));
+    if (id == null) return;
+    int x = intArg(args.get(1), 0);
+    int z = intArg(args.get(2), 0);
+    String dimension = stringArg(args.get(3));
+    boolean loaded;
+    try {
+      loaded = server.isChunkLoaded(x, z, dimension);
+    } catch (RuntimeException e) {
+      loaded = false;
+    }
+    List<PacketValue> reply = new ArrayList<>();
+    reply.add(new PacketValue.Str(id));
+    reply.add(new PacketValue.Bool(loaded));
+    packets.send(INTERNAL_CHUNK_RESPONSE, reply);
+  }
+
+  private void handleInternalChunkResponse(List<PacketValue> args) {
+    if (client == null || args.size() < 2) return;
+    String id = stringArg(args.get(0));
+    if (id == null) return;
+    boolean loaded = boolArg(args.get(1));
+    String key = chunkQueryKeyById.remove(id);
+    if (key == null) return;
+    chunkQueryByKey.remove(key);
+    freshRemoteChunkResults.put(key, loaded);
+    lastRemoteChunkResults.put(key, loaded);
+  }
+
+  private static String stringArg(PacketValue value) {
+    if (value instanceof PacketValue.Str) return ((PacketValue.Str) value).value();
+    if (value instanceof PacketValue.Bytes) {
+      return new String(
+          ((PacketValue.Bytes) value).value(), java.nio.charset.StandardCharsets.UTF_8);
+    }
+    return null;
+  }
+
+  private static int intArg(PacketValue value, int fallback) {
+    if (value instanceof PacketValue.Int) return ((PacketValue.Int) value).value();
+    if (value instanceof PacketValue.Long) return (int) ((PacketValue.Long) value).value();
+    if (value instanceof PacketValue.Double) return (int) ((PacketValue.Double) value).value();
+    return fallback;
+  }
+
+  private static boolean boolArg(PacketValue value) {
+    return value instanceof PacketValue.Bool && ((PacketValue.Bool) value).value();
   }
 
   /** The phases whose bodies are running, innermost first; see {@code minecheck.phase}. */

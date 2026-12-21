@@ -10219,6 +10219,213 @@ public class YarnClientPlatform implements ClientPlatform {
       default -> Difficulty.NORMAL;
     };
   }
+
+  // ------------------------------------------------------------ extended APIs (1.21.4)
+
+  @Override
+  public java.util.List<net.minecheck.platform.api.CommandLine> getChat(int maxLines) {
+    return Yarn141ClientExtras.getChat(maxLines);
+  }
+
+  @Override
+  public boolean sendChatMessage(String text) {
+    return Yarn141ClientExtras.sendChatMessage(text);
+  }
+
+  @Override
+  public void clearChat() {
+    Yarn141ClientExtras.clearChat();
+  }
+
+  @Override
+  public net.minecheck.platform.api.InventorySnapshot getInventory() {
+    var player = mc().player;
+    return player == null
+        ? new net.minecheck.platform.api.InventorySnapshot(java.util.List.of(), 0)
+        : new net.minecheck.platform.api.InventorySnapshot(
+            Yarn141ClientExtras.inventory(player), player.getInventory().selectedSlot);
+  }
+
+  @Override
+  public net.minecheck.platform.api.SlotInfo getInventorySlot(int index) {
+    return Yarn141ClientExtras.inventorySlot(mc().player, index);
+  }
+
+  @Override
+  public boolean setInventorySlot(int index, net.minecheck.platform.api.SlotInfo stack) {
+    return Yarn141ClientExtras.setInventorySlot(mc().player, index, stack);
+  }
+
+  @Override
+  public net.minecheck.platform.api.SlotInfo getHeldItem() {
+    var player = mc().player;
+    if (player == null) {
+      return new net.minecheck.platform.api.SlotInfo(true, null, 0, null);
+    }
+    return Yarn141ServerExtras.stackInfo(player.getMainHandStack());
+  }
+
+  @Override
+  public boolean setSelectedSlot(int index) {
+    return Yarn141ClientExtras.setSelectedSlot(mc().player, index);
+  }
+
+  @Override
+  public java.util.Map<String, net.minecheck.platform.api.SlotInfo> getEquipment() {
+    return Yarn141ClientExtras.equipment(mc().player, false);
+  }
+
+  @Override
+  public java.util.Map<String, net.minecheck.platform.api.SlotInfo> getArmor() {
+    return Yarn141ClientExtras.equipment(mc().player, true);
+  }
+
+  @Override
+  public java.util.Map<String, Object> getPlayerState() {
+    return Yarn141ClientExtras.playerState(mc().player);
+  }
+
+  @Override
+  public boolean respawn() {
+    return Yarn141ClientExtras.respawn(mc().player);
+  }
+
+  @Override
+  public net.minecheck.platform.api.BlockStateInfo getBlockState(
+      net.minecheck.platform.api.BlockPosition pos, String dimension) {
+    return Yarn141ClientExtras.getBlockState(pos, dimension);
+  }
+
+  @Override
+  public String getBiome(net.minecheck.platform.api.BlockPosition pos, String dimension) {
+    return Yarn141ClientExtras.getBiome(pos, dimension);
+  }
+
+  @Override
+  public java.util.List<String> listDimensions() {
+    return Yarn141ClientExtras.listDimensions();
+  }
+
+  @Override
+  public boolean useOnBlock(
+      net.minecheck.platform.api.BlockPosition pos, String face, String hand, boolean sneaking, int slot) {
+    return Yarn141ClientExtras.useOnBlock(pos, face, hand, sneaking, slot);
+  }
+
+  @Override
+  public boolean useItem(String hand, boolean sneaking, int slot) {
+    return Yarn141ClientExtras.useItem(hand, sneaking, slot);
+  }
+
+  @Override
+  public boolean attackBlock(
+      net.minecheck.platform.api.BlockPosition pos, String face, String hand, boolean sneaking, int slot) {
+    return Yarn141ClientExtras.attackBlock(pos, face, hand, sneaking, slot);
+  }
+
+  @Override
+  public boolean breakBlock(net.minecheck.platform.api.BlockPosition pos, boolean instant, int ticks) {
+    return Yarn141ClientExtras.breakBlock(pos, instant, ticks);
+  }
+
+  @Override
+  public boolean clickSlot(
+      int slot, int button, String actionType, java.util.Map<String, Object> options) {
+    return Yarn141ClientExtras.clickSlot(slot, button, actionType, options);
+  }
+
+  @Override
+  public boolean closeScreen() {
+    return Yarn141ClientExtras.closeScreen();
+  }
+
+  @Override
+  public boolean openMenu(
+      String menuId, net.minecheck.platform.api.BlockPosition pos, Integer entityId) {
+    return Yarn141ClientExtras.openMenu(menuId, pos, entityId);
+  }
+
+  @Override
+  public net.minecheck.platform.api.ScreenInfo getScreenInfo() {
+    return Yarn141ClientExtras.getScreenInfo();
+  }
+
+  @Override
+  public java.util.List<net.minecheck.platform.api.WidgetInfo> getWidgets() {
+    return Yarn141ClientExtras.getWidgets();
+  }
+
+  @Override
+  public boolean clickWidget(String widgetId, int button) {
+    return Yarn141ClientExtras.clickWidget(widgetId, button);
+  }
+
+  @Override
+  public boolean setWidgetText(String widgetId, String text) {
+    return Yarn141ClientExtras.setWidgetText(widgetId, text);
+  }
+
+  @Override
+  public java.util.List<net.minecheck.platform.api.CommandLine> getTooltip(
+      java.util.Map<String, Object> request) {
+    return Yarn141ClientExtras.getTooltip(request);
+  }
+
+  @Override
+  public java.util.List<net.minecheck.platform.api.ToastInfo> getToasts() {
+    return Yarn141ClientExtras.getToasts();
+  }
+
+  @Override
+  public String getActionBar() {
+    return Yarn141ClientExtras.getActionBar();
+  }
+
+  @Override
+  public net.minecheck.platform.api.TitleInfo getTitle() {
+    return Yarn141ClientExtras.getTitle();
+  }
+
+  @Override
+  public java.util.List<String> getDebugInfo() {
+    return Yarn141ClientExtras.getDebugInfo();
+  }
+
+  @Override
+  public String getActivePostShader() {
+    return Yarn141ClientExtras.getActivePostShader();
+  }
+
+  @Override
+  public java.util.List<net.minecheck.platform.api.SoundInfo> getPlayingSounds() {
+    return Yarn141ClientExtras.getPlayingSounds();
+  }
+
+  @Override
+  public java.util.List<String> getSoundEvents() {
+    return Yarn141ClientExtras.getSoundEvents();
+  }
+
+  @Override
+  public boolean playSound(
+      String id, double x, double y, double z, double volume, double pitch) {
+    return Yarn141ClientExtras.playSound(id, x, y, z, volume, pitch);
+  }
+
+  @Override
+  public java.util.List<net.minecheck.platform.api.ParticleInfo> getParticles() {
+    return Yarn141ClientExtras.getParticles();
+  }
+
+  @Override
+  public java.util.List<String> getAtlasSprites() {
+    return Yarn141ClientExtras.getAtlasSprites();
+  }
+
+  @Override
+  public boolean hasAtlasSprite(String id) {
+    return Yarn141ClientExtras.hasAtlasSprite(id);
+  }
 //?}
 }
 //?}

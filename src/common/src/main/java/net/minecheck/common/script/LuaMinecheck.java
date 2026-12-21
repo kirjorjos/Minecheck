@@ -83,6 +83,28 @@ public final class LuaMinecheck {
   private final net.minecheck.common.server.ServerProcess dedicatedServer =
       net.minecheck.common.server.ServerProcess.fromSystemProperties();
 
+  /** Most recent captured command result, for minecheck.lastCommandOutput(). */
+  private volatile net.minecheck.platform.api.CommandResult lastCommandOutput;
+
+  /** Config files written by minecheck.files.write that may trigger a mod reload. */
+  private final java.util.Map<Path, ConfigChange> configChanges = new LinkedHashMap<>();
+
+  private static final class ConfigChange {
+    final Path path;
+    final long writtenAtMs;
+    final java.nio.file.attribute.FileTime previousAtime;
+    long observedAtMs = -1;
+
+    ConfigChange(Path path, long writtenAtMs, java.nio.file.attribute.FileTime previousAtime) {
+      this.path = path;
+      this.writtenAtMs = writtenAtMs;
+      this.previousAtime = previousAtime;
+    }
+  }
+
+  /** Shared context for the extended Lua action groups. */
+  private LuaApiContext api;
+
   public LuaMinecheck(
       Globals globals,
       PlatformServices services,
@@ -186,6 +208,7 @@ public final class LuaMinecheck {
       side.set("getBlockData", new GetBlockData());
       side.set("groundHeight", new GroundHeight());
       side.set("isChunkLoaded", new IsChunkLoaded());
+      side.set("isChunkUnloaded", new IsChunkUnloaded());
       side.set("runCommand", new RunCommand());
       side.set("worldGenSettled", new WorldGenSettled());
     }
@@ -247,10 +270,18 @@ public final class LuaMinecheck {
     clientSide.set("waitForServer", new WaitForServer());
     clientSide.set("stopServer", new StopServer());
 
+    // Chunk state waits and config-reload waits (both sides).
+    for (LuaTable side : new LuaTable[] {clientSide, serverSide}) {
+      side.set("waitForChunk", new WaitForChunk(false));
+      side.set("waitForChunkLoaded", new WaitForChunk(false));
+      side.set("waitForChunkUnloaded", new WaitForChunk(true));
+      side.set("waitForConfigReload", new WaitForConfigReload());
+      side.set("isConfigReloading", new IsConfigReloading());
+    }
+
     // Dedicated-server actions: the world a server owns, and the players and entities in it.
     serverSide.set("loadChunk", new LoadChunk());
     serverSide.set("findEntities", new FindEntities());
-    serverSide.set("waitForChunk", new WaitForChunk());
     serverSide.set("waitForPlayer", new WaitForPlayer());
     serverSide.set("waitForPlayerLeave", new WaitForPlayerLeave());
     serverSide.set("spawnEntity", new SpawnEntity());
@@ -282,6 +313,11 @@ public final class LuaMinecheck {
     // Live session: a script-owned loopback socket, plus the builtin served breakpoint on top.
     minecheck.set("listen", new Listen());
     minecheck.set("liveAttach", new LiveAttach());
+
+    // Extended actions: capture, players, entities, block state, interaction, screens, feedback,
+    // recipe viewers, channels, server queries and tick stepping.
+    api = new LuaApiContext(globals, services, config, clock, engine, packets);
+    LuaApiExtensions.register(api, minecheck, clientSide, serverSide);
 
     // Third-party plugins (registered last so their names can be checked against every built-in):
     // flat minecheck.<name> plus the minecheck.ext[<plugin>][<name>] index.
@@ -2726,19 +2762,70 @@ public final class LuaMinecheck {
     public Varargs invoke(Varargs args) {
       int chunkX = (int) Math.floor(args.checkdouble(1));
       int chunkZ = (int) Math.floor(args.checkdouble(2));
+      String dimension = args.arg(3).type() == LuaValue.TSTRING ? args.arg(3).tojstring() : null;
       boolean loaded;
       try {
-        if (client != null) {
-          loaded = client.isChunkLoaded(chunkX, chunkZ);
-        } else {
-          requireServer();
-          loaded = server.isChunkLoaded(chunkX, chunkZ);
-        }
+        loaded = readChunkLoaded(chunkX, chunkZ, dimension, true);
       } catch (RuntimeException e) {
         throw wrap("isChunkLoaded", e);
       }
       return LuaValue.valueOf(loaded);
     }
+  }
+
+  /** minecheck.client.isChunkUnloaded(chunkX, chunkZ[, dimension]) -> boolean */
+  private final class IsChunkUnloaded extends VarArgFunction {
+    @Override
+    public Varargs invoke(Varargs args) {
+      int chunkX = (int) Math.floor(args.checkdouble(1));
+      int chunkZ = (int) Math.floor(args.checkdouble(2));
+      String dimension = args.arg(3).type() == LuaValue.TSTRING ? args.arg(3).tojstring() : null;
+      try {
+        return LuaValue.valueOf(!readChunkLoaded(chunkX, chunkZ, dimension, true));
+      } catch (RuntimeException e) {
+        throw wrap("isChunkUnloaded", e);
+      }
+    }
+  }
+
+  /**
+   * Reads chunk state for the script's side, supporting a dimension on both sides. When a client
+   * joined a dedicated server and asks about another dimension, the state travels over the
+   * Minecheck channel to the server script; with {@code allowAsync} the predicate returns the last
+   * known answer while the query is refreshed, otherwise it waits in the caller's yield loop.
+   */
+  private boolean readChunkLoaded(int chunkX, int chunkZ, String dimension, boolean allowAsync) {
+    if (client == null) {
+      requireServer();
+      return server.isChunkLoaded(chunkX, chunkZ, dimension);
+    }
+    if (needsRemoteChunkQuery(dimension)) {
+      if (engine == null) return false;
+      Boolean value = engine.remoteChunkLoadedPredicate(chunkX, chunkZ, dimension);
+      return value != null && value;
+    }
+    return client.isChunkLoaded(chunkX, chunkZ, dimension);
+  }
+
+  private boolean needsRemoteChunkQuery(String dimension) {
+    if (client == null || dimension == null || dimension.isBlank()) return false;
+    try {
+      if (client.isIntegratedServer()) return false;
+      net.minecheck.platform.api.PlayerInfo player = client.getPlayer();
+      if (player == null) return false;
+      return !sameDimension(dimension, player.dimension());
+    } catch (RuntimeException e) {
+      return false;
+    }
+  }
+
+  private static boolean sameDimension(String a, String b) {
+    if (a == null || b == null) return a == b;
+    String left = a.trim().toLowerCase(Locale.ROOT);
+    String right = b.trim().toLowerCase(Locale.ROOT);
+    if (left.startsWith("minecraft:")) left = left.substring("minecraft:".length());
+    if (right.startsWith("minecraft:")) right = right.substring("minecraft:".length());
+    return left.equals(right);
   }
 
   /**
@@ -2815,6 +2902,38 @@ public final class LuaMinecheck {
     @Override
     public Varargs invoke(Varargs args) {
       requireClient();
+      if (args.arg1().istable()) {
+        LuaTable opts = args.arg1().checktable();
+        String menuId =
+            opts.get("menuId").isnil()
+                ? opts.get("id").optjstring(null)
+                : opts.get("menuId").optjstring(null);
+        net.minecheck.platform.api.BlockPosition blockPos = null;
+        LuaValue p = opts.get("blockPos").isnil() ? opts.get("pos") : opts.get("blockPos");
+        if (p.istable()) {
+          blockPos = LuaApiContext.blockPos(p);
+        }
+        Integer entityId = opts.get("entityId").isnil() ? null : opts.get("entityId").optint(0);
+        net.minecheck.platform.api.BlockPosition targetPos = blockPos;
+        String targetMenu = menuId;
+        long menuDeadline = deadline(args, 2);
+        boolean opened;
+        try {
+          opened = callOnClientThread(() -> client.openMenu(targetMenu, targetPos, entityId));
+        } catch (RuntimeException e) {
+          throw wrap("openScreen", e);
+        }
+        if (!opened) {
+          return LuaValue.FALSE;
+        }
+        while (menuId != null && !client.isScreenOpen(menuId)) {
+          if (clock.getAsLong() > menuDeadline) {
+            return LuaValue.FALSE;
+          }
+          globals.yield(LuaValue.NIL);
+        }
+        return LuaValue.TRUE;
+      }
       String id = args.arg1().checkjstring();
       LuaValue pos = args.arg(2);
       long deadline = deadline(args, 3);
@@ -3305,6 +3424,26 @@ public final class LuaMinecheck {
       }
       LuaTable t = new LuaTable();
       t.set("id", LuaValue.valueOf(viewer.id()));
+      // Semantic queries attached to the viewer handle (#538), bound to this viewer id.
+      for (String name :
+          new String[] {
+            "listCategories",
+            "listEntries",
+            "listRecipes",
+            "hasRecipe",
+            "isRecipeHidden",
+            "getRecipe",
+            "getItemInfo",
+            "getFluidInfo",
+            "getSubtypes",
+            "getGroups",
+            "isIndexed",
+            "openCategory",
+            "showRecipe",
+            "waitForViewerIndex"
+          }) {
+        t.set(name, new ViewerAction(api, name, viewer.id()));
+      }
       return t;
     }
   }
@@ -3970,12 +4109,35 @@ public final class LuaMinecheck {
         if (parent != null) {
           java.nio.file.Files.createDirectories(parent);
         }
+        boolean underConfig = isUnderConfigDir(path);
+        java.nio.file.attribute.FileTime previousAtime = null;
+        if (underConfig) {
+          try {
+            Object attr = Files.getAttribute(path, "lastAccessTime");
+            if (attr instanceof java.nio.file.attribute.FileTime) {
+              previousAtime = (java.nio.file.attribute.FileTime) attr;
+            }
+          } catch (IOException ignored) {
+            // new file
+          }
+        }
         java.nio.file.Files.writeString(path, text, java.nio.charset.StandardCharsets.UTF_8);
+        if (underConfig) {
+          configChanges.put(
+              path, new ConfigChange(path, System.currentTimeMillis(), previousAtime));
+        }
         return LuaValue.TRUE;
       } catch (IOException e) {
         return nilReason(String.valueOf(e));
       }
     }
+  }
+
+  private boolean isUnderConfigDir(Path path) {
+    net.minecheck.platform.api.ConfigDirProvider configDir = services.configDir();
+    Path dir = configDir == null ? null : configDir.getConfigDirectory();
+    if (dir == null) return false;
+    return path.toAbsolutePath().normalize().startsWith(dir.toAbsolutePath().normalize());
   }
 
   /**
@@ -4326,30 +4488,59 @@ public final class LuaMinecheck {
     @Override
     public Varargs invoke(Varargs args) {
       String cmd = args.arg1().checkjstring();
-      LuaTable t = new LuaTable();
+      boolean capture = false;
+      String asPlayer = null;
+      LuaValue options = args.arg(2);
+      if (options.istable()) {
+        LuaTable o = options.checktable();
+        capture = o.get("capture").optboolean(false);
+        asPlayer = o.get("as").isnil() ? null : o.get("as").optjstring(null);
+        if (!capture && (o.get("capture").isnil() || o.get("capture").istable())) {
+          capture = true;
+        }
+      } else if (options.isboolean()) {
+        capture = options.toboolean();
+      } else if (options.isstring()) {
+        asPlayer = options.tojstring();
+      }
       try {
+        net.minecheck.platform.api.CommandResult result;
         // A client publishes a server platform too - it answers its integrated server's queries -
-        // so `server != null` alone does not mean a console exists. On a client joined to a
-        // dedicated server there is no MinecraftServer at all, and the console call throws
-        // "MinecraftServer not available yet": the client script died there and the server it was
-        // driving was left waiting for cues that never came. Only a dedicated server has a console;
-        // a client sends the command as its player, which its platform routes to the world it is
-        // in.
+        // so `server != null` alone does not mean a console exists. Only a dedicated server has a
+        // console; a client sends the command as its player.
         if (server != null && services.dedicatedServer()) {
-          // The verdict has to be on disk before the server is told to go: its stop saves the world
-          // and then exits the JVM, which can beat the write the engine does when the script
-          // returns, and the harness then has a server that exited with no result to read.
           if (engine != null && cmd.trim().equals("stop")) {
             engine.flushResult();
           }
-          t.set("result", LuaValue.valueOf(server.runCommand(cmd)));
+          result = server.runCommandCaptured(cmd, asPlayer);
         } else {
+          requireClient();
+          java.util.List<net.minecheck.platform.api.CommandLine> before =
+              capture ? client.getChat(1000) : java.util.List.of();
           onClientThread(() -> client.runCommand(cmd));
-          t.set("result", LuaValue.valueOf(0));
+          result = new net.minecheck.platform.api.CommandResult(true, 0, null, java.util.List.of());
+          if (capture) {
+            long captureDeadline = Math.min(deadline(args, 3), clock.getAsLong() + 1_500L);
+            // Two engine ticks, then whatever feedback arrived since the pre-call chat size.
+            globals.yield(LuaValue.NIL);
+            globals.yield(LuaValue.NIL);
+            while (clock.getAsLong() < captureDeadline) {
+              java.util.List<net.minecheck.platform.api.CommandLine> after = client.getChat(1000);
+              if (after.size() > before.size()) {
+                result =
+                    new net.minecheck.platform.api.CommandResult(
+                        true, 0, null, after.subList(before.size(), after.size()));
+                break;
+              }
+              globals.yield(LuaValue.NIL);
+            }
+          }
         }
-        t.set("success", LuaValue.TRUE);
-        t.set("error", LuaValue.NIL);
-        return t;
+        lastCommandOutput = result;
+        if (api != null) {
+          api.lastCommandOutput = result;
+        }
+        return LuaApiContext.commandResultToLua(result);
       } catch (LuaError e) {
         throw e;
       } catch (RuntimeException e) {
@@ -4720,8 +4911,19 @@ public final class LuaMinecheck {
     @Override
     public Varargs invoke(Varargs args) {
       String channel = args.arg1().checkjstring();
+      String direction = null;
+      LuaValue extra = args.arg(2);
+      if (extra.isstring()) {
+        direction = extra.checkjstring();
+      } else if (extra.istable()) {
+        LuaTable opts = extra.checktable();
+        direction = opts.get("direction").optjstring(null);
+        if (direction == null) {
+          direction = opts.get("phase").optjstring(null);
+        }
+      }
       try {
-        return LuaValue.valueOf(packets.observe(channel));
+        return LuaValue.valueOf(packets.observe(channel, direction));
       } catch (RuntimeException e) {
         throw wrap("watchPacketChannel", e);
       }
@@ -5117,22 +5319,43 @@ public final class LuaMinecheck {
    * return minecheck.client.isChunkLoaded(x, z) end)}.
    */
   private final class WaitForChunk extends VarArgFunction {
+    private final boolean unloaded;
+
+    WaitForChunk(boolean unloaded) {
+      this.unloaded = unloaded;
+    }
+
     @Override
     public Varargs invoke(Varargs args) {
       int chunkX = (int) Math.floor(args.checkdouble(1));
       int chunkZ = (int) Math.floor(args.checkdouble(2));
-      long deadline = deadline(args, 3);
+      String dimension = null;
+      int timeoutIndex = 3;
+      LuaValue third = args.arg(3);
+      LuaValue fourth = args.arg(4);
+      if (third.type() == LuaValue.TSTRING) {
+        dimension = third.tojstring();
+        timeoutIndex = 4;
+      } else if (fourth.type() == LuaValue.TSTRING) {
+        dimension = fourth.tojstring();
+      }
+      long deadline = deadline(args, timeoutIndex);
       try {
         while (true) {
-          boolean loaded;
-          if (client != null) {
-            loaded = client.isChunkLoaded(chunkX, chunkZ);
+          Boolean state;
+          if (needsRemoteChunkQuery(dimension)) {
+            state =
+                engine == null
+                    ? Boolean.FALSE
+                    : engine.pollRemoteChunkLoaded(chunkX, chunkZ, dimension);
           } else {
-            requireServer();
-            loaded = server.isChunkLoaded(chunkX, chunkZ);
+            state = Boolean.valueOf(readChunkLoaded(chunkX, chunkZ, dimension, false));
           }
-          if (loaded) {
-            return LuaValue.TRUE;
+          if (state != null) {
+            boolean loaded = state;
+            if (unloaded ? !loaded : loaded) {
+              return LuaValue.TRUE;
+            }
           }
           if (clock.getAsLong() > deadline) {
             return LuaValue.FALSE;
@@ -5142,9 +5365,102 @@ public final class LuaMinecheck {
       } catch (LuaError e) {
         throw e;
       } catch (RuntimeException e) {
-        throw wrap("waitForChunk", e);
+        throw wrap(unloaded ? "waitForChunkUnloaded" : "waitForChunk", e);
       }
     }
+  }
+
+  /** minecheck.client.waitForConfigReload([timeout]) -> boolean */
+  private final class WaitForConfigReload extends VarArgFunction {
+    @Override
+    public Varargs invoke(Varargs args) {
+      long deadline = deadline(args, 1);
+      try {
+        while (!configReloadSettled()) {
+          if (clock.getAsLong() > deadline) {
+            return LuaValue.FALSE;
+          }
+          globals.yield(LuaValue.NIL);
+        }
+        return LuaValue.TRUE;
+      } catch (LuaError e) {
+        throw e;
+      } catch (RuntimeException e) {
+        throw wrap("waitForConfigReload", e);
+      }
+    }
+  }
+
+  /** minecheck.client.isConfigReloading() -> boolean */
+  private final class IsConfigReloading extends VarArgFunction {
+    @Override
+    public Varargs invoke(Varargs args) {
+      boolean resourceReload = false;
+      if (client != null) {
+        try {
+          resourceReload = !client.isResourceReloadSettled();
+        } catch (RuntimeException ignored) {
+          resourceReload = false;
+        }
+      }
+      return LuaValue.valueOf(!configChanges.isEmpty() || resourceReload);
+    }
+  }
+
+  /**
+   * True once every config file written through minecheck.files.write has been observed by a
+   * watcher/reader (its access time changed) and had a couple of client ticks to apply, and any
+   * client resource reload has settled. When the filesystem does not report reads, the file is
+   * allowed a short debounce window before it counts as settled.
+   */
+  private boolean configReloadSettled() {
+    if (client != null) {
+      try {
+        if (!client.isResourceReloadSettled()) return false;
+      } catch (RuntimeException ignored) {
+        // treat an unavailable check as settled
+      }
+    }
+    if (configChanges.isEmpty()) return true;
+    long now = System.currentTimeMillis();
+    boolean allSettled = true;
+    java.util.Iterator<java.util.Map.Entry<Path, ConfigChange>> it =
+        configChanges.entrySet().iterator();
+    while (it.hasNext()) {
+      ConfigChange change = it.next().getValue();
+      if (!Files.isRegularFile(change.path)) {
+        it.remove();
+        continue;
+      }
+      boolean read = false;
+      try {
+        Object attr = Files.getAttribute(change.path, "lastAccessTime");
+        if (attr instanceof java.nio.file.attribute.FileTime) {
+          java.nio.file.attribute.FileTime atime = (java.nio.file.attribute.FileTime) attr;
+          if (change.previousAtime == null
+              ? atime.toMillis() > change.writtenAtMs
+              : !atime.equals(change.previousAtime)) {
+            read = true;
+          }
+        }
+      } catch (IOException ignored) {
+        // fall through to debounce
+      }
+      long elapsed = now - change.writtenAtMs;
+      if (read) {
+        if (change.observedAtMs < 0) change.observedAtMs = now;
+        if (now - change.observedAtMs < 120) {
+          allSettled = false;
+          continue;
+        }
+        it.remove();
+      } else if (elapsed >= 2500) {
+        it.remove();
+      } else {
+        allSettled = false;
+      }
+    }
+    return allSettled && configChanges.isEmpty();
   }
 
   /**

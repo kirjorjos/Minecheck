@@ -20,11 +20,21 @@ Suggested shape, delete what you do not use:
 -->
 
 ## Added
-- `minecheck.client.createWorld` accepts `datapacks`, `disabledDatapacks` and `features` lists, so
-  optional data packs can load on the first join and feature flags can be enabled at world creation.
-  Empty lists leave the vanilla configuration unchanged, and a non-empty option unsupported by the
-  running Minecraft version (1.16.4+ for datapacks, 1.19.3+ for features) raises a clear Lua error.
-- `minecheck.sendPacket`, `sendPacketTo` and `waitForPacket` carry nested Lua tables as maps (all
-  string keys) or lists (contiguous `1..n` keys) at any depth, preserving nested
-  `minecheck.int64` and `minecheck.bytes` values. Mixed or sparse tables raise a Lua error,
-  unknown wire tags are still skipped, and nesting is capped at 64 levels.
+- Command output, chat history, and game log capture for scripts, with cross-loader support for
+  reading the latest command result and observing chat/log entries.
+- Client and server player queries (inventory, position, state) plus direct player actions for
+  movement, inventory manipulation, and interaction.
+- Full entity data queries and entity actions, including spawning, modifying, and inspecting
+  entities across every supported Minecraft version and loader.
+- Block state, fluid, redstone, and environment queries with richer block data across all loaders.
+- Precise block and inventory slot interaction simulation for scripts.
+- Generic screen, widget, and tooltip inspection APIs so scripts can assert on GUI contents.
+- Client feedback and visual state inspection APIs.
+- Semantic recipe viewer queries beyond recipe slots, with support for the installed recipe viewer.
+- Arbitrary modded channel payload sending and observation, including nested table payloads and
+  channel history.
+- Server registry and resource queries with resource-reload synchronization.
+- Synchronized deterministic tick stepping for client-server harness scripts.
+- Dimension-aware `isChunkLoaded`, `isChunkUnloaded`, `waitForChunk`, `waitForChunkLoaded`,
+  and `waitForChunkUnloaded` APIs, plus `waitForConfigReload` and `isConfigReloading` waits for
+  mod config reloads after scripts rewrite config files.

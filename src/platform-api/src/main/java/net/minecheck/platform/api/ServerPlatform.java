@@ -89,7 +89,7 @@ public interface ServerPlatform {
    * @throws IllegalArgumentException if {@code dimension} is not a dimension id
    */
   default BlockInfo getBlock(BlockPosition pos, String dimension) {
-    return getBlock(pos);
+    return ReflectiveServer.getBlock(this, pos, dimension);
   }
 
   /**
@@ -128,6 +128,27 @@ public interface ServerPlatform {
    * generated and ticking, by any route (a player nearby, a forced chunk, an earlier read).
    */
   boolean isChunkLoaded(int chunkX, int chunkZ);
+
+  /**
+   * Whether the dimension {@code dimension} (or the overworld when null/blank) has the chunk at
+   * chunk coordinates {@code (chunkX, chunkZ)} loaded.
+   */
+  default boolean isChunkLoaded(int chunkX, int chunkZ, String dimension) {
+    if (dimension == null || dimension.isBlank()) {
+      return isChunkLoaded(chunkX, chunkZ);
+    }
+    return ReflectiveServer.isChunkLoaded(this, chunkX, chunkZ, dimension);
+  }
+
+  /** Inverse of {@link #isChunkLoaded(int, int)}. */
+  default boolean isChunkUnloaded(int chunkX, int chunkZ) {
+    return !isChunkLoaded(chunkX, chunkZ);
+  }
+
+  /** Inverse of {@link #isChunkLoaded(int, int, String)}. */
+  default boolean isChunkUnloaded(int chunkX, int chunkZ, String dimension) {
+    return !isChunkLoaded(chunkX, chunkZ, dimension);
+  }
 
   /**
    * Force-load the chunk at chunk coordinates {@code (chunkX, chunkZ)} in the overworld and return
@@ -226,5 +247,233 @@ public interface ServerPlatform {
    */
   default boolean isWorldGenSettled() {
     return true;
+  }
+
+  // ---------------------------------------------------------- command, chat and log capture
+
+  /**
+   * Execute a command from the console or as a named player and return the result with captured
+   * feedback lines. The default delegates to {@link #runCommand(String)} without capture.
+   */
+  default CommandResult runCommandCaptured(String command, String playerName) {
+    return ReflectiveServer.runCommandCaptured(this, command, playerName);
+  }
+
+  /** Execute a command as a named player, returning the command result count. */
+  default int runCommandAs(String playerName, String command) {
+    return ReflectiveServer.runCommandAs(this, playerName, command);
+  }
+
+  // ---------------------------------------------------------- player inventory, state and actions
+
+  /** Runtime state of an online player, keyed like {@link ClientPlatform#getPlayerState()}. */
+  default java.util.Map<String, Object> getPlayerState(String name) {
+    return ReflectiveServer.playerState(this, name);
+  }
+
+  /** An online player's inventory in the portable slot layout. */
+  default java.util.List<SlotInfo> getPlayerInventory(String name) {
+    return ReflectiveServer.playerInventory(this, name);
+  }
+
+  /** Set one portable inventory slot of an online player. */
+  default boolean setPlayerInventorySlot(String name, int index, SlotInfo stack) {
+    return ReflectiveServer.setPlayerInventorySlot(this, name, index, stack);
+  }
+
+  /** Select an online player's hotbar slot (0..8). */
+  default boolean setPlayerSelectedSlot(String name, int index) {
+    return ReflectiveServer.setPlayerSelectedSlot(this, name, index);
+  }
+
+  /** Give a stack to a player, optionally to a specific slot (-1 = any free slot). */
+  default boolean givePlayer(String name, SlotInfo stack, int slot) {
+    return ReflectiveServer.givePlayer(this, name, stack, slot);
+  }
+
+  /** Clear an online player's inventory. */
+  default boolean clearPlayerInventory(String name) {
+    return ReflectiveServer.clearPlayerInventory(this, name);
+  }
+
+  /** Kill an online player. */
+  default boolean killPlayer(String name) {
+    return ReflectiveServer.killPlayer(this, name);
+  }
+
+  /** Set an online player's game mode (survival/creative/adventure/spectator). */
+  default boolean setPlayerGameMode(String name, String gamemode) {
+    return ReflectiveServer.setPlayerGameMode(this, name, gamemode);
+  }
+
+  /** Set a player's permission level (op level 0..4). */
+  default boolean setPlayerPermission(String name, int level) {
+    return ReflectiveServer.setPlayerPermission(this, name, level);
+  }
+
+  /** Teleport a player or entity to a position, optionally in another dimension. */
+  default boolean teleport(String target, double x, double y, double z, String dimension) {
+    return ReflectiveServer.teleport(this, target, x, y, z, dimension);
+  }
+
+  /** Add a status effect to a player or entity. */
+  default boolean addEffect(
+      String target,
+      String effect,
+      int duration,
+      int amplifier,
+      boolean ambient,
+      boolean showParticles) {
+    return ReflectiveServer.addEffect(
+        this, target, effect, duration, amplifier, ambient, showParticles);
+  }
+
+  /** Clear all status effects from a player or entity. */
+  default boolean clearEffects(String target) {
+    return ReflectiveServer.clearEffects(this, target);
+  }
+
+  // ---------------------------------------------------------- entity data and actions
+
+  /**
+   * Read an entity by network id, UUID, selector or scoreboard tag. Returns saved NBT plus runtime
+   * fields (type, uuid, pos, health, effects, attributes, equipment, customName, owner/passengers,
+   * and item stack for item entities), or {@code null} when no entity matches.
+   */
+  default java.util.Map<String, Object> getEntityData(String target) {
+    return ReflectiveServer.entityData(this, target);
+  }
+
+  /** Merge/apply an SNBT compound onto an entity (may be a no-op on platforms that cannot). */
+  default boolean setEntityNbt(String target, String snbt) {
+    return ReflectiveServer.setEntityNbt(this, target, snbt);
+  }
+
+  /** Damage an entity with a damage source expression (e.g. {@code minecraft:generic}). */
+  default boolean hurtEntity(String target, double amount, String damageSource) {
+    return ReflectiveServer.hurtEntity(this, target, amount, damageSource);
+  }
+
+  /** Heal an entity by an amount. */
+  default boolean healEntity(String target, double amount) {
+    return ReflectiveServer.healEntity(this, target, amount);
+  }
+
+  /** Kill an entity outright. */
+  default boolean killEntity(String target) {
+    return ReflectiveServer.killEntity(this, target);
+  }
+
+  /** Remove an entity from the world without drops/death processing. */
+  default boolean removeEntity(String target) {
+    return ReflectiveServer.removeEntity(this, target);
+  }
+
+  /** Put an item stack into an entity equipment slot (mainhand/offhand/head/chest/legs/feet). */
+  default boolean setEntityEquipment(String target, String slot, SlotInfo stack) {
+    return ReflectiveServer.setEntityEquipment(this, target, slot, stack);
+  }
+
+  /** Set an entity attribute's base value. */
+  default boolean setEntityAttribute(String target, String attribute, double value) {
+    return ReflectiveServer.setEntityAttribute(this, target, attribute, value);
+  }
+
+  // ---------------------------------------------------------- block state and environment
+
+  /** Full block state at a position in the named dimension (or overworld when {@code null}). */
+  default BlockStateInfo getBlockState(BlockPosition pos, String dimension) {
+    return ReflectiveServer.getBlockState(this, pos, dimension);
+  }
+
+  /** Set a block state with optional properties/fluid; default delegates to spawnBlock. */
+  default boolean setBlockState(
+      String id,
+      int x,
+      int y,
+      int z,
+      String nbt,
+      boolean replace,
+      java.util.Map<String, String> properties,
+      String fluidId) {
+    return ReflectiveServer.setBlockState(this, id, x, y, z, nbt, replace, properties, fluidId);
+  }
+
+  /** Biome registry id at a position, or {@code null} when unloaded/unavailable. */
+  default String getBiome(BlockPosition pos, String dimension) {
+    return ReflectiveServer.getBiome(this, pos, dimension);
+  }
+
+  /** The dimensions this server has loaded. */
+  default java.util.List<String> listDimensions() {
+    return ReflectiveServer.dimensions(this);
+  }
+
+  /** Metadata for one dimension id (name, type, seed, time, ...), or empty when unknown. */
+  default java.util.Map<String, Object> getDimension(String id) {
+    return ReflectiveServer.dimension(this, id);
+  }
+
+  /** Simulate a server-side block use for a named player (dedicated-server suites). */
+  default boolean simulateUse(
+      String player, BlockPosition pos, String face, String hand, boolean sneaking) {
+    return ReflectiveServer.simulateUse(this, player, pos, face, hand, sneaking);
+  }
+
+  // ---------------------------------------------------------- registries, resources and reloads
+
+  /** Entry ids in a registry (e.g. {@code minecraft:item}), or empty when unknown. */
+  default java.util.List<String> listRegistry(String registryId) {
+    return ReflectiveServer.listRegistry(this, registryId);
+  }
+
+  /** Metadata for one registry entry, or {@code null} when absent. */
+  default java.util.Map<String, Object> getRegistryEntry(String registryId, String entryId) {
+    return ReflectiveServer.registryEntry(this, registryId, entryId);
+  }
+
+  /** True when a resource (recipe/tag/loot table/asset, etc.) exists in loaded packs. */
+  default boolean hasResource(String packType, String id) {
+    return ReflectiveServer.hasResource(this, packType, id);
+  }
+
+  /** Raw text of a loaded resource, or {@code null} when absent. */
+  default String readResource(String packType, String id) {
+    return ReflectiveServer.readResource(this, packType, id);
+  }
+
+  /** Resource ids under a pack type, optionally filtered by prefix. */
+  default java.util.List<String> listResources(String packType, String prefix) {
+    return ReflectiveServer.listResources(this, packType, prefix);
+  }
+
+  /** Parsed/queried recipe by id, or {@code null} when absent. */
+  default java.util.Map<String, Object> getRecipe(String id) {
+    return ReflectiveServer.getRecipe(this, id);
+  }
+
+  /** Ids of all loaded recipes. */
+  default java.util.List<String> listRecipes() {
+    return ReflectiveServer.listRecipes(this);
+  }
+
+  /** Parsed loot table by id, or {@code null} when absent. */
+  default java.util.Map<String, Object> getLootTable(String id) {
+    return ReflectiveServer.getLootTable(this, id);
+  }
+
+  /** Tags for a registry/tag query: entries list plus tag metadata. */
+  default java.util.Map<String, Object> getTags(String registryId, String tagId) {
+    return ReflectiveServer.getTags(this, registryId, tagId);
+  }
+
+  /** True while a server resource/script reload is in flight. */
+  default boolean isReloading() {
+    return ReflectiveServer.isReloading(this);
+  }
+
+  /** Trigger a server resource reload (or {@code /reload} fallback). */
+  default boolean startReload() {
+    return ReflectiveServer.startReload(this);
   }
 }
