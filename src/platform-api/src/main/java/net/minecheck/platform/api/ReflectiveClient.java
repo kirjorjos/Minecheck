@@ -46,7 +46,9 @@ final class ReflectiveClient {
   }
 
   private static Object integratedServer(Object mc) {
-    Object server = Reflect.callQuiet(mc, new String[] {"getServer", "getIntegratedServer"});
+    Object server =
+        Reflect.callQuiet(
+            mc, new String[] {"getSingleplayerServer", "getServer", "getIntegratedServer"});
     if (server == null) {
       server = Reflect.field(mc, "server", "integratedServer");
     }
