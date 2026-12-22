@@ -19,22 +19,18 @@ Suggested shape, delete what you do not use:
 ## Fixed
 -->
 
-## Added
-- Command output, chat history, and game log capture for scripts, with cross-loader support for
-  reading the latest command result and observing chat/log entries.
-- Client and server player queries (inventory, position, state) plus direct player actions for
-  movement, inventory manipulation, and interaction.
-- Full entity data queries and entity actions, including spawning, modifying, and inspecting
-  entities across every supported Minecraft version and loader.
-- Block state, fluid, redstone, and environment queries with richer block data across all loaders.
-- Precise block and inventory slot interaction simulation for scripts.
-- Generic screen, widget, and tooltip inspection APIs so scripts can assert on GUI contents.
-- Client feedback and visual state inspection APIs.
-- Semantic recipe viewer queries beyond recipe slots, with support for the installed recipe viewer.
-- Arbitrary modded channel payload sending and observation, including nested table payloads and
-  channel history.
-- Server registry and resource queries with resource-reload synchronization.
-- Synchronized deterministic tick stepping for client-server harness scripts.
-- Dimension-aware `isChunkLoaded`, `isChunkUnloaded`, `waitForChunk`, `waitForChunkLoaded`,
-  and `waitForChunkUnloaded` APIs, plus `waitForConfigReload` and `isConfigReloading` waits for
-  mod config reloads after scripts rewrite config files.
+## Fixed
+- NeoForge jars now register `minecheck.mixins.json` in `META-INF/neoforge.mods.toml`, so the
+  window, input, sound, and server-pacing mixins load at runtime.
+- `minecheck.server.*` actions now target the integrated server on newer NeoForge clients, so
+  scripts running in a hosted singleplayer world can use spawn, registry, recipe, and player
+  actions instead of failing with `server-only function called on client`.
+- Item stack ids on 26.1.2 now return resource locations such as `minecraft:stone` instead of
+  numeric raw ids, fixing inventory, held-item, and slot tooltip lookups.
+- `minecheck.client.useOnBlock`, `clickWidget`, and the Lua `clickSlot` action now perform their
+  clicks on 26.1.2 instead of returning `false`.
+- `minecheck.client.runCommand` with `capture = true` on an integrated client now returns the
+  current command's captured lines and actual success/result instead of stale chat feedback and
+  hardcoded success.
+- `minecheck.client.runCommand` on integrated clients for Minecraft 1.12.2 and older no longer
+  deadlocks the client and server threads.

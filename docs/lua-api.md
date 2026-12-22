@@ -357,13 +357,17 @@ Executes a command (no leading `/` needed). On the **dedicated server** it runs 
 **Returns:**
 
 ```lua
-{ success = true, result = <int>, error = nil }
+{ success = true, result = <int>, error = nil, output = { ... }, lines = { ... } }
 ```
 
-- `success` — always `true` (errors are thrown as Lua errors instead).
+- `success` — `false` when the command fails to parse or dispatch; the error message is in
+  `error`. On a remote client (one joined to somebody else's server) the server's verdict cannot
+  be observed, so the send-only path still reports `true`.
 - `result` — number of targets affected (vanilla convention; `0` for commands
-  like `stop` that don't target anyone). On the **client** the result count is
+  like `stop` that don't target anyone). On a **remote client** the result count is
   unavailable, so `result` is always `0` — verify effects (e.g. a screen opening, a block being placeable) instead.
+- `output` / `lines` — the command's captured feedback lines on a dedicated server or an
+  integrated client; empty on a remote client.
 
 > **Op note:** the client half of the beacon test relies on `op`: the server
 > script runs `op <player>` before the client's own commands so the relative

@@ -268,6 +268,16 @@ class ScriptEngineTest {
       clientCommands.add(command);
     }
 
+    net.minecheck.platform.api.CommandResult capturedCommandResult =
+        new net.minecheck.platform.api.CommandResult(true, 0, null, java.util.List.of());
+    final java.util.List<String> capturedClientCommands = new java.util.ArrayList<>();
+
+    @Override
+    public net.minecheck.platform.api.CommandResult runCommandCaptured(String command) {
+      capturedClientCommands.add(command);
+      return capturedCommandResult;
+    }
+
     @Override
     public boolean isIntegratedServer() {
       return integratedServer;
@@ -2908,6 +2918,22 @@ class ScriptEngineTest {
   }
 
   @Test
+  void clickSlotOptionsDelegateToTheConcreteClickSlotAction() throws Exception {
+    FakeClient client = new FakeClient();
+    client.openScreenId = "chest";
+    ScriptEngine engine =
+        engine(
+            client,
+            ConfigData.defaults(),
+            "assert(minecheck.client.clickSlot(2, 0, { action = 'quick_move' }),\n"
+                + "  'quick_move click should reach the platform clickSlot')\n");
+    runUntilFinished(engine, 10);
+    assertTrue(engine.isFinished());
+    assertFalse(engine.isFailed());
+    assertEquals(java.util.List.of("2:0:quick_move"), client.slotClicks);
+  }
+
+  @Test
   void clickGuiWithoutScreenReturnsFalse() throws Exception {
     FakeClient client = new FakeClient();
     ScriptEngine engine =
@@ -2918,6 +2944,30 @@ class ScriptEngineTest {
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());
+  }
+
+  @Test
+  void runCommandOnIntegratedClientReturnsCapturedResult() throws Exception {
+    FakeClient client = new FakeClient();
+    client.integratedServer = true;
+    client.capturedCommandResult =
+        new net.minecheck.platform.api.CommandResult(
+            false,
+            0,
+            "unknown command",
+            java.util.List.of(new net.minecheck.platform.api.CommandLine("bad", "chat")));
+    ScriptEngine engine =
+        engine(
+            client,
+            ConfigData.defaults(),
+            "local r = minecheck.client.runCommand('nope', { capture = true })\n"
+                + "assert(not r.success, 'failed command must report failure')\n"
+                + "assert(r.error == 'unknown command', 'error missing: ' .. tostring(r.error))\n"
+                + "assert(#r.lines == 1 and r.lines[1].text == 'bad', 'captured lines missing')\n");
+    runUntilFinished(engine, 10);
+    assertTrue(engine.isFinished());
+    assertFalse(engine.isFailed());
+    assertEquals(java.util.List.of("nope"), client.capturedClientCommands);
   }
 
   @Test

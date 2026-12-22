@@ -72,6 +72,11 @@ final class ReflectiveServer {
     return dispatcher == null || dispatcher == Reflect.MISSING ? null : dispatcher;
   }
 
+  /** True when the server exposes a Brigadier command dispatcher (Minecraft 1.13+). */
+  static boolean hasDispatcher(Object server) {
+    return findDispatcher(server) != null;
+  }
+
   static CommandResult runCommandCapturedServer(
       Object platform, Object server, String command, String playerName) {
     if (server == null) {
