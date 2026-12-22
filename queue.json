@@ -1,5 +1,20 @@
 {
-  "entries": [],
+  "entries": [
+    {
+      "compare": "",
+      "enqueued_at": "2026-12-22T18:04:22Z",
+      "fork": false,
+      "head_repo": "",
+      "id": "e-240",
+      "kind": "chore",
+      "overtaken": 0,
+      "pr": "",
+      "seq": 240,
+      "sha": "2b1df0634c7590425ba9ca0fdecf1f4426140a0f",
+      "target": "development",
+      "tier": -1
+    }
+  ],
   "holder": null,
   "last_runs": {
     "403": {
@@ -268,5 +283,5 @@
     }
   },
   "mc": "unversioned",
-  "seq": 239
+  "seq": 240
 }
