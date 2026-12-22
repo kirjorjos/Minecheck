@@ -32,3 +32,5 @@ Suggested shape, delete what you do not use:
 - `minecheck.client.runCommand` with `capture = true` on an integrated client now returns the
   current command's captured lines and actual success/result instead of stale chat feedback and
   hardcoded success.
+- `minecheck.client.runCommand` on integrated clients for Minecraft 1.12.2 and older no longer
+  deadlocks the client and server threads.
