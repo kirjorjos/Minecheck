@@ -565,9 +565,14 @@ final class McAccess {
     if (registry == null || value == null) {
       return null;
     }
-    Object result = Reflect.callQuiet(registry, new String[] {"getId", "getKey"}, value);
+    // Some mappings (notably Mojmap on newer versions) spell getId as the integer raw id while
+    // getKey returns the resource location. Prefer the key and never accept a numeric id here.
+    Object result = Reflect.callQuiet(registry, new String[] {"getKey", "getId"}, value);
     if (result != null) {
       result = Reflect.unwrapOptional(result);
+      if (result instanceof Number) {
+        result = null;
+      }
       if (result != null) {
         return result;
       }
@@ -575,6 +580,9 @@ final class McAccess {
     result =
         Reflect.callQuiet(
             registry, new String[] {"getNameForObject", "getName", "getKeyAsString"}, value);
+    if (result instanceof Number) {
+      return null;
+    }
     return result;
   }
 
@@ -588,6 +596,9 @@ final class McAccess {
       // Try value's own key/location helper (e.g. fluid.getKey()).
       id = Reflect.callQuiet(value, new String[] {"getKey", "getRegistryKey", "getId"});
       id = Reflect.unwrapOptional(id);
+      if (id instanceof Number) {
+        id = null;
+      }
     }
     if (id == null) {
       // Registry entries can carry a holder with a key.
