@@ -1135,7 +1135,10 @@ public class NeoForgeEntrypoint {
 
     dedicated = FMLEnvironment.getDist().isDedicatedServer();
     client = dedicated ? null : new NeoForgeClientPlatform();
-    serverPlatform = dedicated ? new NeoForgeServerPlatform() : null;
+    // A client hosts an integrated server while it is in a world, so keep a server platform on
+    // both sides: server actions then target the hosted server instead of failing with a
+    // "server-only function called on client" guard.
+    serverPlatform = new NeoForgeServerPlatform();
     network = new NeoForgeNetworkPlatform(dedicated);
 
     final List<RecipeViewer> viewers = new ArrayList<>();
@@ -1244,18 +1247,18 @@ public class NeoForgeEntrypoint {
   @SubscribeEvent
   public void onServerTickPost(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) {
     TickClock.get().countTick();
-    if (serverPlatform == null) {
+    MinecraftServer s = event.getServer();
+    if (s == null) {
+      return;
+    }
+    serverPlatform.setServer(s);
+    if (!dedicated) {
       return;
     }
     ScriptEngine e = engine;
     if (e == null || e.isFinished()) {
       return;
     }
-    MinecraftServer s = event.getServer();
-    if (s == null) {
-      return;
-    }
-    serverPlatform.setServer(s);
     if (rulesApplied.compareAndSet(false, true)) {
       serverPlatform.applyDeterministicRules();
     }
