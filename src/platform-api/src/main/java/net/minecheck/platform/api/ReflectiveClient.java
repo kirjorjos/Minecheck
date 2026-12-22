@@ -903,10 +903,12 @@ final class ReflectiveClient {
       Object dir = direction(face);
       Object hit = hitResult(blockPos, dir);
       Object h = hand(handName);
-      Object result = Reflect.callOpt(im, new String[] {"interactBlock", "useOn"}, player, h, hit);
+      Object result =
+          Reflect.callOpt(im, new String[] {"interactBlock", "useOn", "useItemOn"}, player, h, hit);
       if (result == Reflect.MISSING || result == null) {
         result =
-            Reflect.callQuiet(im, new String[] {"interactBlock", "useOn"}, player, world, h, hit);
+            Reflect.callQuiet(
+                im, new String[] {"interactBlock", "useOn", "useItemOn"}, player, world, h, hit);
       }
       return accepted(result);
     } finally {
@@ -1024,7 +1026,9 @@ final class ReflectiveClient {
   private static Object slotActionType(String action) {
     Class<?> cls =
         Reflect.findClass(
-            "net.minecraft.screen.slot.SlotActionType", "net.minecraft.world.inventory.ClickType");
+            "net.minecraft.screen.slot.SlotActionType",
+            "net.minecraft.world.inventory.ContainerInput",
+            "net.minecraft.world.inventory.ClickType");
     if (cls == null) return null;
     String field;
     switch (action.toLowerCase(Locale.ROOT)) {
@@ -1095,7 +1099,7 @@ final class ReflectiveClient {
       Object result =
           Reflect.call(
               im,
-              new String[] {"clickSlot", "handleInventoryMouseClick"},
+              new String[] {"clickSlot", "handleContainerInput", "handleInventoryMouseClick"},
               syncId,
               slot,
               button,
@@ -1385,6 +1389,14 @@ final class ReflectiveClient {
     return null;
   }
 
+  private static Object mouseButtonEvent(double x, double y, int button) {
+    Object info =
+        Reflect.construct(new String[] {"net.minecraft.client.input.MouseButtonInfo"}, button, 0);
+    if (info == null) return null;
+    return Reflect.construct(
+        new String[] {"net.minecraft.client.input.MouseButtonEvent"}, x, y, info);
+  }
+
   static boolean clickWidget(Object platform, String widgetId, int button) {
     Object mc = McAccess.rawClient(platform);
     if (mc == null) return false;
@@ -1405,6 +1417,13 @@ final class ReflectiveClient {
         Reflect.callOpt(widget, new String[] {"mouseClicked", "mousePressed"}, x, y, button);
     if (result == Reflect.MISSING) {
       result = Reflect.callOpt(widget, new String[] {"mouseClicked"}, (int) x, (int) y, button);
+    }
+    if (result == Reflect.MISSING) {
+      // 26.1+ widgets take a MouseButtonEvent and a double-click flag.
+      Object event = mouseButtonEvent(x, y, button);
+      if (event != null) {
+        result = Reflect.callOpt(widget, new String[] {"mouseClicked"}, event, false);
+      }
     }
     if (result == Reflect.MISSING) {
       // Legacy GuiButton.mousePressed(Minecraft, int x, int y).
