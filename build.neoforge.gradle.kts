@@ -260,9 +260,8 @@ tasks.shadowJar {
   // The deobfuscated view of the shipped jar: attached to the release for reading stack traces
   // and writing mixins, never loaded by a game.
   archiveClassifier.set("deobf")
-  // NeoForge's mixin loader is started from this manifest attribute, not from the mod metadata: it
-  // is what
-  // tells FML to apply minecheck.mixins.json before the client constructs its window.
+  // 1.20.x uses Forge's mods.toml and reads this manifest attribute; newer NeoForge reads
+  // `[[mixins]]` from neoforge.mods.toml instead. Keep it for the 1.20.x nodes.
   manifest.attributes["MixinConfigs"] = "minecheck.mixins.json"
   exclude("com/mojang/brigadier/**")
   exclude("com/google/gson/**")
@@ -357,11 +356,10 @@ if (node.moveResourcesToClasses) {
 }
 
 // A NeoForge dev client loads this module as a directory on the classpath, and FML decides whether
-// to
-// apply minecheck.mixins.json from the mod's *filesystem* manifest — a classes directory carries
-// none unless one of its resources does. With it missing the client starts normally with every
-// mixin silently inert, and a suite that only drives Lua still passed. Fail the build instead of
-// the run.
+// to apply minecheck.mixins.json from the mod's *filesystem* metadata: neoforge.mods.toml's
+// `[[mixins]]` for 1.21+, and the filesystem manifest for the 1.20.x nodes that use mods.toml.
+// With it missing the client starts normally with every mixin silently inert, and a suite that only
+// drives Lua still passed. Fail the build instead of the run.
 val mixinConfigName = "minecheck.mixins.json"
 val verifyMixinRegistration by
   tasks.registering {
@@ -375,28 +373,61 @@ val verifyMixinRegistration by
     val classesDir = layout.buildDirectory.dir("classes/java/main")
     doLast {
       val res = resourcesDir.get().asFile
-      val manifest = res.resolve("META-INF/MANIFEST.MF")
-      val fix =
-        "Add `MixinConfigs: $mixinConfigName` to src/neoforge/mod/resources/META-INF/MANIFEST.MF " +
-          "(the shipped jar declares the same attribute)."
-      if (!manifest.isFile) {
-        throw GradleException(
-          "NeoForge dev run would load no mixin config: $manifest is missing. $fix"
-        )
-      }
-      val declared =
-        manifest
-          .readLines()
-          .map { it.trim() }
-          .firstOrNull { it.startsWith("MixinConfigs:") }
-          ?.substringAfter(':')
-          ?.split(',')
-          ?.map { it.trim() }
-          .orEmpty()
-      if (mixinConfigName !in declared) {
-        throw GradleException(
-          "NeoForge dev run would load no mixin config: $manifest declares MixinConfigs=$declared. $fix"
-        )
+      val usesNeoForgeMetadata = mcVersion != "1.20.1" && mcVersion != "1.20.4"
+      if (usesNeoForgeMetadata) {
+        val metadata = res.resolve("META-INF/neoforge.mods.toml")
+        val fix =
+          "Add `[[mixins]]` with `config = \"$mixinConfigName\"` to " +
+            "src/neoforge/mod/resources/META-INF/neoforge.mods.toml."
+        if (!metadata.isFile) {
+          throw GradleException(
+            "NeoForge dev run would load no mixin config: $metadata is missing. $fix"
+          )
+        }
+        var inMixins = false
+        var registered = false
+        for (rawLine in metadata.readLines()) {
+          val line = rawLine.trim()
+          if (line.startsWith("[[") || line.startsWith("[")) {
+            inMixins = line == "[[mixins]]"
+          } else if (
+            inMixins &&
+              Regex("^config\\s*=\\s*\"${Regex.escape(mixinConfigName)}\"$").matches(line)
+          ) {
+            registered = true
+            break
+          }
+        }
+        if (!registered) {
+          throw GradleException(
+            "NeoForge dev run would load no mixin config: $metadata does not list " +
+              "$mixinConfigName in [[mixins]]. $fix"
+          )
+        }
+      } else {
+        val manifest = res.resolve("META-INF/MANIFEST.MF")
+        val fix =
+          "Add `MixinConfigs: $mixinConfigName` to src/neoforge/mod/resources/META-INF/MANIFEST.MF " +
+            "(the shipped jar declares the same attribute)."
+        if (!manifest.isFile) {
+          throw GradleException(
+            "NeoForge dev run would load no mixin config: $manifest is missing. $fix"
+          )
+        }
+        val declared =
+          manifest
+            .readLines()
+            .map { it.trim() }
+            .firstOrNull { it.startsWith("MixinConfigs:") }
+            ?.substringAfter(':')
+            ?.split(',')
+            ?.map { it.trim() }
+            .orEmpty()
+        if (mixinConfigName !in declared) {
+          throw GradleException(
+            "NeoForge dev run would load no mixin config: $manifest declares MixinConfigs=$declared. $fix"
+          )
+        }
       }
       val config = res.resolve(mixinConfigName)
       if (!config.isFile) {

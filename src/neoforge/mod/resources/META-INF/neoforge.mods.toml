@@ -248,3 +248,8 @@ versionRange = "[${minecraft_version},${minecraft_next})"
 ordering = "NONE"
 side = "BOTH"
 //?}
+
+# FML reads a mod jar's mixin configs from this metadata, not from the jar manifest's
+# MixinConfigs attribute (which only applies to library jars).
+[[mixins]]
+config = "minecheck.mixins.json"
