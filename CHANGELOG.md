@@ -18,3 +18,17 @@ Suggested shape, delete what you do not use:
 
 ## Fixed
 -->
+
+## Fixed
+- NeoForge jars now register `minecheck.mixins.json` in `META-INF/neoforge.mods.toml`, so the
+  window, input, sound, and server-pacing mixins load at runtime.
+- `minecheck.server.*` actions now target the integrated server on newer NeoForge clients, so
+  scripts running in a hosted singleplayer world can use spawn, registry, recipe, and player
+  actions instead of failing with `server-only function called on client`.
+- Item stack ids on 26.1.2 now return resource locations such as `minecraft:stone` instead of
+  numeric raw ids, fixing inventory, held-item, and slot tooltip lookups.
+- `minecheck.client.useOnBlock`, `clickWidget`, and the Lua `clickSlot` action now perform their
+  clicks on 26.1.2 instead of returning `false`.
+- `minecheck.client.runCommand` with `capture = true` on an integrated client now returns the
+  current command's captured lines and actual success/result instead of stale chat feedback and
+  hardcoded success.
