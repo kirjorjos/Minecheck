@@ -27,6 +27,28 @@ final class ReflectiveClient {
     String playerName = McAccess.playerName(localPlayer);
     Object server = integratedServer(mc);
     if (server != null) {
+      if (!ReflectiveServer.hasDispatcher(server)) {
+        // Before Brigadier (1.13) there is no dispatcher to capture feedback from, and the legacy
+        // platform's runCommand has to run on the client thread: invoking the client platform's
+        // runCommand from the integrated server thread schedules back onto the client thread,
+        // which is waiting for this call, and deadlocks until the server-thread timeout.
+        try {
+          Object ran =
+              platform == null
+                  ? Reflect.MISSING
+                  : Reflect.call(platform, new String[] {"runCommand"}, cmd);
+          if (ran instanceof Number) {
+            return new CommandResult(
+                true, ((Number) ran).intValue(), null, Collections.emptyList());
+          }
+          if (ran == Reflect.MISSING) {
+            sendChat(mc, "/" + cmd);
+          }
+          return new CommandResult(true, 0, null, Collections.emptyList());
+        } catch (RuntimeException e) {
+          return new CommandResult(false, 0, e.getMessage(), Collections.emptyList());
+        }
+      }
       Object result =
           ReflectiveServer.onServerThread(
               platform,
