@@ -4515,24 +4515,31 @@ public final class LuaMinecheck {
           result = server.runCommandCaptured(cmd, asPlayer);
         } else {
           requireClient();
-          java.util.List<net.minecheck.platform.api.CommandLine> before =
-              capture ? client.getChat(1000) : java.util.List.of();
-          onClientThread(() -> client.runCommand(cmd));
-          result = new net.minecheck.platform.api.CommandResult(true, 0, null, java.util.List.of());
-          if (capture) {
-            long captureDeadline = Math.min(deadline(args, 3), clock.getAsLong() + 1_500L);
-            // Two engine ticks, then whatever feedback arrived since the pre-call chat size.
-            globals.yield(LuaValue.NIL);
-            globals.yield(LuaValue.NIL);
-            while (clock.getAsLong() < captureDeadline) {
-              java.util.List<net.minecheck.platform.api.CommandLine> after = client.getChat(1000);
-              if (after.size() > before.size()) {
-                result =
-                    new net.minecheck.platform.api.CommandResult(
-                        true, 0, null, after.subList(before.size(), after.size()));
-                break;
-              }
+          if (client.isIntegratedServer()) {
+            // The client hosts the server that runs this command, so the command can be executed
+            // and captured directly instead of inferring its result from a chat diff.
+            result = callOnClientThread(() -> client.runCommandCaptured(cmd));
+          } else {
+            java.util.List<net.minecheck.platform.api.CommandLine> before =
+                capture ? client.getChat(1000) : java.util.List.of();
+            onClientThread(() -> client.runCommand(cmd));
+            result =
+                new net.minecheck.platform.api.CommandResult(true, 0, null, java.util.List.of());
+            if (capture) {
+              long captureDeadline = Math.min(deadline(args, 3), clock.getAsLong() + 1_500L);
+              // Two engine ticks, then whatever feedback arrived since the pre-call chat size.
               globals.yield(LuaValue.NIL);
+              globals.yield(LuaValue.NIL);
+              while (clock.getAsLong() < captureDeadline) {
+                java.util.List<net.minecheck.platform.api.CommandLine> after = client.getChat(1000);
+                if (after.size() > before.size()) {
+                  result =
+                      new net.minecheck.platform.api.CommandResult(
+                          true, 0, null, after.subList(before.size(), after.size()));
+                  break;
+                }
+                globals.yield(LuaValue.NIL);
+              }
             }
           }
         }
