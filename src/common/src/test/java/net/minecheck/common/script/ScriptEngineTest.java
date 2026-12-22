@@ -2908,6 +2908,22 @@ class ScriptEngineTest {
   }
 
   @Test
+  void clickSlotOptionsDelegateToTheConcreteClickSlotAction() throws Exception {
+    FakeClient client = new FakeClient();
+    client.openScreenId = "chest";
+    ScriptEngine engine =
+        engine(
+            client,
+            ConfigData.defaults(),
+            "assert(minecheck.client.clickSlot(2, 0, { action = 'quick_move' }),\n"
+                + "  'quick_move click should reach the platform clickSlot')\n");
+    runUntilFinished(engine, 10);
+    assertTrue(engine.isFinished());
+    assertFalse(engine.isFailed());
+    assertEquals(java.util.List.of("2:0:quick_move"), client.slotClicks);
+  }
+
+  @Test
   void clickGuiWithoutScreenReturnsFalse() throws Exception {
     FakeClient client = new FakeClient();
     ScriptEngine engine =

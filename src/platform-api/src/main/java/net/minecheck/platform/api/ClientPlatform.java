@@ -851,7 +851,18 @@ public interface ClientPlatform {
   /** Container click with extra options (shift/ctrl/alt/double/drag/swap/throw). */
   default boolean clickSlot(
       int slot, int button, String actionType, java.util.Map<String, Object> options) {
-    return ReflectiveClient.clickSlot(this, slot, button, actionType, options);
+    String action = actionType == null ? "pickup" : actionType;
+    if (options != null) {
+      if (Boolean.TRUE.equals(options.get("shift"))) action = "quick_move";
+      if (Boolean.TRUE.equals(options.get("double"))) action = "pickup_all";
+      if (Boolean.TRUE.equals(options.get("drag")) || Boolean.TRUE.equals(options.get("split")))
+        action = "quick_craft";
+      if (Boolean.TRUE.equals(options.get("swap"))) action = "swap";
+      if (Boolean.TRUE.equals(options.get("throw")) || Boolean.TRUE.equals(options.get("drop")))
+        action = "throw";
+      if (options.get("action") != null) action = String.valueOf(options.get("action"));
+    }
+    return clickSlot(slot, button, action);
   }
 
   /** Close the currently open screen. */
