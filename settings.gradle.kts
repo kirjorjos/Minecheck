@@ -63,10 +63,30 @@ buildscript {
 }
 
 // Node scripts declare their own repositories, and Unimined adds Maven Central while applying the
-// plugin. Put the Central mirrors in front for both project and buildscript classpaths so a rate
-// limit on Central cannot stall a node configuration or its dependency downloads.
+// plugin. Put the content-filtered repositories for loader and mod artifacts in front of the
+// Central mirrors as well: Central answers 429 for POMs it does not host while the release matrix
+// is busy, and Gradle aborts resolution before it reaches the repository that does host them.
+// Aliyun and Huawei stay in front for every other group, and Central remains only as the fallback
+// behind them.
 gradle.beforeProject {
   repositories {
+    maven("https://maven.fabricmc.net/") {
+      content {
+        includeGroup("net.fabricmc")
+        includeGroup("net.fabricmc.fabric-api")
+      }
+    }
+    maven("https://maven.minecraftforge.net/") { content { includeGroup("net.minecraftforge") } }
+    maven("https://maven.neoforged.net/releases") {
+      content { includeGroupByRegex("net\\.neoforged(\\..*)?") }
+    }
+    maven("https://maven.quiltmc.org/repository/release") {
+      content { includeGroupByRegex("org\\.quiltmc(\\..*)?") }
+    }
+    maven("https://api.modrinth.com/maven") { content { includeGroup("maven.modrinth") } }
+    maven("https://maven.blamejared.com") { content { includeGroup("mezz.jei") } }
+    maven("https://maven.shedaniel.me/") { content { includeGroup("me.shedaniel.cloth") } }
+    maven("https://maven.architectury.dev/") { content { includeGroup("dev.architectury") } }
     maven("https://maven.aliyun.com/repository/public")
     maven("https://repo.huaweicloud.com/repository/maven")
   }
