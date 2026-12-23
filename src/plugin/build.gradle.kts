@@ -22,7 +22,13 @@ version =
 
 java { toolchain { languageVersion.set(JavaLanguageVersion.of(17)) } }
 
-repositories { mavenCentral() }
+repositories {
+  // Mirrors before Central, same reason as the root settings: cold CI runners hit HTTP 429s on
+  // Maven Central while resolving the formatter and test dependencies.
+  maven("https://maven.aliyun.com/repository/public")
+  maven("https://repo.huaweicloud.com/repository/maven")
+  mavenCentral()
+}
 
 dependencies {
   api("com.google.code.gson:gson:2.11.0")
