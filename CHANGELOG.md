@@ -20,6 +20,9 @@ Suggested shape, delete what you do not use:
 -->
 
 ## Fixed
+- Quilt builds now resolve `net.fabricmc:yarn` and `net.fabricmc:intermediary` from the Fabric
+  Maven repository before Maven Central, so Central rate limits can no longer stall Quilt
+  packaging.
 - Spotless and the included Gradle plugin build now resolve their artifacts from the Aliyun and
   Huawei Maven mirrors before Maven Central, so release and CI builds no longer loop on HTTP 429
   rate limits from Central.
