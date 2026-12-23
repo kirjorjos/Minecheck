@@ -237,7 +237,15 @@ unimined.minecraft {
 
 repositories {
   maven("https://api.modrinth.com/maven") { content { includeGroup("maven.modrinth") } }
-  maven("https://maven.fabricmc.net/") { content { includeGroup("net.fabricmc.fabric-api") } }
+  maven("https://maven.fabricmc.net/") {
+    content {
+      // Yarn and intermediary mappings live in the `net.fabricmc` group here; the Central
+      // mirrors do not carry them, and a Central rate limit on their nonexistent POM would abort
+      // resolution before this repository was consulted.
+      includeGroup("net.fabricmc")
+      includeGroup("net.fabricmc.fabric-api")
+    }
+  }
   maven("https://maven.blamejared.com") { content { includeGroup("mezz.jei") } }
   maven("https://maven.quiltmc.org/repository/release") {
     content { includeGroup("org.quiltmc.qsl.core") }
