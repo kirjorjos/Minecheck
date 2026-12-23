@@ -1,14 +1,17 @@
 pluginManagement {
   repositories {
-    // The Gradle plugin portal intermittently fails to resolve the foojay resolver plugin on CI
-    // runners, stalling release node builds in the retry loop. Both mirrors carry the plugin
-    // marker and implementation, so resolution does not depend on the portal's single host. The
-    // marker id `org.gradle.toolchains.foojay-resolver-convention` has a hyphen after `toolchains`,
-    // so the filter has to match the whole prefix, not only a dotted suffix.
+    // The Gradle plugin portal intermittently fails to resolve the foojay resolver plugin and
+    // Spotless plugin marker on CI runners, stalling release node builds in the retry loop. The
+    // Aliyun plugin mirror carries the plugin markers and implementations, so resolution does not
+    // depend on the portal's single host. The marker id
+    // `org.gradle.toolchains.foojay-resolver-convention` has a hyphen after `toolchains`, so the
+    // filter has to match the whole prefix, not only a dotted suffix. The Spotless marker is not
+    // on Maven Central, so it needs the same mirror.
     maven("https://maven.aliyun.com/repository/gradle-plugin") {
       content {
         includeGroupByRegex("org\\.gradle\\.toolchains.*")
         includeGroupByRegex("dev\\.kikugie(\\..*)?")
+        includeGroupByRegex("com\\.diffplug\\.spotless.*")
       }
     }
     maven("https://maven.kikugie.dev/releases")
@@ -41,6 +44,7 @@ buildscript {
       content {
         includeGroupByRegex("org\\.gradle\\.toolchains.*")
         includeGroupByRegex("dev\\.kikugie(\\..*)?")
+        includeGroupByRegex("com\\.diffplug\\.spotless.*")
       }
     }
     maven("https://maven.kikugie.dev/releases")
@@ -71,6 +75,7 @@ gradle.beforeProject {
       content {
         includeGroupByRegex("org\\.gradle\\.toolchains.*")
         includeGroupByRegex("dev\\.kikugie(\\..*)?")
+        includeGroupByRegex("com\\.diffplug\\.spotless.*")
       }
     }
     maven("https://maven.kikugie.dev/releases")

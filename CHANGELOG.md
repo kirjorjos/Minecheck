@@ -23,6 +23,8 @@ Suggested shape, delete what you do not use:
 - Spotless and the included Gradle plugin build now resolve their artifacts from the Aliyun and
   Huawei Maven mirrors before Maven Central, so release and CI builds no longer loop on HTTP 429
   rate limits from Central.
+- The Spotless plugin marker now resolves from the Aliyun Gradle plugin mirror as well, so CI
+  builds no longer depend on the Gradle Plugin Portal for it.
 - NeoForge jars now register `minecheck.mixins.json` in `META-INF/neoforge.mods.toml`, so the
   window, input, sound, and server-pacing mixins load at runtime.
 - `minecheck.server.*` actions now target the integrated server on newer NeoForge clients, so
