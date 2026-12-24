@@ -106,6 +106,7 @@ gradle.beforeProject {
         includeGroup("com.ibm.icu")
         includeGroup("com.paulscode")
         includeGroup("lzma")
+        includeGroup("it.unimi.dsi")
       }
     }
     maven("https://api.modrinth.com/maven") { content { includeGroup("maven.modrinth") } }
@@ -132,6 +133,7 @@ gradle.beforeProject {
         excludeModule("org.scala-lang", "scala-parser-combinators_2.11")
         excludeModule("org.scala-lang", "scala-swing_2.11")
         excludeModule("org.scala-lang", "scala-xml_2.11")
+        excludeVersion("it.unimi.dsi", "fastutil", "7.0.12_mojang")
         excludeGroupByRegex("net\\.neoforged(\\..*)?")
         excludeGroup("net.fabricmc")
         excludeGroup("net.fabricmc.fabric-api")
