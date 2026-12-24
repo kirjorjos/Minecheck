@@ -4,6 +4,7 @@ import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.lang.reflect.Array;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -111,16 +112,6 @@ final class ReflectiveServer {
     if (source == null) {
       return new CommandResult(false, 0, "command source unavailable", Collections.emptyList());
     }
-    List<CommandLine> lines = new ArrayList<>();
-    Object output = captureProxy(source, lines);
-    if (output != null) {
-      Object wrapped =
-          Reflect.callOpt(
-              source, new String[] {"withOutput", "withCallback", "withSource"}, output);
-      if (wrapped != null && wrapped != Reflect.MISSING) {
-        source = wrapped;
-      }
-    }
     if (playerName != null && !playerName.isBlank()) {
       Object withLevel =
           Reflect.callOpt(
@@ -128,6 +119,11 @@ final class ReflectiveServer {
       if (withLevel != null && withLevel != Reflect.MISSING) {
         source = withLevel;
       }
+    }
+    List<CommandLine> lines = new ArrayList<>();
+    Object captured = installCapture(source, lines);
+    if (captured != null) {
+      source = captured;
     }
     try {
       Object execution = dispatchCommand(server, source, cmd);
@@ -180,8 +176,7 @@ final class ReflectiveServer {
       // Some platforms expose a no-arg source factory with a different suffix.
       for (String name : new String[] {"getSource", "commandSource", "getCommandManager"}) {
         Object candidate = Reflect.callQuiet(owner, new String[] {name});
-        if (candidate != null
-            && Reflect.methodsNamed(candidate.getClass(), "withOutput").size() > 0) {
+        if (candidate != null && hasCaptureTarget(candidate.getClass())) {
           return candidate;
         }
       }
@@ -189,62 +184,149 @@ final class ReflectiveServer {
     return source;
   }
 
-  private static Object captureProxy(Object source, List<CommandLine> lines) {
-    Class<?> outputIface = null;
-    String methodName = null;
-    for (String candidate : new String[] {"withOutput", "withCallback", "withSource"}) {
-      for (Method m : Reflect.methodsNamed(source.getClass(), candidate)) {
-        if (m.getParameterCount() == 1 && m.getParameterTypes()[0].isInterface()) {
-          outputIface = m.getParameterTypes()[0];
-          methodName = candidate;
-          break;
+  private static boolean isFeedbackInterface(Class<?> type) {
+    if (type == null || !type.isInterface()) return false;
+    String simple = type.getSimpleName();
+    if ("CommandSource".equals(simple) || "CommandOutput".equals(simple)) return true;
+    boolean hasMessage = false;
+    boolean hasFlag = false;
+    try {
+      for (Method method : type.getMethods()) {
+        if (method.getParameterCount() > 0 && method.getReturnType() == void.class) {
+          hasMessage = true;
+        }
+        Class<?> returnType = method.getReturnType();
+        if (method.getParameterCount() == 0
+            && (returnType == boolean.class || returnType == Boolean.class)) {
+          hasFlag = true;
         }
       }
-      if (outputIface != null) break;
+    } catch (Throwable ignored) {
+      // fall through to the shape check only
     }
-    if (outputIface == null) {
-      // Common interfaces can still be proxied if the source accepts one via an overload.
-      for (String cls :
-          new String[] {
-            "net.minecraft.server.command.CommandOutput", "net.minecraft.commands.CommandSource"
-          }) {
-        Class<?> c = Reflect.findClass(cls);
-        if (c != null) {
-          outputIface = c;
-          break;
+    return hasMessage && hasFlag;
+  }
+
+  private static Method captureSetter(Class<?> type) {
+    Method fallback = null;
+    try {
+      for (Method method : type.getMethods()) {
+        if (method.getParameterCount() != 1 || !isFeedbackInterface(method.getParameterTypes()[0]))
+          continue;
+        String name = method.getName();
+        if ("withOutput".equals(name) || "withSource".equals(name)) return method;
+        if (fallback == null) fallback = method;
+      }
+    } catch (Throwable ignored) {
+      // fall through to the field lookup
+    }
+    return fallback;
+  }
+
+  private static Field captureField(Class<?> type) {
+    Field fallback = null;
+    Class<?> current = type;
+    while (current != null) {
+      try {
+        for (Field field : current.getDeclaredFields()) {
+          if (!isFeedbackInterface(field.getType())) continue;
+          String name = field.getName();
+          if ("source".equals(name) || "output".equals(name)) return field;
+          if (fallback == null) fallback = field;
+        }
+      } catch (Throwable ignored) {
+        // continue up the hierarchy
+      }
+      current = current.getSuperclass();
+    }
+    return fallback;
+  }
+
+  private static boolean hasCaptureTarget(Class<?> type) {
+    return captureSetter(type) != null || captureField(type) != null;
+  }
+
+  /**
+   * Installs a feedback proxy on the command source. Official names (withSource/withOutput) are
+   * preferred; old Mojmap/Yarn and SRG/intermediary runtimes expose the source or output only as a
+   * field, so replace that field's value in place when no factory method is available.
+   */
+  private static Object installCapture(Object source, List<CommandLine> lines) {
+    if (source == null) return null;
+    Method setter = captureSetter(source.getClass());
+    if (setter != null) {
+      Object proxy = captureProxy(setter.getParameterTypes()[0], lines);
+      if (proxy != null) {
+        try {
+          setter.setAccessible(true);
+          Object wrapped = setter.invoke(source, proxy);
+          if (wrapped != null) return wrapped;
+        } catch (Throwable ignored) {
+          // fall through to replacing the stored feedback source directly
         }
       }
-      methodName = "withOutput";
     }
-    if (outputIface == null) return null;
-    Class<?> iface = outputIface;
+    Field field = captureField(source.getClass());
+    if (field != null) {
+      Object proxy = captureProxy(field.getType(), lines);
+      if (proxy != null) {
+        try {
+          field.setAccessible(true);
+          field.set(source, proxy);
+          return source;
+        } catch (Throwable ignored) {
+          // leave feedback uncaptured rather than breaking command execution
+        }
+      }
+    }
+    return null;
+  }
+
+  private static Object captureProxy(Class<?> iface, List<CommandLine> lines) {
+    if (iface == null) return null;
     return Reflect.proxy(
         iface,
         (proxy, method, args) -> {
           try {
             String name = method.getName();
-            if (name.contains("Feedback")
-                || name.contains("TrackOutput")
-                || name.contains("Broadcast")
-                || name.contains("Accept")
-                || name.contains("accepts")
-                || name.contains("send")) {
-              if (name.equalsIgnoreCase("shouldBroadcastConsoleToOps")
-                  || name.equalsIgnoreCase("shouldBroadcastCommands")) {
+            Class<?> returnType = method.getReturnType();
+            if (method.getParameterCount() == 0) {
+              if ("toString".equals(name)) return "MinecheckCommandCapture";
+              if ("hashCode".equals(name)) return System.identityHashCode(proxy);
+            }
+            if ("equals".equals(name)
+                && method.getParameterCount() == 1
+                && args != null
+                && args.length == 1) {
+              return proxy == args[0];
+            }
+            if (returnType == boolean.class || returnType == Boolean.class) {
+              String lower = name.toLowerCase(Locale.ROOT);
+              if (lower.contains("broadcast")
+                  || lower.contains("informadmins")
+                  || lower.contains("inform_admins")
+                  || "m_6102_".equals(name)) {
                 return false;
               }
-              if (method.getReturnType() == boolean.class
-                  || method.getReturnType() == Boolean.class) {
-                return true;
-              }
+              // acceptsSuccess/acceptsFailure/shouldReceiveFeedback/shouldTrackOutput and their
+              // SRG/intermediary equivalents must report true or the command drops its feedback.
+              return true;
             }
             if (args != null && args.length > 0) {
               String lower = name.toLowerCase(Locale.ROOT);
-              if (lower.contains("message")
-                  || lower.contains("send")
-                  || lower.contains("feedback")
-                  || lower.contains("success")
-                  || lower.contains("failure")) {
+              boolean messageByName =
+                  lower.contains("message")
+                      || lower.contains("send")
+                      || lower.contains("feedback")
+                      || lower.contains("success")
+                      || lower.contains("failure");
+              boolean messageByShape =
+                  returnType == void.class
+                      && args[0] != null
+                      && !(args[0] instanceof java.util.UUID)
+                      && !(args[0] instanceof Boolean)
+                      && !(args[0] instanceof Number);
+              if (messageByName || messageByShape) {
                 Object arg = args[0];
                 if (arg instanceof java.util.function.Supplier<?>) {
                   try {
