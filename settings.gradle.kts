@@ -1,3 +1,5 @@
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
 pluginManagement {
   repositories {
     // The Gradle plugin portal intermittently fails to resolve the foojay resolver plugin and
@@ -62,12 +64,13 @@ buildscript {
   configurations.classpath { resolutionStrategy.force("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1") }
 }
 
-// Node scripts declare their own repositories, and Unimined adds Maven Central while applying the
-// plugin. Put the content-filtered repositories for loader and mod artifacts in front of the
-// Central mirrors as well: Central answers 429 for POMs it does not host while the release matrix
-// is busy, and Gradle aborts resolution before it reaches the repository that does host them.
-// Aliyun and Huawei stay in front for every other group, and Central remains only as the fallback
-// behind them.
+// Node scripts declare their own repositories, and Unimined adds Maven Central and its local
+// mapping providers while applying the plugin. Put the content-filtered repositories for loader,
+// MCP mapping and mod artifacts in front of the Central mirrors as well: Central answers 429 for
+// POMs it does not host while the release matrix is busy, and Gradle aborts resolution before it
+// reaches the repository that does host them. The Central mirrors and every Maven Central
+// repository added later (including Unimined's `MavenRepo`) exclude those groups outright so
+// they are never asked for them, and Central remains only as the fallback for everything else.
 gradle.beforeProject {
   repositories {
     maven("https://maven.fabricmc.net/") {
@@ -76,12 +79,26 @@ gradle.beforeProject {
         includeGroup("net.fabricmc.fabric-api")
       }
     }
-    maven("https://maven.minecraftforge.net/") { content { includeGroup("net.minecraftforge") } }
+    maven("https://maven.minecraftforge.net/") {
+      content {
+        includeGroup("net.minecraftforge")
+        includeGroup("de.oceanlabs.mcp")
+      }
+    }
     maven("https://maven.neoforged.net/releases") {
       content { includeGroupByRegex("net\\.neoforged(\\..*)?") }
     }
     maven("https://maven.quiltmc.org/repository/release") {
       content { includeGroupByRegex("org\\.quiltmc(\\..*)?") }
+    }
+    maven("https://maven.legacyfabric.net") {
+      content { includeGroup("org.lwjgl.lwjgl") }
+    }
+    maven("https://libraries.minecraft.net/") {
+      content {
+        includeGroup("net.minecraft")
+        includeGroup("org.lwjgl.lwjgl")
+      }
     }
     maven("https://api.modrinth.com/maven") { content { includeGroup("maven.modrinth") } }
     maven("https://maven.blamejared.com") { content { includeGroup("mezz.jei") } }
@@ -89,6 +106,27 @@ gradle.beforeProject {
     maven("https://maven.architectury.dev/") { content { includeGroup("dev.architectury") } }
     maven("https://maven.aliyun.com/repository/public")
     maven("https://repo.huaweicloud.com/repository/maven")
+  }
+  repositories.all {
+    if (
+        this is MavenArtifactRepository &&
+            url.toString().trimEnd('/') == "https://repo.maven.apache.org/maven2"
+    ) {
+      content {
+        excludeGroup("net.minecraft")
+        excludeGroup("de.oceanlabs.mcp")
+        excludeGroup("net.minecraftforge")
+        excludeGroupByRegex("net\\.neoforged(\\..*)?")
+        excludeGroup("net.fabricmc")
+        excludeGroup("net.fabricmc.fabric-api")
+        excludeGroupByRegex("org\\.quiltmc(\\..*)?")
+        excludeGroup("org.lwjgl.lwjgl")
+        excludeGroup("maven.modrinth")
+        excludeGroup("mezz.jei")
+        excludeGroup("me.shedaniel.cloth")
+        excludeGroup("dev.architectury")
+      }
+    }
   }
   buildscript.repositories {
     maven("https://maven.aliyun.com/repository/gradle-plugin") {
