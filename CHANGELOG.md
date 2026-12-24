@@ -44,3 +44,5 @@ Suggested shape, delete what you do not use:
   hardcoded success.
 - `minecheck.client.runCommand` on integrated clients for Minecraft 1.12.2 and older no longer
   deadlocks the client and server threads.
+- Held left-click mining and breaking blocks now work while Minecheck keeps the mouse cursor
+  unlocked, instead of stalling because the game saw the mouse as not grabbed.
