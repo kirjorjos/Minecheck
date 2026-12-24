@@ -83,6 +83,7 @@ gradle.beforeProject {
       content {
         includeGroup("net.minecraftforge")
         includeGroup("de.oceanlabs.mcp")
+        includeGroup("org.scala-lang")
       }
     }
     maven("https://repo.spongepowered.org/repository/maven-public/") {
@@ -101,6 +102,10 @@ gradle.beforeProject {
       content {
         includeGroup("net.minecraft")
         includeGroup("org.lwjgl.lwjgl")
+        includeGroup("oshi-project")
+        includeGroup("com.ibm.icu")
+        includeGroup("com.paulscode")
+        includeGroup("lzma")
       }
     }
     maven("https://api.modrinth.com/maven") { content { includeGroup("maven.modrinth") } }
@@ -120,6 +125,13 @@ gradle.beforeProject {
         excludeGroup("de.oceanlabs.mcp")
         excludeGroup("net.minecraftforge")
         excludeGroup("org.spongepowered")
+        excludeGroup("oshi-project")
+        excludeGroup("com.ibm.icu")
+        excludeGroup("com.paulscode")
+        excludeGroup("lzma")
+        excludeModule("org.scala-lang", "scala-parser-combinators_2.11")
+        excludeModule("org.scala-lang", "scala-swing_2.11")
+        excludeModule("org.scala-lang", "scala-xml_2.11")
         excludeGroupByRegex("net\\.neoforged(\\..*)?")
         excludeGroup("net.fabricmc")
         excludeGroup("net.fabricmc.fabric-api")
