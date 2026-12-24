@@ -20,9 +20,10 @@ Suggested shape, delete what you do not use:
 -->
 
 ## Fixed
-- Fabric, Forge, NeoForge, Quilt, and mod dependencies now resolve from their own Maven
-  repositories before Maven Central, so Central rate limits can no longer stall packaging for
-  Quilt, Fabric, or Forge nodes.
+- Fabric, Forge, NeoForge, Quilt, MCP mappings, and mod dependencies now resolve from their own
+  Maven repositories before Maven Central, and Central is never queried for groups hosted
+  elsewhere (including Unimined's local mapping providers), so Central rate limits can no longer
+  stall packaging for any node.
 - Spotless and the included Gradle plugin build now resolve their artifacts from the Aliyun and
   Huawei Maven mirrors before Maven Central, so release and CI builds no longer loop on HTTP 429
   rate limits from Central.
