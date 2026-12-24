@@ -85,6 +85,9 @@ gradle.beforeProject {
         includeGroup("de.oceanlabs.mcp")
       }
     }
+    maven("https://repo.spongepowered.org/repository/maven-public/") {
+      content { includeGroup("org.spongepowered") }
+    }
     maven("https://maven.neoforged.net/releases") {
       content { includeGroupByRegex("net\\.neoforged(\\..*)?") }
     }
@@ -116,6 +119,7 @@ gradle.beforeProject {
         excludeGroup("net.minecraft")
         excludeGroup("de.oceanlabs.mcp")
         excludeGroup("net.minecraftforge")
+        excludeGroup("org.spongepowered")
         excludeGroupByRegex("net\\.neoforged(\\..*)?")
         excludeGroup("net.fabricmc")
         excludeGroup("net.fabricmc.fabric-api")
