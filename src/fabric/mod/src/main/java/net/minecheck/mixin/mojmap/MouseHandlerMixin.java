@@ -5,12 +5,15 @@ import net.minecheck.platform.api.InjectedInput;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Ignores OS mouse input; synthetic input marked with {@link InjectedInput} still passes. */
 @Mixin(MouseHandler.class)
 public class MouseHandlerMixin {
+
+  @Shadow private boolean mouseGrabbed;
 
 //? if 26.1 || 26.1.1 || 26.1.2 || 26.2 {
   @Inject(method = "setup", at = @At("HEAD"), cancellable = true)
@@ -22,6 +25,9 @@ public class MouseHandlerMixin {
   @Inject(method = "grabMouse", at = @At("HEAD"), cancellable = true)
   private void minecheck$keepCursorUnlocked(CallbackInfo ci) {
     WindowGlue.forceCursorNormal(Minecraft.getInstance().getWindow().handle());
+    // Vanilla only continues held attack while the mouse is reported as grabbed; the cursor stays
+    // unlocked because of the call above, so keep the input state vanilla expects.
+    mouseGrabbed = true;
     ci.cancel();
   }
 
