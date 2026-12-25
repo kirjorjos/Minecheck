@@ -21,10 +21,11 @@ Suggested shape, delete what you do not use:
 
 ## Fixed
 - Fabric, Forge, NeoForge, Quilt, SpongePowered Mixin, old Minecraft libraries (including
-  Mojang's fastutil fork), Forge Scala modules, MCP mappings, and mod dependencies now resolve
-  from their own Maven repositories before Maven Central, and Central is never queried for groups
-  hosted elsewhere (including Unimined's local mapping providers), so Central rate limits can no
-  longer stall packaging for any node.
+  Mojang's fastutil fork and Legacy Fabric mappings), Forge Scala modules and loader libraries
+  (ModLauncher, BootstrapLauncher, SecureJarHandler, typetools), MCP mappings, and mod
+  dependencies now resolve from their own Maven repositories before Maven Central, and Central is
+  never queried for groups hosted elsewhere (including Unimined's local mapping providers), so
+  Central rate limits can no longer stall packaging for any node.
 - Spotless and the included Gradle plugin build now resolve their artifacts from the Aliyun and
   Huawei Maven mirrors before Maven Central, so release and CI builds no longer loop on HTTP 429
   rate limits from Central.
@@ -44,3 +45,9 @@ Suggested shape, delete what you do not use:
   hardcoded success.
 - `minecheck.client.runCommand` on integrated clients for Minecraft 1.12.2 and older no longer
   deadlocks the client and server threads.
+- Held left-click mining and breaking blocks now work while Minecheck keeps the mouse cursor
+  unlocked, instead of stalling because the game saw the mouse as not grabbed.
+- `runCommand` with capture now installs its feedback capture through the command source/output on
+  every mapping, so command feedback lines are returned instead of silently dropped.
+- `minecheck.client.closeScreen` now closes screens through `close`/`onClose` on every mapping
+  version, so container screens also close the server-side container and later slot clicks work.

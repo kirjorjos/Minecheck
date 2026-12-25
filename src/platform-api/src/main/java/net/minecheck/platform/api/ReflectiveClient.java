@@ -1142,9 +1142,10 @@ final class ReflectiveClient {
     Object player = McAccess.clientPlayer(mc);
     if (player == null) return false;
     if (screen != null) {
-      Object result = Reflect.callOpt(screen, new String[] {"close"});
+      Object result = Reflect.callOpt(screen, new String[] {"close", "onClose", "m_7379_"});
       if (result == Reflect.MISSING) {
-        Reflect.callOpt(mc, new String[] {"setScreen"}, new Object[] {null});
+        Reflect.callOpt(
+            mc, new String[] {"setScreen", "openScreen", "m_91152_"}, new Object[] {null});
       }
       return true;
     }
