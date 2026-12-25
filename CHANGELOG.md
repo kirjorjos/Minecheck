@@ -46,3 +46,5 @@ Suggested shape, delete what you do not use:
   deadlocks the client and server threads.
 - Held left-click mining and breaking blocks now work while Minecheck keeps the mouse cursor
   unlocked, instead of stalling because the game saw the mouse as not grabbed.
+- `runCommand` with capture now installs its feedback capture through the command source/output on
+  every mapping, so command feedback lines are returned instead of silently dropped.
