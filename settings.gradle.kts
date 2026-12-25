@@ -104,7 +104,10 @@ gradle.beforeProject {
       content { includeGroupByRegex("org\\.quiltmc(\\..*)?") }
     }
     maven("https://maven.legacyfabric.net") {
-      content { includeGroup("org.lwjgl.lwjgl") }
+      content {
+        includeGroup("org.lwjgl.lwjgl")
+        includeGroup("net.legacyfabric")
+      }
     }
     maven("https://libraries.minecraft.net/") {
       content {
@@ -143,6 +146,7 @@ gradle.beforeProject {
         excludeModule("org.scala-lang", "scala-xml_2.11")
         excludeGroup("cpw.mods")
         excludeGroup("net.jodah")
+        excludeGroup("net.legacyfabric")
         excludeVersion("it.unimi.dsi", "fastutil", "7.0.12_mojang")
         excludeGroupByRegex("net\\.neoforged(\\..*)?")
         excludeGroup("net.fabricmc")
