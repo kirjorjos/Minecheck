@@ -48,3 +48,5 @@ Suggested shape, delete what you do not use:
   unlocked, instead of stalling because the game saw the mouse as not grabbed.
 - `runCommand` with capture now installs its feedback capture through the command source/output on
   every mapping, so command feedback lines are returned instead of silently dropped.
+- `minecheck.client.closeScreen` now closes screens through `close`/`onClose` on every mapping
+  version, so container screens also close the server-side container and later slot clicks work.
