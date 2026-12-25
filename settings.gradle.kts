@@ -84,13 +84,21 @@ gradle.beforeProject {
         includeGroup("net.minecraftforge")
         includeGroup("de.oceanlabs.mcp")
         includeGroup("org.scala-lang")
+        // Forge's ModLauncher/BootstrapLauncher/SecureJarHandler and typetools live on the Forge
+        // Maven repository, not Central, and Central answers 429 for their nonexistent Central
+        // POMs instead of 404.
+        includeGroup("cpw.mods")
+        includeGroup("net.jodah")
       }
     }
     maven("https://repo.spongepowered.org/repository/maven-public/") {
       content { includeGroup("org.spongepowered") }
     }
     maven("https://maven.neoforged.net/releases") {
-      content { includeGroupByRegex("net\\.neoforged(\\..*)?") }
+      content {
+        includeGroupByRegex("net\\.neoforged(\\..*)?")
+        includeGroup("cpw.mods")
+      }
     }
     maven("https://maven.quiltmc.org/repository/release") {
       content { includeGroupByRegex("org\\.quiltmc(\\..*)?") }
@@ -133,6 +141,8 @@ gradle.beforeProject {
         excludeModule("org.scala-lang", "scala-parser-combinators_2.11")
         excludeModule("org.scala-lang", "scala-swing_2.11")
         excludeModule("org.scala-lang", "scala-xml_2.11")
+        excludeGroup("cpw.mods")
+        excludeGroup("net.jodah")
         excludeVersion("it.unimi.dsi", "fastutil", "7.0.12_mojang")
         excludeGroupByRegex("net\\.neoforged(\\..*)?")
         excludeGroup("net.fabricmc")

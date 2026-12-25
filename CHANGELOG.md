@@ -21,7 +21,8 @@ Suggested shape, delete what you do not use:
 
 ## Fixed
 - Fabric, Forge, NeoForge, Quilt, SpongePowered Mixin, old Minecraft libraries (including
-  Mojang's fastutil fork), Forge Scala modules, MCP mappings, and mod dependencies now resolve
+  Mojang's fastutil fork), Forge Scala modules and loader libraries (ModLauncher,
+  BootstrapLauncher, SecureJarHandler, typetools), MCP mappings, and mod dependencies now resolve
   from their own Maven repositories before Maven Central, and Central is never queried for groups
   hosted elsewhere (including Unimined's local mapping providers), so Central rate limits can no
   longer stall packaging for any node.
