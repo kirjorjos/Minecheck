@@ -48,7 +48,18 @@ public final class CaptureStatePins {
     for (String name : names) {
       try {
         Class<?> c = Class.forName(name);
-        Method m = c.getMethod("getInstance");
+        Method m = null;
+        for (String getter : new String[] {"getInstance", "getMinecraft"}) {
+          try {
+            m = c.getMethod(getter);
+            break;
+          } catch (NoSuchMethodException ignored) {
+            // try the next instance getter
+          }
+        }
+        if (m == null) {
+          continue;
+        }
         m.setAccessible(true);
         mcClass = c;
         getInstance = m;

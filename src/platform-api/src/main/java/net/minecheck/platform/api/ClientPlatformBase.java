@@ -85,6 +85,11 @@ public abstract class ClientPlatformBase implements ClientPlatform {
   }
 
   @Override
+  public boolean moveMouse(double x, double y) {
+    return MouseMoveDispatch.dispatch(x, y);
+  }
+
+  @Override
   public void requestScreenshot(ScreenshotRequest request) {
     request.fail("screenshots are not supported by this platform");
   }

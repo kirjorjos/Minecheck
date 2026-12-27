@@ -50,6 +50,7 @@ minecheck.minecraftVersion
 minecheck.mouse
 minecheck.mousePress
 minecheck.moveItem
+minecheck.moveMouse
 minecheck.observe
 minecheck.onPacket
 minecheck.openScreen

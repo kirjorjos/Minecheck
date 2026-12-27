@@ -217,6 +217,8 @@ class ScriptEngineTest {
     final java.util.List<Integer> mouseUps = new java.util.ArrayList<>();
     final java.util.List<double[]> scrolls = new java.util.ArrayList<>();
     boolean scrollSupported = true;
+    final java.util.List<double[]> mouseMoves = new java.util.ArrayList<>();
+    boolean moveMouseSupported = true;
     final java.util.Set<String> unresolvedKeys = new java.util.HashSet<>();
 
     @Override
@@ -256,6 +258,15 @@ class ScriptEngineTest {
         return false;
       }
       scrolls.add(new double[] {deltaY, deltaX});
+      return true;
+    }
+
+    @Override
+    public boolean moveMouse(double x, double y) {
+      if (!moveMouseSupported) {
+        return false;
+      }
+      mouseMoves.add(new double[] {x, y});
       return true;
     }
 
@@ -4053,6 +4064,38 @@ class ScriptEngineTest {
     client.scrollSupported = false;
     ScriptEngine engine =
         engine(client, ConfigData.defaults(), "assert(minecheck.client.scroll(1) == false)\n");
+    runUntilFinished(engine, 10);
+    assertTrue(engine.isFinished());
+    assertFalse(engine.isFailed());
+  }
+
+  @Test
+  void moveMouseDispatchesGuiCoordinatesOnClientThread() throws Exception {
+    FakeClient client = new FakeClient();
+    ScriptEngine engine =
+        engine(
+            client,
+            ConfigData.defaults(),
+            "assert(minecheck.client.moveMouse(120, 80))\n"
+                + "assert(minecheck.client.moveMouse(4.5, 2.25))\n");
+    runUntilFinished(engine, 10);
+    assertTrue(engine.isFinished());
+    assertFalse(engine.isFailed());
+    assertEquals(2, client.runOnClientThreadCalls);
+    assertEquals(2, client.mouseMoves.size());
+    assertEquals(120.0, client.mouseMoves.get(0)[0]);
+    assertEquals(80.0, client.mouseMoves.get(0)[1]);
+    assertEquals(4.5, client.mouseMoves.get(1)[0]);
+    assertEquals(2.25, client.mouseMoves.get(1)[1]);
+  }
+
+  @Test
+  void moveMouseReportsUnsupportedPlatform() throws Exception {
+    FakeClient client = new FakeClient();
+    client.moveMouseSupported = false;
+    ScriptEngine engine =
+        engine(
+            client, ConfigData.defaults(), "assert(minecheck.client.moveMouse(10, 20) == false)\n");
     runUntilFinished(engine, 10);
     assertTrue(engine.isFinished());
     assertFalse(engine.isFailed());

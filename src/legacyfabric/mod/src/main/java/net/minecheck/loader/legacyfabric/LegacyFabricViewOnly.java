@@ -12,6 +12,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import net.minecheck.common.config.GameWindowPolicy;
 import net.minecheck.gl.GameWindowGl;
+import net.minecheck.platform.api.MouseMoveDispatch;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
@@ -148,6 +149,7 @@ public final class LegacyFabricViewOnly {
       target.unbind();
     }
 //?}
+    MouseMoveDispatch.clearPendingLegacyLook();
     suppressInput();
   }
 
@@ -273,6 +275,7 @@ public final class LegacyFabricViewOnly {
   }
 
   private static void suppressInput() {
+    boolean pendingLook = MouseMoveDispatch.hasPendingLegacyLook();
     try {
       Mouse.setGrabbed(false);
     } catch (Throwable ignored) {
@@ -287,10 +290,10 @@ public final class LegacyFabricViewOnly {
       ByteBuffer buttons =
           mouseButtonsField == null ? null : (ByteBuffer) mouseButtonsField.get(null);
       zero(buttons);
-      if (mouseDxField != null) {
+      if (!pendingLook && mouseDxField != null) {
         mouseDxField.setInt(null, 0);
       }
-      if (mouseDyField != null) {
+      if (!pendingLook && mouseDyField != null) {
         mouseDyField.setInt(null, 0);
       }
       if (mouseDWheelField != null) {
@@ -315,7 +318,9 @@ public final class LegacyFabricViewOnly {
     } catch (Throwable t) {
       LOG.log(Level.FINE, "Minecheck: could not clear the legacy keyboard state", t);
     }
-    clearMouseHelper();
+    if (!pendingLook) {
+      clearMouseHelper();
+    }
   }
 
   private static void clearMouseHelper() {
