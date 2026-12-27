@@ -75,6 +75,12 @@ expect(
 -- assert only the API contract here; the real dispatch path is covered by the platform tests.
 expect(type(minecheck.client.scroll(1)) == "boolean", "scroll returns a boolean")
 
+-- --- mouse: cursor positioning --------------------------------------------------
+-- Scaled GUI coordinates, routed through the version's own mouse path (the modern mouse handler
+-- or LWJGL 2 cursor positioning on legacy). The camera is reset by the look below, so this can run
+-- in-world before the aiming steps.
+expect(minecheck.client.moveMouse(100, 60) == true, "moveMouse dispatched")
+
 -- --- mouse: pick + break the block under the player -------------------------
 
 minecheck.client.look(90, 0) -- straight down

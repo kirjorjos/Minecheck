@@ -1588,6 +1588,26 @@ minecheck.client.scroll(1)       -- one notch up
 minecheck.client.scroll(0, -1)   -- one horizontal notch left
 ```
 
+### `minecheck.client.moveMouse(x, y) → boolean`
+
+Moves the mouse cursor to scaled GUI coordinates (`0..scaledWidth` / `0..scaledHeight`), the same
+coordinate space as [`clickGui`](#minecheckclientclickguix-y-button--boolean). The move is routed
+through the client's own mouse handler on the client thread, so the handler's cursor position, hover
+state and tooltip rendering update exactly as after a real cursor move (and in-world the camera
+turns). Unlike `clickGui`, which dispatches a click at a point and leaves the cursor where it was,
+this updates the live cursor position read by hover-driven screens (for example mod screens that
+read `MouseHandler` coordinates each frame).
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `x`, `y` | number | Scaled GUI coordinates (pixels in the current GUI scale). |
+
+**Returns:** `true` when the move was dispatched, `false` when no mouse handler is reachable yet.
+
+```lua
+minecheck.client.moveMouse(213, 120) -- centre of the 427x240 GUI at scale 2
+```
+
 ### `minecheck.client.keyPress(key) → boolean`
 
 Tap convenience: key down then immediately up. Returns `false` if the key can't be resolved.
@@ -2249,6 +2269,7 @@ bound. When no viewer is installed or ready, queries return `false`/`nil`/`{}` g
 | `openScreen` / `isScreenOpen` / `slotCount` / `getSlot` / `clickGui` / `moveItem` / `typeText` | ✅ | ✅ | ✅ | ✅ |
 | `press` / `pressCombination` / `mouse` / `keyPress` / `mousePress` | ✅ | ✅ | ✅ | ✅ |
 | `scroll` | ✅ | ✅ | ✅ 1.14.4+ | ✅ |
+| `moveMouse` | ✅ | ✅ | ✅ | ✅ |
 | `getPlayer` / `look` / `lookAt` / `getTargetBlock` / `getCrosshairBlock` / `getBlock` / `getBlockData` / `groundHeight` / `isChunkLoaded` / `isChunkUnloaded` / `waitForChunk` / `waitForChunkLoaded` / `waitForChunkUnloaded` / `waitForConfigReload` / `isConfigReloading` | ✅ | ✅ | ✅ | ✅ |
 | `loadChunk` (server: force-loads a chunk) | ✅ | ✅ | ✅ | ✅ |
 | `isModLoaded` | ✅ | ✅ | ✅ | ✅ |
@@ -2258,7 +2279,7 @@ bound. When no viewer is installed or ready, queries return `false`/`nil`/`{}` g
 | Third-party plugins (`minecheck.ext`, `ServiceLoader` discovery) | ✅ | ✅ | ✅ | ✅ |
 | Headless client (Xvfb) | ✅ | ✅ | ✅ | ✅ |
 
-Every action in this document is exercised end-to-end by a lifecycle suite on all four loaders — none is only unit-tested. The `test*Input` suite carries the client-side odds and ends (`config`, `side`, `minecraftVersion`, `wait`, `sleepUntil`, `lookAt`, `mouse`, `pressCombination`, `keyPress`, `getCrosshairBlock`, 42 expects), and `test*Packet` covers `sendPacketTo`, `watchPacketChannel` and `side`/`config` on the dedicated server (15 client + 17 server expects). A free foreign channel is observable on every loader and version; a channel another mod already owns is observable through the Forge/NeoForge frame tap below the channel, while Fabric/Quilt refuse it because their networking API keeps one handler per channel (the script compares that case against `isModLoaded("forge")` or `isModLoaded("neoforge")`).
+Every action in this document is exercised end-to-end by a lifecycle suite on all four loaders — none is only unit-tested. The `test*Input` suite carries the client-side odds and ends (`config`, `side`, `minecraftVersion`, `wait`, `sleepUntil`, `lookAt`, `mouse`, `pressCombination`, `keyPress`, `getCrosshairBlock`, `moveMouse`, 43 expects), and `test*Packet` covers `sendPacketTo`, `watchPacketChannel` and `side`/`config` on the dedicated server (15 client + 17 server expects). A free foreign channel is observable on every loader and version; a channel another mod already owns is observable through the Forge/NeoForge frame tap below the channel, while Fabric/Quilt refuse it because their networking API keeps one handler per channel (the script compares that case against `isModLoaded("forge")` or `isModLoaded("neoforge")`).
 
 All functions share a single implementation in `common/`; loader-specific platform adapters live in each loader module and are selected at boot time.
 
