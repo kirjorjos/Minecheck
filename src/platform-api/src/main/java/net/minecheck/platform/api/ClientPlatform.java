@@ -216,6 +216,17 @@ public interface ClientPlatform {
   }
 
   /**
+   * Move the mouse cursor to scaled GUI coordinates ({@code 0..scaledWidth} / {@code
+   * 0..scaledHeight}, matching {@link #clickGui(int, double, double)}), routed through the vanilla
+   * mouse handler on the client thread so the handler's cursor position, hover state, tooltips and
+   * in-world look update as a real cursor move would. Returns {@code false} when no mouse handler
+   * is reachable yet.
+   */
+  default boolean moveMouse(double x, double y) {
+    return MouseMoveDispatch.dispatch(x, y);
+  }
+
+  /**
    * The local player: name, position (feet block coords), and dimension id. May return {@code null}
    * when not in a world (no player yet).
    */

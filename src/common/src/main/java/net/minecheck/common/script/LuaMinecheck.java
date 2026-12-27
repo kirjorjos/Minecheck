@@ -237,6 +237,7 @@ public final class LuaMinecheck {
     clientSide.set("keyPress", new KeyPress());
     clientSide.set("mousePress", new MousePress());
     clientSide.set("scroll", new Scroll());
+    clientSide.set("moveMouse", new MoveMouse());
 
     // Where the local player is looking (client)
     clientSide.set("look", new Look());
@@ -2494,6 +2495,29 @@ public final class LuaMinecheck {
         return LuaValue.valueOf(client.scroll(deltaY, deltaX));
       } catch (RuntimeException e) {
         throw wrap("scroll", e);
+      }
+    }
+  }
+
+  /**
+   * minecheck.client.moveMouse(x, y) -> boolean
+   *
+   * <p>Client: moves the cursor to scaled GUI coordinates ({@code 0..scaledWidth} / {@code
+   * 0..scaledHeight}, the same space as {@code clickGui}), routed through the vanilla mouse handler
+   * on the client thread so hover state, tooltips and in-world look update like a real cursor move.
+   */
+  private final class MoveMouse extends VarArgFunction {
+    @Override
+    public Varargs invoke(Varargs args) {
+      requireClient();
+      double x = args.arg(1).checkdouble();
+      double y = args.arg(2).checkdouble();
+      try {
+        return LuaValue.valueOf(callOnClientThread(() -> client.moveMouse(x, y)));
+      } catch (LuaError e) {
+        throw e;
+      } catch (RuntimeException e) {
+        throw wrap("moveMouse", e);
       }
     }
   }

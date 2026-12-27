@@ -13,6 +13,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import net.minecheck.common.config.GameWindowPolicy;
 import net.minecheck.gl.GameWindowGl;
+import net.minecheck.platform.api.MouseMoveDispatch;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
 //? if 1.7.10 || 1.8 || 1.8.8 || 1.8.9 || 1.9 || 1.9.4 || 1.10.2 || 1.11 || 1.11.2 || 1.12 || 1.12.2 {
@@ -146,6 +147,7 @@ public final class LegacyForgeViewOnly {
       target.unbind();
     }
 //?}
+    MouseMoveDispatch.clearPendingLegacyLook();
     suppressInput();
   }
 
@@ -329,6 +331,7 @@ public final class LegacyForgeViewOnly {
 //?}
 
   private static void suppressInput() {
+    boolean pendingLook = MouseMoveDispatch.hasPendingLegacyLook();
     try {
       Mouse.setGrabbed(false);
     } catch (Throwable ignored) {
@@ -343,10 +346,10 @@ public final class LegacyForgeViewOnly {
       ByteBuffer buttons =
           mouseButtonsField == null ? null : (ByteBuffer) mouseButtonsField.get(null);
       zero(buttons);
-      if (mouseDxField != null) {
+      if (!pendingLook && mouseDxField != null) {
         mouseDxField.setInt(null, 0);
       }
-      if (mouseDyField != null) {
+      if (!pendingLook && mouseDyField != null) {
         mouseDyField.setInt(null, 0);
       }
       if (mouseDWheelField != null) {
@@ -371,7 +374,9 @@ public final class LegacyForgeViewOnly {
     } catch (Throwable t) {
       LOG.log(Level.FINE, "Minecheck: could not clear the legacy keyboard state", t);
     }
-    clearMouseHelper();
+    if (!pendingLook) {
+      clearMouseHelper();
+    }
   }
 
   private static void clearMouseHelper() {
