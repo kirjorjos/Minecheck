@@ -19,6 +19,8 @@ import java.util.logging.Logger;
 public final class MouseMoveDispatch {
   private static final Logger LOG = Logger.getLogger("minecheck");
   private static volatile boolean legacyLookPending;
+  private static volatile boolean minecraftResolved;
+  private static volatile Method minecraftGetter;
 
   private MouseMoveDispatch() {}
 
@@ -39,7 +41,7 @@ public final class MouseMoveDispatch {
   }
 
   public static boolean dispatch(double guiX, double guiY) {
-    Object mc = CaptureStatePins.minecraftInstance();
+    Object mc = minecraftInstance();
     if (mc == null) {
       return false;
     }
@@ -59,6 +61,61 @@ public final class MouseMoveDispatch {
     } catch (Throwable t) {
       LOG.log(Level.FINE, "moveMouse: failed to dispatch a mouse move", t);
       return false;
+    }
+  }
+
+  private static Object minecraftInstance() {
+    if (!minecraftResolved) {
+      resolveMinecraft();
+    }
+    Method getter = minecraftGetter;
+    if (getter == null) {
+      return null;
+    }
+    try {
+      return getter.invoke(null);
+    } catch (Throwable t) {
+      LOG.log(Level.FINE, "moveMouse: failed to read the client instance", t);
+      return null;
+    }
+  }
+
+  /**
+   * Resolves the running client through the context class loader first. On Forge the platform
+   * classes live on the system class path while the game itself is loaded by ModLauncher's
+   * transforming class loader; looking the game class up through the platform's own loader would
+   * see an uninitialized duplicate whose static instance is null.
+   */
+  private static synchronized void resolveMinecraft() {
+    if (minecraftResolved) {
+      return;
+    }
+    minecraftResolved = true;
+    ClassLoader context = Thread.currentThread().getContextClassLoader();
+    ClassLoader own = MouseMoveDispatch.class.getClassLoader();
+    ClassLoader[] loaders = {context, own, ClassLoader.getSystemClassLoader()};
+    String[] names = {"net.minecraft.client.Minecraft", "net.minecraft.client.MinecraftClient"};
+    for (String name : names) {
+      for (ClassLoader loader : loaders) {
+        if (loader == null) {
+          continue;
+        }
+        try {
+          Class<?> type = Class.forName(name, false, loader);
+          for (String getterName : new String[] {"getInstance", "getMinecraft"}) {
+            try {
+              Method getter = type.getMethod(getterName);
+              getter.setAccessible(true);
+              minecraftGetter = getter;
+              return;
+            } catch (NoSuchMethodException ignored) {
+              // try the next instance getter
+            }
+          }
+        } catch (Throwable ignored) {
+          // try the next loader or mapping name
+        }
+      }
     }
   }
 
