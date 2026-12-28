@@ -191,7 +191,7 @@ jobs:
       # A client leg needs more than xvfb: LWJGL 2 walks the screen's mode list at boot and the
       # driver-less image lists none, so the consumer declares what its runner is missing.
       - name: Run the repository's setup steps
-        uses: kirjorjos/ci/mc-mods-stonecutter/setup@mc-mods-stonecutter/v1
+        uses: kirjorjos/ci/mc-mods-stonecutter/setup@mc-mods-stonecutter/v3
 
       - name: Cache Gradle
         uses: actions/cache@v4
