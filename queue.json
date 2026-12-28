@@ -1,21 +1,13 @@
 {
-  "entries": [
-    {
-      "compare": "",
-      "enqueued_at": "2026-12-28T12:26:47Z",
-      "fork": false,
-      "head_repo": "",
-      "id": "e-282",
-      "kind": "chore",
-      "overtaken": 0,
-      "pr": "",
-      "seq": 282,
-      "sha": "ed7b30ba80d00ab7cb5ea9db2dbc937c21ff51e4",
-      "target": "development",
-      "tier": -1
-    }
-  ],
-  "holder": null,
+  "entries": [],
+  "holder": {
+    "granted_at": "2026-12-28T12:26:50Z",
+    "id": "e-282",
+    "kind": "chore",
+    "lease_until": "2026-12-28T13:56:50Z",
+    "pr": "",
+    "sha": "ed7b30ba80d00ab7cb5ea9db2dbc937c21ff51e4"
+  },
   "last_runs": {
     "403": {
       "at": "2026-12-05T21:43:48Z",
