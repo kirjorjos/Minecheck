@@ -18,7 +18,3 @@ Suggested shape, delete what you do not use:
 
 ## Fixed
 -->
-
-## Changed
-- Releases now verify every Minecraft version's regular and deobf jars are staged for both the GitHub Release and GitHub Packages, and that the Gradle plugin is published to GitHub Packages only, so a release cannot go out missing a version or artifact.
-
