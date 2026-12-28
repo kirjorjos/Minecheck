@@ -14,10 +14,9 @@ name: Post-merge screenshot baselines
 
 on:
   push:
-    # The tree has one line and this is it: `<version>/development` belongs to the
-    # version-branches product, which carries its own copy of this file. `*/development` was the
-    # only pattern here, and `*` does not cross a slash - so a merge into `development` matched
-    # nothing, the chore never ran, and every merged line kept the pictures its merge had replaced.
+    # The tree has one line and this is it: `*` does not cross a slash, so a merge into
+    # `development` matches only when it is named here, and every merged line keeps the pictures
+    # its merge replaced if the chore does not run.
     branches: ["development"]
   workflow_dispatch:
 
@@ -84,7 +83,7 @@ jobs:
 
       - name: Wait for the grant
         if: steps.guard.outputs.skip == 'false'
-        uses: kirjorjos/ci/mc-mods-stonecutter/types/slot/run@mc-mods-stonecutter/v1
+        uses: kirjorjos/ci/mc-mods-stonecutter/types/slot/run@mc-mods-stonecutter/v3
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         with:
@@ -240,7 +239,7 @@ jobs:
     if: >-
       needs.plan.outputs.found == 'true' &&
       needs.plan.outputs.mode == 'rederive'
-    uses: kirjorjos/ci/.github/workflows/type-node-matrix.yml@mc-mods-stonecutter/v1
+    uses: kirjorjos/ci/.github/workflows/type-node-matrix.yml@mc-mods-stonecutter/v3
     with:
       # The code that merged: the manifest names baseline paths, and those paths are the same in the
       # merge commit, so what has to be reproduced is what the pull request's run saw.
@@ -475,7 +474,7 @@ jobs:
           token: ${{ steps.app.outputs.token }}
 
       - name: Give the slot back
-        uses: kirjorjos/ci/mc-mods-stonecutter/types/slot/run@mc-mods-stonecutter/v1
+        uses: kirjorjos/ci/mc-mods-stonecutter/types/slot/run@mc-mods-stonecutter/v3
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         with:

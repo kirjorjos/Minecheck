@@ -38,7 +38,7 @@ concurrency:
 jobs:
   reconcile:
     name: Test slot
-    uses: kirjorjos/ci/.github/workflows/slot.yml@mc-mods-stonecutter/v1
+    uses: kirjorjos/ci/.github/workflows/slot.yml@mc-mods-stonecutter/v3
     permissions:
       contents: write
       checks: write
