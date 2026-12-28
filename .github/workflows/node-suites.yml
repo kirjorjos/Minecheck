@@ -39,6 +39,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   plan:
@@ -208,6 +209,8 @@ jobs:
       - name: Run the suites
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
           SUITES: ${{ needs.plan.outputs.suites }}
           NODE: ${{ matrix.node }}
         run: |
