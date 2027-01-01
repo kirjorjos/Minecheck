@@ -1,4 +1,13 @@
 {
+  "types": [
+    "rules",
+    "issues",
+    "issue-labels",
+    "node-screenshots",
+    "node-matrix",
+    "node-suites",
+    "release/gh"
+  ],
   "build": {
     "jdk": 21
   },
